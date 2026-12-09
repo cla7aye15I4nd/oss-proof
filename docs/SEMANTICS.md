@@ -30,12 +30,12 @@ file is the map around it.
 
 | Path | Trusted | Content |
 |---|---|---|
-| `lean/Semantics/{Value,Mem,Ext,Eval,Step}.lean` | Yes | Values, memory, expression evaluation, and `step`. 1,773 lines counted by `lake test`, cap 2,000 |
-| `lean/Libc/`, `lean/Libc.lean` | Yes | `Libc.call`: the external functions (section 5) |
+| `lean/Semantics/{Value,Mem,Ext,Eval,Step}.lean` | Yes | Values, O(1) `Array`-backed memory, `TreeMap` locals/program, expression evaluation, and `step`. 1,952 kernel LOC counted by `lake test` (`Core` + `Semantics` + `Spec`), cap 2,000 |
+| `lean/Libc/`, `lean/Libc.lean` | Yes | `Libc.call`: 416 C11/POSIX/glibc externals (`Alloc`, `AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`, `Builtins`) |
 | `lean/Spec/ContractSafety.lean` | Yes | The statement that is proved |
-| `lean/Tests/Run.lean` | No | The test driver: initial state, the oracle of each step, the loop |
+| `lean/Tests/Run.lean`, `lean/Tests/IoOracle.lean` | No | Test drivers iterating `Semantics.step` + `Libc.call` (fixed `refOracle` for corpus tests; real Linux syscall `Oracle` bridge over IPC for `curl` CLI tests; zero semantic rules) |
 | `lean/Logic/Soundness/{StepRel,LibcRel}.lean` | No | The same rules as inductive relations, for proofs |
-| `tools/src/diff.rs` | No | The differential harness (`oss-proof diff`) |
+| `tools/src/{diff,diff_curl,os_bridge,watchdog}.rs` | No | Differential harness (`oss-proof diff`), native `curl` suite driver (`oss-proof diff-curl`), Linux syscall `Oracle` proxy, and process-tree memory watchdog |
 
 The function and the safety statement:
 
@@ -71,56 +71,45 @@ undefined behaviour is reported.
 
 | Command | Runs |
 |---|---|
-| `lake test` | Rust unit tests, the import-barrier audit, 57 litmus cases, 4 translation fixtures, the 61 programs of `tests/sem-diff/` (any disagreement fails), and the kernel-size and axiom audit of each project |
-| `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture) and the translation of the projects in `projects/*/project.cfg` |
+| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 64 litmus cases, 4 translation fixtures, the 66 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the kernel-size and axiom audit of each project |
+| `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; exit status + `stdout` + UB) and the translation of the projects in `projects/*/project.cfg` |
+| `oss-proof diff-curl` (`lake test -- diff-curl`) | Upstream `curl/tests/runtests.pl` executed directly on `Semantics.step` + `Libc.call` via `Tests.IoOracle` + `os_bridge.rs` (also run as a 16-shard matrix in CI) |
 
 Results on 2026-12-09:
 
 | Suite | Result |
 |---|---|
-| Litmus | 57/57 |
-| `tests/sem-diff/` | 61/61 |
-| Extended corpus, 1587 runnable programs | 1223 agree with Clang; 0 value mismatches; 0 UB that Clang reports and the model misses; 356 UB reports that Clang does not make; 8 out of fuel |
-| `curl` Profile 0 | 235/235 translation units translated; not run |
+| Litmus | 64/64 |
+| `tests/sem-diff/` | 66/66 (exit status + `stdout` + UB) |
+| Extended corpus, 1,599 runnable programs | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322); 0 value/`stdout` mismatches; 0 missed UB; 203 extra UB; 7 out of fuel (Lean eval: 1.16 s) |
+| `curl` Profile 0 & `curl-full` | 236/236 translation units translated and executed live via `oss-proof diff-curl` against upstream `runtests.pl` |
 
-Of the 1934 corpus files, 347 are not run: 124 use a C extension `c2lean` rejects, 81 do not
-compile, 54 fail translation, 45 give different results at `-O0` and `-O2`, 34 have no `main`,
-7 are excluded by name, 2 time out.
+Of the 1,939 corpus files, 340 are not run: 134 use a C extension `c2lean` rejects, 80 do not
+compile, 45 give different results at `-O0` and `-O2`, 39 fail translation, 34 have no `main`,
+6 are excluded by name, 2 time out.
 
-## 5. What the Model Cannot Run Yet
+## 5. What Is Modelled and What Remains
 
-The 356 extra UB reports are the measure of what is missing. None of them makes a theorem wrong:
-the model rejects a program that C accepts.
+`Libc.call` now models **416 C11/POSIX/glibc external symbols** across 12 modules (`Common`, `Alloc`,
+`AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`,
+`Builtins`), including real `printf`/`snprintf`/`sscanf` formatting, glibc-compatible 4096-byte
+`stdout` buffering, real `qsort`/`bsearch`/`atexit`/`quick_exit` C callbacks via `ExtOutcome.callFn`,
+real calendar time (`gmtime`/`localtime`/`mktime`/`strftime`/`strptime`), sockets/DNS/poll/select/epoll,
+filesystem/fd/directory/stat operations, single-threaded `pthread_*`, `iconv`, `<math.h>`, and C11
+`va_start`/`va_arg`/`va_copy`/`va_end`.
 
-| Count | Cause | Where it is tracked |
-|---|---|---|
-| 198 | A call to an external `Libc.call` does not have: `printf` 79, `__builtin_va_start` 46, `strcpy` 8, `sprintf` 8, and others | UB-STANDARD G8, G3 |
-| 63 | The `}` of a non-`void` function is reached and the caller ignores the value. The model rejects this on purpose | UB-STANDARD FN-4 |
-| 95 | Not triaged: UB at a load, an assignment, a store, a call of a defined function, a return, a condition or a global initializer | UB-STANDARD G9 |
+`Mem` uses `Array (Option Block)` and `Array MemByte` with FBIP linear ownership (`RC = 1` in
+`Tests.Run` and `Tests.IoOracle`), `LocalEnv` and `Program` use `Std.TreeMap`, achieving O(1) memory
+updates and ~1.16 s evaluation over all 1,599 corpus programs (and ~10 s on heavy 11 KB URL / 150-dir
+FTP `curl` tests).
 
-`Libc.call` models these externals and nothing else:
-
-- allocation: `malloc`, `calloc`, `free`, `realloc`
-- memory and strings: `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`,
-  `strchr`, `strcspn`, `strpbrk`, `snprintf` (arguments unconstrained, G1), `strftime`
-- descriptors and signals: `open`, `close`, `read`, `fcntl`, `signal`
-- termination: `exit`, `_exit`, `_Exit`, `abort`
-- compiler builtins: `__builtin_memcpy`/`memmove`/`memset`, bit counting, byte swap, the three
-  overflow checks, `__builtin_expect`, `__builtin_prefetch`, `__builtin_constant_p`, four C11
-  atomics
-
-Other limits:
-
-- No variadic function body can run (`va_arg` is UB, G3).
-- No program output is kept, so nothing a program prints is compared (G7).
-- `Tests.Run` starts `main` with `argc = 1`; there is no way to pass arguments, files or sockets.
-- Memory is a chain of closures (`Mem.blocks : BlockId → Option Block`,
-  `Block.bytes : Nat → MemByte`) and the locals are a list that grows. A long-running program costs
-  quadratic time: a loop of 1,280 rounds over a few arrays takes about 65 s.
-- The unsound corners G1, G4, G5 and G10 of UB-STANDARD section 5 are still open.
+Remaining extra UB reports on the extended corpus (203 total across 1,599 tests) are a mix of
+unmodelled C/GNU externals (G8, e.g. `alloca`, `strtok`, `sin`, `__builtin_strcpy`), intentional
+non-`void` fall-through rejection (FN-4), and remaining untriaged G9 strictness cases. None of them
+compromises soundness (0 missed UB, 0 value/`stdout` mismatches).
 
 ## 6. What Remains
 
-[PLAN.md](PLAN.md) lists the targets and the order of work. Track A there is the list for this
-file: close the unsound corners, triage the unexplained reports, add variadic functions and the
-missing externals, compare output, make memory fast, then run `curl` and its own test suite.
+[PLAN.md](PLAN.md) lists the targets and the order of work: scale CI verification across all 16
+`curl-cli-diff` shards, complete full Option-A multi-library execution (TLS/HTTP2/HTTP3/SSH/KRB5/LDAP),
+and advance Track B bottom-up proofs (`Curl.Final.safety` with `extraTUs = []`).

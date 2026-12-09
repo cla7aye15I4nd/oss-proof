@@ -63,10 +63,16 @@ inductive MemStrOk :
       (hrd : m.readBytes bs os_ ss n = some bytes)
       (hwr : m.writeBytes bd od sd bytes = some m') :
       MemStrOk "memcpy" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 n)] m os (.ptr bd od sd) m' os
+  | memmove_zero_c2y (dst src : Val) (m : Mem) (os : OSState)
+      (hdst : isLiveOrNull m dst) (hsrc : isLiveOrNull m src) :
+      MemStrOk "memmove" [dst, src, .int .u64 0] m os dst m os
   | memmove_ok (bd bs : BlockId) (od os_ : Int64) (sd ss : SubObj) (n : Nat) (bytes : List MemByte) (m m' : Mem) (os : OSState)
       (hrd : m.readBytes bs os_ ss n = some bytes)
       (hwr : m.writeBytes bd od sd bytes = some m') :
       MemStrOk "memmove" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 n)] m os (.ptr bd od sd) m' os
+  | memset_zero_c2y (dst : Val) (c : BitVec 32) (m : Mem) (os : OSState)
+      (hdst : isLiveOrNull m dst) :
+      MemStrOk "memset" [dst, .int .i32 c, .int .u64 0] m os dst m os
   | memset_ok (bd : BlockId) (od : Int64) (sd : SubObj) (c : BitVec 32) (n : Nat) (m m' : Mem) (os : OSState)
       (hwr : m.writeBytes bd od sd (List.replicate n (.byte (UInt8.ofNat (c.toNat % 256)))) = some m') :
       MemStrOk "memset" [.ptr bd od sd, .int .i32 c, .int .u64 (BitVec.ofNat 64 n)] m os (.ptr bd od sd) m' os
@@ -90,10 +96,20 @@ inductive PosixFdOk :
       (hres : res = -1 ∨ 0 ≤ res.toInt) :
       PosixFdOk "fcntl" [.int .i32 fd, .int .i32 posixFGetfd] m os
         (.int .i32 (BitVec.ofInt 32 res.toInt)) m os
+  | fcntl_other (args : List Val) (m m' : Mem) (os os' : OSState) (ret : Val)
+      (hnot : ∀ fd, args ≠ [.int .i32 fd, .int .i32 posixFGetfd])
+      (hok : fcntlExtOk args m os = true)
+      (hstep : ∃ o, fcntlExtRun o args m os = (ret, m', os')) :
+      PosixFdOk "fcntl" args m os ret m' os'
   | signal_ign_ok (signum : BitVec 32) (sig : CTy) (ret : Val) (m : Mem) (os : OSState)
       (hsig : sig.unqual = .fnPtr .void [.int .i32] false)
       (hret : ret = .null ∨ ∃ sym, ret = .fnPtr sym sig) :
       PosixFdOk "signal" [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os ret m os
+  | signal_other (args : List Val) (m m' : Mem) (os os' : OSState) (ret : Val)
+      (hnot : ∀ signum sig, args ≠ [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig])
+      (hok : signalExtOk args = true)
+      (hstep : signalExtRun args m os = (ret, m', os')) :
+      PosixFdOk "signal" args m os ret m' os'
 
 /-- Composed non-UB transition relation across the externals that have a logic summary. -/
 inductive ExtOk :
@@ -118,7 +134,7 @@ def ExtStep : ExtHandler := fun fn args m os out =>
   match out with
   | .ok ret m' os' => ExtPre fn args m os ∧ ExtOk fn args m os ret m' os'
   | .ub => ¬ ExtPre fn args m os
-  | .exit _ => False
+  | .exit .. | .callFn .. => False
 
 
 /-! ## `Libc.call` produces only outcomes of the relational view
@@ -347,18 +363,22 @@ theorem realloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) 
 /-! ### POSIX descriptors and signals -/
 
 private theorem fcntl_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (h : ExtOk "fcntl" args m os ret m' os') : ∃ fd, args = [.int .i32 fd, .int .i32 posixFGetfd] := by
+    (h : ExtOk "fcntl" args m os ret m' os') :
+    (∃ fd, args = [.int .i32 fd, .int .i32 posixFGetfd]) ∨
+    ((∀ fd, args ≠ [.int .i32 fd, .int .i32 posixFGetfd]) ∧ fcntlExtOk args m os = true) := by
   have ha := extOk_inv_posixFd (by simp) h
   generalize hfn : ("fcntl" : String) = fn at ha
-  cases ha <;> first | (simp at hfn; done) | exact ⟨_, rfl⟩
+  cases ha <;> first | (simp at hfn; done) | exact Or.inl ⟨_, rfl⟩ | exact Or.inr ⟨‹_›, ‹_›⟩
 
 private theorem signal_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : ExtOk "signal" args m os ret m' os') :
-    ∃ signum sig, args = [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] ∧
-      sig.unqual = .fnPtr .void [.int .i32] false := by
+    (∃ signum sig, args = [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] ∧
+      sig.unqual = .fnPtr .void [.int .i32] false) ∨
+    ((∀ signum sig, args ≠ [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig]) ∧
+      signalExtOk args = true) := by
   have ha := extOk_inv_posixFd (by simp) h
   generalize hfn : ("signal" : String) = fn at ha
-  cases ha <;> first | (simp at hfn; done) | exact ⟨_, _, rfl, ‹_›⟩
+  cases ha <;> first | (simp at hfn; done) | exact Or.inl ⟨_, _, rfl, ‹_›⟩ | exact Or.inr ⟨‹_›, ‹_›⟩
 
 private theorem open_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : ExtOk "open" args m os ret m' os') :
@@ -379,51 +399,76 @@ private theorem hasModeArg_iff {rest : List Val} :
     next => cases h
   · rintro ⟨m0, rest', rfl | rfl⟩ <;> rfl
 
-theorem fcntl_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
-    ExtStep "fcntl" args m os (fcntl o args m os) := by
-  unfold fcntl
+theorem fcntlFull_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
+    ExtStep "fcntl" args m os (fcntlFull o args m os) := by
+  have handleOther (hnot : ∀ fd, args ≠ [.int .i32 fd, .int .i32 posixFGetfd]) :
+      ExtStep "fcntl" args m os (fcntlExt o args m os) := by
+    unfold fcntlExt
+    cases hok : fcntlExtOk args m os with
+    | true =>
+      simp only [↓reduceIte]
+      exact extStep_ok (by decide) (.posixFd (.fcntl_other args m _ os _ _ hnot hok ⟨o, rfl⟩))
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine extStep_ub fun _ _ _ h => ?_
+      rcases fcntl_inv h with ⟨fd, hargs⟩ | ⟨_, hok'⟩
+      · exact hnot fd hargs
+      · rw [hok] at hok'; cases hok'
+  unfold fcntlFull
   split
   next fd cmd =>
     split
     next hcmd =>
       have hc : cmd = posixFGetfd := BitVec.eq_of_toNat_eq hcmd
       subst hc
+      unfold fcntl
       refine extStep_ok (by decide) (.posixFd (.fcntl_getfd_ok fd _ m os ?_))
       split
       next h => exact Or.inr h.2
       next => exact Or.inl rfl
     next hcmd =>
-      exact extStep_ub fun _ _ _ hok => by
-        obtain ⟨fd', h⟩ := fcntl_inv hok
-        cases h
-        exact hcmd rfl
+      exact handleOther fun fd' heq => by cases heq; exact hcmd rfl
   next hne =>
-    exact extStep_ub fun _ _ _ hok => by
-      obtain ⟨fd', h⟩ := fcntl_inv hok
-      exact hne _ _ h
+    exact handleOther fun fd' heq => hne fd' posixFGetfd heq
 
-theorem signal_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
-    ExtStep "signal" args m os (signal o args m os) := by
-  unfold signal
+theorem signalFull_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
+    ExtStep "signal" args m os (signalFull o args m os) := by
+  have handleOther (hnot : ∀ signum sig, args ≠ [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig]) :
+      ExtStep "signal" args m os (signalExt args m os) := by
+    unfold signalExt
+    cases hok : signalExtOk args with
+    | true =>
+      simp only [↓reduceIte]
+      exact extStep_ok (by decide) (.posixFd (.signal_other args m _ os _ _ hnot hok rfl))
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine extStep_ub fun _ _ _ h => ?_
+      rcases signal_inv h with ⟨s, sig, hargs, _⟩ | ⟨_, hok'⟩
+      · exact hnot s sig hargs
+      · rw [hok] at hok'; cases hok'
+  unfold signalFull
   split
   next signum sym sig =>
     split
-    next hc =>
-      obtain ⟨hsym, hsig⟩ := hc
+    next hsym =>
       subst hsym
-      refine extStep_ok (by decide) (.posixFd (.signal_ign_ok signum sig _ m os hsig ?_))
-      split
-      next => exact Or.inl rfl
-      next => exact Or.inr ⟨_, rfl⟩
-    next hc =>
-      exact extStep_ub fun _ _ _ hok => by
-        obtain ⟨signum', sig', h, hsig⟩ := signal_inv hok
-        cases h
-        exact hc ⟨rfl, hsig⟩
+      unfold signal
+      dsimp only
+      by_cases hsig : sig.unqual = .fnPtr .void [.int .i32] false
+      · simp only [hsig, and_self, ↓reduceIte]
+        refine extStep_ok (by decide) (.posixFd (.signal_ign_ok signum sig _ m os hsig ?_))
+        split
+        next => exact Or.inl rfl
+        next => exact Or.inr ⟨_, rfl⟩
+      · simp only [hsig, and_false, ↓reduceIte]
+        refine extStep_ub fun _ _ _ hok => ?_
+        rcases signal_inv hok with ⟨s', sig', hargs, hsig'⟩ | ⟨hnot, _⟩
+        · cases hargs; exact hsig hsig'
+        · exact hnot signum sig rfl
+    next hsym =>
+      exact handleOther fun s' sig' heq => by cases heq; exact hsym rfl
   next hne =>
-    exact extStep_ub fun _ _ _ hok => by
-      obtain ⟨signum', sig', h, hsig⟩ := signal_inv hok
-      exact hne _ _ _ h
+    exact handleOther fun s' sig' heq => hne s' ⟨some "__posix__", "SIG_IGN"⟩ sig' heq
 
 theorem open_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
     ExtStep "open" args m os («open» o args m os) := by
@@ -541,27 +586,32 @@ private theorem strcmp_inv {args : List Val} {m m' : Mem} {os os' : OSState} {re
 
 private theorem memset_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : ExtOk "memset" args m os ret m' os') :
+    (∃ dst c, args = [dst, .int .i32 c, .int .u64 0] ∧ liveOrNull m dst = true) ∨
     ∃ bd od sd c n m1, args = [.ptr bd od sd, .int .i32 c, .int .u64 n] ∧
       m.writeBytes bd od sd (List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))) = some m1 := by
   have ha := extOk_inv_memStr (by simp) h
   generalize hfn : ("memset" : String) = fn at ha
   cases ha <;> first
     | (simp at hfn; done)
+    | (refine Or.inl ⟨_, _, rfl, liveOrNull_iff.mpr ?_⟩; assumption)
     | (rename_i hwr
-       refine ⟨_, _, _, _, _, m', rfl, ?_⟩
+       refine Or.inr ⟨_, _, _, _, _, m', rfl, ?_⟩
        rw [toNat_ofNat_lt' (by simpa using writeBytes_len_lt hwr)]
        exact hwr)
 
 private theorem memmove_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : ExtOk "memmove" args m os ret m' os') :
+    (∃ dst src, args = [dst, src, .int .u64 0] ∧
+      liveOrNull m dst = true ∧ liveOrNull m src = true) ∨
     ∃ bd od sd bs os_ ss n m1, args = [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] ∧
       (m.readBytes bs os_ ss n.toNat).bind (m.writeBytes bd od sd) = some m1 := by
   have ha := extOk_inv_memStr (by simp) h
   generalize hfn : ("memmove" : String) = fn at ha
   cases ha <;> first
     | (simp at hfn; done)
+    | (refine Or.inl ⟨_, _, rfl, liveOrNull_iff.mpr ?_, liveOrNull_iff.mpr ?_⟩ <;> assumption)
     | (rename_i hrd hwr
-       refine ⟨_, _, _, _, _, _, _, m', rfl, ?_⟩
+       refine Or.inr ⟨_, _, _, _, _, _, _, m', rfl, ?_⟩
        rw [toNat_ofNat_lt' (readBytes_len_lt hrd), hrd]
        exact hwr)
 
@@ -624,42 +674,70 @@ theorem memset_refines (args : List Val) (m : Mem) (os : OSState) :
     ExtStep "memset" args m os (memset args m os) := by
   unfold memset
   split
-  next bd od sd c n =>
+  next dst c n =>
     split
-    next m' h =>
-      exact extStep_ok (by decide) (.memStr (cast_u64
-        (P := fun x => MemStrOk "memset" [.ptr bd od sd, .int .i32 c, .int .u64 x] m os (.ptr bd od sd) m' os) n
-        (.memset_ok bd od sd c n.toNat m m' os h)))
-    next h =>
-      exact extStep_ub fun _ _ _ hok => by
-        obtain ⟨_, _, _, _, _, m1, ha, hw⟩ := memset_inv hok
-        cases ha
-        rw [h] at hw; cases hw
+    next hz =>
+      obtain ⟨hn, hd⟩ := hz
+      subst hn
+      exact extStep_ok (by decide) (.memStr (.memset_zero_c2y dst c m os (liveOrNull_iff.mp hd)))
+    next hz =>
+      split
+      next bd od sd =>
+        split
+        next m' h =>
+          exact extStep_ok (by decide) (.memStr (cast_u64
+            (P := fun x => MemStrOk "memset" [.ptr bd od sd, .int .i32 c, .int .u64 x] m os (.ptr bd od sd) m' os) n
+            (.memset_ok bd od sd c n.toNat m m' os h)))
+        next h =>
+          exact extStep_ub fun _ _ _ hok => by
+            rcases memset_inv hok with ⟨_, _, ha, hd⟩ | ⟨_, _, _, _, _, m1, ha, hw⟩
+            · cases ha; exact hz ⟨rfl, hd⟩
+            · cases ha; rw [h] at hw; cases hw
+      next hne =>
+        exact extStep_ub fun _ _ _ hok => by
+          rcases memset_inv hok with ⟨_, _, ha, hd⟩ | ⟨_, _, _, _, _, m1, ha, hw⟩
+          · cases ha; exact hz ⟨rfl, hd⟩
+          · cases ha; exact hne _ _ _ rfl
   next hne =>
     exact extStep_ub fun _ _ _ hok => by
-      obtain ⟨_, _, _, _, _, m1, ha, hw⟩ := memset_inv hok
-      exact hne _ _ _ _ _ ha
+      rcases memset_inv hok with ⟨_, _, ha, _⟩ | ⟨_, _, _, _, _, m1, ha, _⟩
+      · exact hne _ _ _ ha
+      · exact hne _ _ _ ha
 
 theorem memmove_refines (args : List Val) (m : Mem) (os : OSState) :
     ExtStep "memmove" args m os (memmove args m os) := by
   unfold memmove
   split
-  next bd od sd bs os_ ss n =>
+  next dst src n =>
     split
-    next m' h =>
-      obtain ⟨bytes, hrd, hwr⟩ := Option.bind_eq_some_iff.mp h
-      exact extStep_ok (by decide) (.memStr (cast_u64
-        (P := fun x => MemStrOk "memmove" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 x] m os (.ptr bd od sd) m' os) n
-        (.memmove_ok bd bs od os_ sd ss n.toNat bytes m m' os hrd hwr)))
-    next h =>
-      exact extStep_ub fun _ _ _ hok => by
-        obtain ⟨_, _, _, _, _, _, _, m1, ha, hw⟩ := memmove_inv hok
-        cases ha
-        rw [h] at hw; cases hw
+    next hz =>
+      obtain ⟨hn, hd, hs⟩ := hz
+      subst hn
+      exact extStep_ok (by decide) (.memStr (.memmove_zero_c2y dst src m os (liveOrNull_iff.mp hd) (liveOrNull_iff.mp hs)))
+    next hz =>
+      split
+      next bd od sd bs os_ ss =>
+        split
+        next m' h =>
+          obtain ⟨bytes, hrd, hwr⟩ := Option.bind_eq_some_iff.mp h
+          exact extStep_ok (by decide) (.memStr (cast_u64
+            (P := fun x => MemStrOk "memmove" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 x] m os (.ptr bd od sd) m' os) n
+            (.memmove_ok bd bs od os_ sd ss n.toNat bytes m m' os hrd hwr)))
+        next h =>
+          exact extStep_ub fun _ _ _ hok => by
+            rcases memmove_inv hok with ⟨_, _, ha, hd, hs⟩ | ⟨_, _, _, _, _, _, _, m1, ha, hw⟩
+            · cases ha; exact hz ⟨rfl, hd, hs⟩
+            · cases ha; rw [h] at hw; cases hw
+      next hne =>
+        exact extStep_ub fun _ _ _ hok => by
+          rcases memmove_inv hok with ⟨_, _, ha, hd, hs⟩ | ⟨_, _, _, _, _, _, _, m1, ha, hw⟩
+          · cases ha; exact hz ⟨rfl, hd, hs⟩
+          · cases ha; exact hne _ _ _ _ _ _ rfl rfl
   next hne =>
     exact extStep_ub fun _ _ _ hok => by
-      obtain ⟨_, _, _, _, _, _, _, m1, ha, hw⟩ := memmove_inv hok
-      exact hne _ _ _ _ _ _ _ ha
+      rcases memmove_inv hok with ⟨_, _, ha, _, _⟩ | ⟨_, _, _, _, _, _, _, m1, ha, _⟩
+      · exact hne _ _ _ ha
+      · exact hne _ _ _ ha
 
 theorem memcpy_refines (args : List Val) (m : Mem) (os : OSState) :
     ExtStep "memcpy" args m os (memcpy args m os) := by
@@ -723,8 +801,8 @@ theorem call_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) {fn
   · exact memset_refines args m os
   · exact strlen_refines args m os
   · exact strcmp_refines o args m os
-  · exact fcntl_refines o args m os
+  · exact fcntlFull_refines o args m os
   · exact open_refines o args m os
-  · exact signal_refines o args m os
+  · exact signalFull_refines o args m os
 
 end Logic.Soundness.LibcRel

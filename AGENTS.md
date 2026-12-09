@@ -80,15 +80,20 @@ Follow this sequence for every change:
 3. **Keep Generated Code Mechanical & Proofs Modular**:
    - Generate `Projects/<P>/Code/*.lean` with `oss-proof c2lean`. Do not hand-edit translated C bodies to work around proof difficulties.
    - Keep all internal function summaries inside `Projects/<P>/Proof/` (0 TCB). Only public API entry points (for CLI verification, `main`) carry DSL contracts.
-4. **Run the Full Verification Gate Before Every Commit (Always Inside a Kernel cgroup Cap on Linux)**:
-   Build one project at a time (`lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true` natively). On Linux hosts (especially inside agent sessions), **always** wrap `lake build` and `lake test` with the built-in kernel cgroup v2 scope (`systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0`) so any runaway build is OOM-killed inside its own scope and can never crash the host or agent runtime:
+4. **Run the Full Verification Gate Before Every Commit (Always Under `oss-proof watchdog` — Never Unbounded or Parallel Builds)**:
+   Build one project target at a time (`lakefile.toml` enforces `-M 3072 -j 2` per `lean` worker and `warningAsError = true` natively). On Linux hosts (especially inside agent sessions), **do NOT rely on `systemd-run --user --scope`** — it shares `user@.service` memory pressure with the host/agent runtime, defaults to `OOMPolicy=continue`, and does not guard host `MemAvailable`. Instead, **always** wrap `lake build`, `lake test`, `cproof`, and heavy `cargo`/`clang` commands with the pure-`std` process-tree watchdog `oss-proof watchdog` (which enforces aggregate tree `VmRSS + VmSwap`, a host `MemAvailable` safety floor, wall-clock timeout, and full process-group `SIGKILL` with `PR_SET_PDEATHSIG`):
+   - Keep the release CLI built first (`RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml -j 2`).
+   - Build **one target at a time** with `LEAN_NUM_THREADS=2` (use `LEAN_NUM_THREADS=1` right after editing foundational `Core/` or `Semantics/` files that invalidate many downstream modules).
+   - **Never** run concurrent `lake build`, `lake test`, or `cargo build` commands across parallel subagents; serialize heavy builds through a single watchdog-guarded invocation:
    ```bash
-   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- \
+   ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
      env LEAN_NUM_THREADS=2 lake build DemoCli
-   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- \
+   ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
      env LEAN_NUM_THREADS=2 lake build Curl
-   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- lake test
-   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- lake test -- diff
+   ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
+     env LEAN_NUM_THREADS=2 lake test
+   ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
+     env LEAN_NUM_THREADS=2 lake test -- diff
    ```
 5. **Maintainability & Code Hygiene**:
    - Mandatory invariants: **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **pure C11 kernel TCB ≤ 2,000 LOC**, **0 dead code**, accurate documentation, never touch untracked user files, and never rewrite pushed git history.

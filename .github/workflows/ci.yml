@@ -5,6 +5,7 @@ on:
     branches: [develop]
   pull_request:
     branches: [develop]
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -12,16 +13,135 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install system build & curl test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake perl libio-socket-ssl-perl
+
       - name: Install elan & Lean toolchain
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Build & verify DemoCli, Curl, Rust tooling & differential suite
+      - name: Build pure-std Rust CLI (`oss-proof`)
+        env:
+          RUSTFLAGS: "-D warnings"
+        run: |
+          cargo build --release --manifest-path tools/Cargo.toml -j 2
+
+      - name: Build & verify DemoCli, Curl, cproof, and core gate (`lake test`)
         env:
           LEAN_NUM_THREADS: "2"
         run: |
-          lake build DemoCli
-          lake build Curl
-          lake test
-          lake test -- diff
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake build DemoCli
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake build Curl
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake build cproof
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake test
+
+      - name: Run Cerberus + GCC C-Torture differential corpus (1,598 tests + G7 stdout)
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: |
+          git clone --depth 1 https://github.com/rems-project/cerberus.git build/cerberus
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake test -- diff --only corpus
+
+      - name: Build upstream curl + test servers and translate to Core-IR
+        run: |
+          git clone --depth 1 https://github.com/curl/curl.git build/upstream/curl
+          cmake -S build/upstream/curl -B build/curl-full \
+            -DCMAKE_C_COMPILER=clang \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_STATIC_LIBS=ON \
+            -DBUILD_TESTING=ON \
+            -DCURL_ENABLE_SSL=OFF \
+            -DCURL_ZLIB=OFF \
+            -DCURL_BROTLI=OFF \
+            -DCURL_ZSTD=OFF \
+            -DCURL_USE_LIBPSL=OFF \
+            -DCURL_USE_LIBSSH=OFF \
+            -DCURL_USE_LIBSSH2=OFF \
+            -DCURL_USE_GSASL=OFF \
+            -DCURL_USE_GSSAPI=OFF \
+            -DUSE_LIBIDN2=OFF \
+            -DUSE_NGHTTP2=OFF \
+            -DUSE_NGTCP2=OFF \
+            -DCURL_DISABLE_LDAP=ON \
+            -DCURL_DISABLE_LDAPS=ON \
+            -DCURL_DISABLE_HTTPSIG=ON
+          cmake --build build/curl-full --target curl curlinfo servers -j 2
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --verbose -- \
+            ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
+          if [ -f build/curl-full/src/tool_hugehelp.c ]; then
+            ./tools/target/release/oss-proof c2lean build/curl-full/src/tool_hugehelp.c \
+              --core-json --namespace CurlIR --tu src__tool_hugehelp \
+              --flags-make build/curl-full/src/CMakeFiles/curl.dir/flags.make \
+              --out build/curl-full-ir/src__tool_hugehelp.json -- -DCURL_DISABLE_TYPECHECK
+          fi
+
+      - name: Smoke-test upstream curl CLI HTTP/1.1 suite (tests 1..20) on Semantics.step
+        run: |
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 180 --verbose -- \
+            ./tools/target/release/oss-proof diff-curl --tests "1 to 20" --fuel 10000000 --timeout 90 --out-dir build/curl-diff-smoke --verbose
+          rm -rf build/curl-full/tests/log
+
+      - name: Upload prebuilt artifacts for curl CLI test matrix
+        uses: actions/upload-artifact@v4
+        with:
+          name: curl-diff-bundle
+          retention-days: 1
+          path: |
+            .lake/build/bin/cproof
+            tools/target/release/oss-proof
+            build/curl-full/src/curl
+            build/curl-full/src/curlinfo
+            build/curl-full/tests
+            build/curl-full-ir
+            build/upstream/curl
+
+  curl-cli-diff:
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download prebuilt bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: curl-diff-bundle
+
+      - name: Restore executable permissions
+        run: |
+          chmod +x .lake/build/bin/cproof tools/target/release/oss-proof \
+            build/curl-full/src/curl build/curl-full/src/curlinfo \
+            build/curl-full/tests/server/servers
+          find build/upstream/curl/tests -type f \( -name '*.pl' -o -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
+
+      - name: Run upstream curl CLI differential shard ${{ matrix.shard }}/16 on Semantics.step
+        run: |
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 1200 --verbose -- \
+            ./tools/target/release/oss-proof diff-curl \
+              --shard "${{ matrix.shard }}/16" \
+              --fuel 15000000 \
+              --timeout 90 \
+              --out-dir "build/curl-diff-s${{ matrix.shard }}" \
+              --verbose
+
+      - name: Upload shard summary and UB log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: curl-diff-shard-${{ matrix.shard }}
+          retention-days: 7
+          path: |
+            build/curl-diff-s${{ matrix.shard }}/summary.json
+            build/curl-diff-s${{ matrix.shard }}/ub_log.jsonl
+            build/curl-diff-s${{ matrix.shard }}/runtests.log

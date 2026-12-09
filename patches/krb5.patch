@@ -1,0 +1,98 @@
+From 6b70c731c0f3d438dbb302d9c5a8827b860c9845 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:19:50 -0800
+Subject: [PATCH 1/2] Avoid memcmp(NULL, NULL, 0) in get_negTokenResp()
+
+In get_negTokenResp(), get_octet_string() sets length = 0 and value = NULL
+for zero-length DER OCTET STRING fields. When a NegTokenResp contains both
+an empty responseToken and an empty mechListMIC, the duplicate-token check
+invoked memcmp(NULL, NULL, 0), triggering undefined behavior under C11 and
+glibc's nonnull attribute.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --negotiate -u : http://localhost:<port>/
+  (against an HTTP server replying 401 with WWW-Authenticate: Negotiate
+   carrying a NegTokenResp with empty responseToken and empty mechListMIC)
+
+Sanitizer output:
+  krb5/src/lib/gssapi/spnego/spnego_mech.c:3531:29: runtime error: null
+    pointer passed as argument 1, which is declared to never be null
+  krb5/src/lib/gssapi/spnego/spnego_mech.c:3531:54: runtime error: null
+    pointer passed as argument 2, which is declared to never be null
+
+Skip calling memcmp() when (*responseToken)->length == 0.
+---
+ src/lib/gssapi/spnego/spnego_mech.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/gssapi/spnego/spnego_mech.c b/src/lib/gssapi/spnego/spnego_mech.c
+index 5c597d6..04dabf2 100644
+--- a/src/lib/gssapi/spnego/spnego_mech.c
++++ b/src/lib/gssapi/spnego/spnego_mech.c
+@@ -3528,8 +3528,9 @@ get_negTokenResp(OM_uint32 *minor_status, struct k5input *in,
+                 /* Handle Windows 2000 duplicate response token */
+                 if (*responseToken &&
+                     ((*responseToken)->length == (*mechListMIC)->length) &&
+-                    !memcmp((*responseToken)->value, (*mechListMIC)->value,
+-                            (*responseToken)->length)) {
++                    ((*responseToken)->length == 0 ||
++                     !memcmp((*responseToken)->value, (*mechListMIC)->value,
++                             (*responseToken)->length))) {
+ 			OM_uint32 tmpmin;
+ 
+ 			gss_release_buffer(&tmpmin, *mechListMIC);
+-- 
+2.53.0
+
+
+From 65b7444c9e95b4f6ac9f02bb31fc3057456d9bbd Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:19:50 -0800
+Subject: [PATCH 2/2] Avoid signed left-shift UB in kg_get_seq_num()
+
+In kg_get_seq_num(), plain is unsigned char[8], so plain[0] << 24 (RC4)
+and plain[3] << 24 (DES3) promote plain[i] to signed 32-bit int before
+shifting. Any sequence number with MSB >= 0x80 shifts 1 into the sign bit
+of signed int, violating C11 6.5.7p4.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --socks5-gssapi --socks5 localhost:<port> http://example.com/
+  (against a SOCKS5 GSS-API server using RC4-HMAC and sending a GSS wrap
+   token with sequence number 0x80000000)
+
+Sanitizer output:
+  krb5/src/lib/gssapi/krb5/util_seqnum.c:84:70: runtime error: left shift
+    of 128 by 24 places cannot be represented in type 'int'
+
+Cast each byte to krb5_ui_4 before shifting.
+---
+ src/lib/gssapi/krb5/util_seqnum.c | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/src/lib/gssapi/krb5/util_seqnum.c b/src/lib/gssapi/krb5/util_seqnum.c
+index 58fc1eb..a3d7393 100644
+--- a/src/lib/gssapi/krb5/util_seqnum.c
++++ b/src/lib/gssapi/krb5/util_seqnum.c
+@@ -81,12 +81,14 @@ kg_get_seq_num(krb5_context context, krb5_key key, const uint8_t *cksum,
+     *direction = plain[4];
+     if (key->keyblock.enctype == ENCTYPE_ARCFOUR_HMAC ||
+         key->keyblock.enctype == ENCTYPE_ARCFOUR_HMAC_EXP) {
+-        *seqnum = (plain[3]|(plain[2]<<8) | (plain[1]<<16)| (plain[0]<<24));
++        *seqnum = ((krb5_ui_4)plain[3] | ((krb5_ui_4)plain[2] << 8) |
++                   ((krb5_ui_4)plain[1] << 16) |
++                   ((krb5_ui_4)plain[0] << 24));
+     } else {
+-        *seqnum = ((plain[0]) |
+-                   (plain[1]<<8) |
+-                   (plain[2]<<16) |
+-                   (plain[3]<<24));
++        *seqnum = ((krb5_ui_4)plain[0] |
++                   ((krb5_ui_4)plain[1] << 8) |
++                   ((krb5_ui_4)plain[2] << 16) |
++                   ((krb5_ui_4)plain[3] << 24));
+     }
+ 
+     return(0);
+-- 
+2.53.0
+

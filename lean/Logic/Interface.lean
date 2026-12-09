@@ -1,3 +1,4 @@
+import Logic.Interface.CoreLemmas
 import Logic.Interface.SimpSets
 import Logic.Interface.SepAlg
 import Logic.Interface.WPRules

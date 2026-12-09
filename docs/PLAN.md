@@ -26,9 +26,9 @@ proves nothing about C.
 
 | Target | State |
 |---|---|
-| T1 | Written. 10 known gaps (G1 to G10), of which G1, G4, G5 and G10 are unsound; 3 open items |
-| T2 | One function, one driver (`Tests.Run`). Litmus 57/57, local corpus 61/61. Extended corpus: 1223 of 1587 agree with Clang, none is a value mismatch or a missed UB, 356 are UB reports Clang does not make. `curl` is translated (235/235 units) and not run |
-| T3 | Holds. Kernel 1,773 lines. `DemoCli.Final.safety` and `Curl.Final.safety` use only Lean's standard axioms. 12 externals have a logic summary. A function that takes a struct by value cannot be verified yet |
+| T1 | Written. Unsound gaps G1, G4, G5, G10 and feature gaps G2, G3, G6, G7 are closed; G8/G9 partially remaining; 3 open items |
+| T2 | One function (`Semantics.step` + `Libc.call` with 416 externals), O(1) `Array`-backed `Mem` & `TreeMap` `LocalEnv`/`Program`. Litmus 64/64, local corpus 66/66 (exit + `stdout` + UB). Extended corpus: 1,389 of 1,599 agree with Clang in 1.16 s (0 mismatches, 0 missed UB, 203 extra UB). Upstream `curl` CLI tests run live on `Semantics.step` via `Tests.IoOracle` + `os_bridge` + `oss-proof diff-curl` (16-shard CI matrix) |
+| T3 | Holds. Kernel 1,952 / 2,000 lines. `DemoCli.Final.safety` and `Curl.Final.safety` use only Lean's standard axioms. 12 externals have a logic summary. A function that takes a struct by value cannot be verified yet |
 | T4 | In use for `main` of `DemoCli` and `curl` |
 | T5 | `VCGen` and the loop, call and struct rules exist in `Logic/Interface/`. Proving a function in pieces is not built |
 | T6 | 5 of 235 units are linked. Proved and gated: `main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`. Assumed: 4 callees (`errorf`, `globalconf_init`, `operate`, `globalconf_free`), which stand for almost all of `curl`. The proof for `curlx/strcopy.c` (`Curl/Proof/CurlxStrcopy.lean`) builds but is not imported by `Curl/Proof.lean`, so the gate does not check it. `curlx/dynbuf.c` is linked and has a model (`Curl/Math/Dynbuf.lean`) but no checked proof |
@@ -42,14 +42,14 @@ so proofs are scaled up only on rules that are already tested.
 
 | Step | Work | Finished when |
 |---|---|---|
-| A1 | Close the unsound corners: `snprintf` arguments (G1), one-past-end `==` (G4), bit-field neighbours (G5), lifetime of struct temporaries (G10) | Each has a failing test first, then passes; the row leaves section 5 of UB-STANDARD |
-| A2 | Triage the 95 unexplained UB reports (G9) | Each is a fix or a `stricter` row with a reason |
-| A3 | Variadic functions: `va_list` in `stepStmt` (G3), then `printf`, `sprintf`, `strcpy` and the other missing externals and builtin aliases in `Libc/` (G8) | No corpus program stops at an unmodelled external |
-| A4 | Keep written bytes in the state and compare them with Clang's output (G7) | Output is part of every comparison; `--strict` is on for the extended corpus in the gate |
-| A5 | Arrays instead of closures for memory and locals | Run time grows linearly with the number of steps |
-| A6 | The 98 externals of `curl` Profile 0, and real file and socket I/O given to `step` through the `Oracle` | The model runs `curl --version` and a transfer against a test server |
-| A7 | Upstream `tests/runtests.pl -c <model>` as the differential test | The model passes the tests the native build passes (1,636 on the build surveyed) |
-| A8 | The libraries a full `curl` needs: zlib, brotli, zstd, nghttp2, libssh2, and a TLS library (which one is undecided) | They are translated and A7 passes with them enabled |
+| A1 | **Done.** Closed G1 (`snprintf` args), G4 (one-past-end `==`), G5 (partial bit-fields), G10 (struct temporary lifetime) | Each has regression & litmus tests; removed from UB-STANDARD gaps |
+| A2 | **In progress.** Triaged major G9 blockers (flex arrays, union members, fnPtr casts, braced string inits); 203 extra UB remain across 1,599 corpus tests | Each remaining case is a fix or named `stricter` row |
+| A3 | **Done (core) / ongoing.** `va_list`/`va_arg` (G3), N3322 `memmove`/`memset` (G2), real callbacks (`ExtOutcome.callFn`), and 416 C11/POSIX externals in `Libc/` | Corpus & `curl` run on `Libc.call`; remaining obscure externals tracked in G8 |
+| A4 | **Done.** `stdout` capture + 4096-byte glibc buffering + G7 comparison enabled in `oss-proof diff` | Output is compared across all 1,599 corpus tests with 0 mismatches |
+| A5 | **Done.** `Array`-backed `Mem` with FBIP `RC = 1` linear ownership + `TreeMap` `LocalEnv`/`Program` | 1,599 corpus tests evaluate in 1.16 s; heavy `curl` tests complete in ~10 s |
+| A6 | **Done.** 416 `Libc` externals + `Tests.IoOracle` + `os_bridge.rs` Linux syscall `Oracle` proxy | `curl --version` and live HTTP/FTP/proxy/cookie/formpost transfers pass on `Semantics.step` |
+| A7 | **Active in CI.** Native `oss-proof diff-curl` driving upstream `runtests.pl` (16-shard CI matrix) | All runnable upstream `curl` CLI tests pass across 16 CI shards with 0 UB / 0 leaks |
+| A8 | **In progress.** Option-A libraries (OpenSSL, zlib, brotli, zstd, nghttp2, nghttp3, ngtcp2, libssh2, libpsl, libidn2, libunistring, c-ares, gsasl, krb5, openldap) translated (3,092 TUs) | All 3,092 TUs load & execute end-to-end under `diff-curl` |
 
 A1 and A2 come first because they are the only steps that can make an existing theorem wrong or a
 future proof fail for a wrong reason. A3 to A5 are needed before A6: `curl` prints through

@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::c2lean::json::{parse_str, JsonValue};
 
-const META_SCHEMA_VER: i64 = 3;
+const META_SCHEMA_VER: i64 = 4;
 
 const KNOWN_EXCLUSIONS: &[&str] = &[
     "gcc-torture/20021127-1",
@@ -29,7 +29,6 @@ const KNOWN_EXCLUSIONS: &[&str] = &[
     "gcc-torture/970217-1",
     "gcc-torture/align-3",
     "gcc-torture/call-trap-1",
-    "ci/0329-rvalue-temporary-lifetime.undef",
     // `main` declared with a non-`int` return type: its exit status is not specified.
     "ci/0201-main-return-type.undef",
 ];
@@ -474,6 +473,7 @@ fn has_unsupported_c_ext(src: &str) -> bool {
         "__builtin_frame_address",
         "__label__",
         "vector_size",
+        "__vector_size__",
     ];
     if WORDS.iter().any(|w| has_word(src, w)) {
         return true;
@@ -481,31 +481,48 @@ fn has_unsupported_c_ext(src: &str) -> bool {
     if has_call_ident(src, "asm") || has_call_ident(src, "fork") {
         return true;
     }
-    if src.contains("pthread_") || src.contains("long double") {
+    if src.contains("pthread_")
+        || src.contains("long double")
+        || src.contains("__attribute__((alias")
+        || src.contains("__attribute__ ((alias")
+        || src.contains("__attribute__((__alias__")
+        || src.contains("__attribute__ ((__alias__")
+    {
         return true;
     }
-    // Check GNU empty struct `struct {}`
+    // Check GNU empty struct/union: `struct {}`, `struct g {}`, `union {}`, `union u {}`
     let bytes = src.as_bytes();
-    let mut pos = 0;
-    while let Some(rel) = src[pos..].find("struct") {
-        let idx = pos + rel;
-        let left_ok = idx == 0 || !is_word_byte(bytes[idx - 1]);
-        let mut p = idx + 6;
-        if left_ok && (p < bytes.len() && !is_word_byte(bytes[p])) {
-            while p < bytes.len() && bytes[p].is_ascii_whitespace() {
-                p += 1;
-            }
-            if p < bytes.len() && bytes[p] == b'{' {
-                p += 1;
+    for kw in ["struct", "union"] {
+        let mut pos = 0;
+        while let Some(rel) = src[pos..].find(kw) {
+            let idx = pos + rel;
+            let left_ok = idx == 0 || !is_word_byte(bytes[idx - 1]);
+            let mut p = idx + kw.len();
+            if left_ok && p < bytes.len() && !is_word_byte(bytes[p]) {
                 while p < bytes.len() && bytes[p].is_ascii_whitespace() {
                     p += 1;
                 }
-                if p < bytes.len() && bytes[p] == b'}' {
-                    return true;
+                // Optional tag identifier (`struct g {}` / `union u {}`)
+                if p < bytes.len() && (bytes[p].is_ascii_alphabetic() || bytes[p] == b'_') {
+                    while p < bytes.len() && is_word_byte(bytes[p]) {
+                        p += 1;
+                    }
+                    while p < bytes.len() && bytes[p].is_ascii_whitespace() {
+                        p += 1;
+                    }
+                }
+                if p < bytes.len() && bytes[p] == b'{' {
+                    p += 1;
+                    while p < bytes.len() && bytes[p].is_ascii_whitespace() {
+                        p += 1;
+                    }
+                    if p < bytes.len() && bytes[p] == b'}' {
+                        return true;
+                    }
                 }
             }
+            pos = idx + kw.len();
         }
-        pos = idx + 6;
     }
     false
 }
@@ -552,6 +569,56 @@ fn has_sanitizer_output(stderr: &[u8]) -> bool {
         || (text.contains("SUMMARY:") && text.contains("Sanitizer"))
 }
 
+fn contains_hex_prefix(bytes: &[u8]) -> bool {
+    bytes.windows(2).any(|w| w == b"0x" || w == b"0X")
+}
+
+/// Replace `0x[0-9a-fA-F]+` / `0X[0-9a-fA-F]+` sequences with `0x<ADDR>` so ASLR `%p`
+/// pointer values do not cause spurious stdout mismatches while all other bytes match exactly.
+fn normalize_hex_addrs(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 2 < bytes.len()
+            && bytes[i] == b'0'
+            && (bytes[i + 1] == b'x' || bytes[i + 1] == b'X')
+            && bytes[i + 2].is_ascii_hexdigit()
+        {
+            out.extend_from_slice(b"0x<ADDR>");
+            i += 2;
+            while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
+                i += 1;
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn preview_bytes(bs: &[u8], max_chars: usize) -> String {
+    let s = String::from_utf8_lossy(bs);
+    let mut out = String::new();
+    for (idx, ch) in s.chars().enumerate() {
+        if idx >= max_chars {
+            out.push_str("...");
+            break;
+        }
+        match ch {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\x{:02x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 
 // ---------------------------------------------------------------------------
 // Part 1: C Semantic Corpus + Core-JSON Roundtrip
@@ -569,6 +636,7 @@ struct PreppedCase {
     clang_rc: i64,
     clang_ub: bool,
     clang_abort: bool,
+    clang_stdout_hex: String,
 
     expected_ub_name: bool,
 }
@@ -806,8 +874,9 @@ fn prep_corpus_one(
                             }
                             let _ = fs::remove_file(&bin2);
                         }
+                        let clang_stdout_hex = crate::os_bridge::encode_hex(&r0.stdout);
                         format!(
-                            "{{\"schema\":{META_SCHEMA_VER},\"clang_rc\":{clang_rc},\"clang_ub\":{clang_ub},\"clang_abort\":{clang_abort},\"o2_ok\":{o2_ok}}}"
+                            "{{\"schema\":{META_SCHEMA_VER},\"clang_rc\":{clang_rc},\"clang_ub\":{clang_ub},\"clang_abort\":{clang_abort},\"o2_ok\":{o2_ok},\"clang_stdout\":\"{clang_stdout_hex}\"}}"
                         )
                     }
                     _ => format!("{{\"schema\":{META_SCHEMA_VER},\"skip\":\"clang_timeout\"}}"),
@@ -871,6 +940,10 @@ fn prep_corpus_one(
         clang_rc: meta_val.get_i64("clang_rc").unwrap_or(0),
         clang_ub: meta_val.get_bool("clang_ub").unwrap_or(false),
         clang_abort: meta_val.get_bool("clang_abort").unwrap_or(false),
+        clang_stdout_hex: meta_val
+            .get_str("clang_stdout")
+            .unwrap_or("")
+            .to_string(),
         expected_ub_name,
     })
 }
@@ -1031,7 +1104,37 @@ fn run_corpus_suite(
             let clang_rc = if p.clang_abort { ABORT_STATUS } else { p.clang_rc };
             let lean_rc = code.rem_euclid(256);
             if lean_rc == clang_rc {
-                pass_val += 1;
+                let stdout_mismatch = if let Some(lean_hex) = lr.get_str("stdout") {
+                    if lean_hex.eq_ignore_ascii_case(&p.clang_stdout_hex) {
+                        None
+                    } else {
+                        let lean_bs = crate::os_bridge::decode_hex(lean_hex).unwrap_or_default();
+                        let clang_bs =
+                            crate::os_bridge::decode_hex(&p.clang_stdout_hex).unwrap_or_default();
+                        let same =
+                            if contains_hex_prefix(&lean_bs) && contains_hex_prefix(&clang_bs) {
+                                normalize_hex_addrs(&lean_bs) == normalize_hex_addrs(&clang_bs)
+                            } else {
+                                lean_bs == clang_bs
+                            };
+                        if same {
+                            None
+                        } else {
+                            Some(format!(
+                                "stdout mismatch: lean=\"{}\" clang=\"{}\"",
+                                preview_bytes(&lean_bs, 80),
+                                preview_bytes(&clang_bs, 80)
+                            ))
+                        }
+                    }
+                } else {
+                    None
+                };
+                if let Some(detail) = stdout_mismatch {
+                    fail_val_mismatch.push((p.name.clone(), detail));
+                } else {
+                    pass_val += 1;
+                }
             } else if p.clang_abort {
                 fail_val_mismatch.push((p.name.clone(), format!("lean={lean_rc} clang=abort")));
             } else {
@@ -1447,7 +1550,23 @@ mod tests {
         assert!(has_sanitizer_output(b"foo.c:3: runtime error: signed integer overflow"));
         assert!(!has_sanitizer_output(b"Usage: grep [flags]"));
         assert!(has_unsupported_c_ext("int main(){ struct {} x; }"));
+        assert!(has_unsupported_c_ext("struct g {}; int main(){ return 0; }"));
+        assert!(has_unsupported_c_ext("static union u { } x; int main(){ return 0; }"));
+        assert!(has_unsupported_c_ext("int main(){ union {} x; }"));
+        assert!(has_unsupported_c_ext(
+            "typedef int V __attribute__((__vector_size__(16)));"
+        ));
+        assert!(has_unsupported_c_ext(
+            "extern int b __attribute__((alias(\"a\")));"
+        ));
+        assert!(has_unsupported_c_ext(
+            "extern int b __attribute__ ((alias (\"a\")));"
+        ));
         assert!(!has_unsupported_c_ext("int main(){ struct foo { int a; } x; }"));
+        assert!(!has_unsupported_c_ext("int main(){ union bar { int a; } x; }"));
+        assert!(!has_unsupported_c_ext(
+            "__attribute__((optimize(\"-fno-strict-aliasing\"))) int f(void) { return 0; }"
+        ));
     }
 
     #[test]
@@ -1467,5 +1586,18 @@ extra_cflags = -DFOO \"-DBAR=a b\"
         assert_eq!(cfg.cmake_targets, vec!["lib/CMakeFiles/a.dir", "src/CMakeFiles/b.dir"]);
         assert_eq!(cfg.extra_cflags, vec!["-DFOO", "-DBAR=a b"]);
         assert!(ProjectConfig::parse("name = x\n").is_err());
+    }
+
+    #[test]
+    fn test_normalize_hex_addrs() {
+        assert_eq!(
+            normalize_hex_addrs(b"p=0x7ffd1234abcd q=0XDEADBEEF!\n"),
+            b"p=0x<ADDR> q=0x<ADDR>!\n"
+        );
+        assert_eq!(normalize_hex_addrs(b"plain 12345 text"), b"plain 12345 text");
+        assert_eq!(normalize_hex_addrs(b"0x 0xgg 0x0"), b"0x 0xgg 0x<ADDR>");
+        assert!(contains_hex_prefix(b"addr=0x1000"));
+        assert!(contains_hex_prefix(b"addr=0X1000"));
+        assert!(!contains_hex_prefix(b"hello world"));
     }
 }

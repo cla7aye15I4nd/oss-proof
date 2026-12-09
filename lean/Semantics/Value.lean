@@ -105,10 +105,11 @@ def isTruthy (f : FloatVal) : Bool := f.toFloat != 0.0
 
 end FloatVal
 
-/-- Individual memory bytes supporting untyped byte copying and pointer fragments. -/
+/-- Individual memory bytes supporting untyped byte copying, partial bit-field init, and pointer fragments. -/
 inductive MemByte where
   | undef
   | byte (b : UInt8)
+  | bits (mask : UInt8) (val : UInt8)
   | ptrFrag (b : BlockId) (off : Int64) (sub : SubObj) (idx : Fin 8)
   | fnFrag (sym : SymRef) (sig : CTy) (idx : Fin 8)
   deriving DecidableEq, Repr, Inhabited

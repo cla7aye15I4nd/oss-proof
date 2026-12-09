@@ -39,7 +39,7 @@ def read (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
     if Int32.ofInt fd.toInt ∈ os.openFds ∧ writableAt m (.ptr b off sub) cnt.toNat = true then
       match if o.fail then none else m.writeBytes b off sub ((o.bytes.take (min cnt.toNat (2 ^ 63 - 1))).map MemByte.byte) with
       | some m' => .ok (.int .i64 (BitVec.ofNat 64 (o.bytes.take (min cnt.toNat (2 ^ 63 - 1))).length)) m' os
-      | none => .ok (.int .i64 (BitVec.ofInt 64 (-1))) m os
+      | none => .ok (.int .i64 (BitVec.ofInt 64 (-1))) (if o.fail then setErrno m os (oracleErrno o errnoEIO) else m) os
     else .ub
   | _ => .ub
 

@@ -1,0 +1,124 @@
+From 7e80b833062718344527e7fef6acf07e3cd24c1d Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:19:50 -0800
+Subject: [PATCH] sftp: flush queued packets and partial_packet on failed
+ sftp_init
+
+When sftp_init() fails after queueing non-SSH_FXP_VERSION packets on
+sftpInit_sftp->packets or allocating sftpInit_sftp->partial_packet,
+sftp_dtor is never registered on the channel. Both session_free() and
+sftp_init()'s ssh2_NB_state_error_closing cleanup freed sftpInit_sftp
+directly without flushing queued packets or freeing partial_packet, leaking
+all queued struct sftp_packet entries and their data buffers.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl -k --key <key> --pubkey <key.pub> -u <user>: \
+    sftp://127.0.0.1:<port>/tmp/x
+  (against an sshd whose sftp subsystem emits a valid SSH_FXP_STATUS packet
+   and exits before sending SSH_FXP_VERSION)
+
+Sanitizer output:
+  ERROR: LeakSanitizer: detected memory leaks
+  Direct leak of 48 byte(s) in 1 object(s) allocated from:
+      #0 in malloc
+      #1 in sftp_packet_read sftp.c
+      #2 in sftp_packet_require sftp.c
+      #3 in libssh2_sftp_init
+  Indirect leak of 5 byte(s) in 1 object(s) allocated from:
+      #1 in sftp_packet_read sftp.c
+  SUMMARY: AddressSanitizer: 53 byte(s) leaked in 2 allocation(s).
+
+Add ssh2_sftp_init_cleanup() to flush packets/zombie_requests and free
+partial_packet/readdir_packet before freeing session->sftpInit_sftp, and
+call it from both sftp_init() and session_free().
+---
+ src/libssh2_priv.h |  3 +++
+ src/session.c      |  3 +--
+ src/sftp.c         | 28 +++++++++++++++++++++++-----
+ 3 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/src/libssh2_priv.h b/src/libssh2_priv.h
+index c06ac0c..2f76032 100644
+--- a/src/libssh2_priv.h
++++ b/src/libssh2_priv.h
+@@ -1260,6 +1260,9 @@ int ssh2_pem_ecdsa_curve_type_from_name(const char *name, size_t name_len,
+                                         ssh2_curve_type *out_curve);
+ #endif
+ 
++/* sftp.c */
++void ssh2_sftp_init_cleanup(LIBSSH2_SESSION *session);
++
+ /* global.c */
+ void ssh2_init_if_needed(void);
+ 
+diff --git a/src/session.c b/src/session.c
+index b4f71cd..c50a3f7 100644
+--- a/src/session.c
++++ b/src/session.c
+@@ -1014,8 +1014,7 @@ static int session_free(LIBSSH2_SESSION *session)
+         SSH2_FREE(session, session->scpRecv_command);
+     if(session->scpSend_command)
+         SSH2_FREE(session, session->scpSend_command);
+-    if(session->sftpInit_sftp)
+-        SSH2_FREE(session, session->sftpInit_sftp);
++    ssh2_sftp_init_cleanup(session);
+ 
+     /* Free payload buffer */
+     if(session->packet.payload)
+diff --git a/src/sftp.c b/src/sftp.c
+index f71a0aa..74d8611 100644
+--- a/src/sftp.c
++++ b/src/sftp.c
+@@ -892,8 +892,7 @@ static LIBSSH2_SFTP *sftp_init(LIBSSH2_SESSION *session)
+             return NULL;
+         }
+         session->sftpInit_channel = NULL;
+-        if(session->sftpInit_sftp)
+-            SSH2_SAFEFREE(session, session->sftpInit_sftp);
++        ssh2_sftp_init_cleanup(session);
+         session->sftpInit_state = ssh2_NB_state_idle;
+         return NULL;
+     }
+@@ -1028,10 +1027,9 @@ LIBSSH2_SFTP *libssh2_sftp_init(LIBSSH2_SESSION *session)
+ /*
+  * Flush all remaining incoming SFTP packets and zombies.
+  */
+-static void sftp_packet_flush(LIBSSH2_SFTP *sftp)
++static void sftp_packet_flush_session(LIBSSH2_SESSION *session,
++                                      LIBSSH2_SFTP *sftp)
+ {
+-    LIBSSH2_CHANNEL *channel = sftp->channel;
+-    LIBSSH2_SESSION *session = channel->session;
+     struct sftp_packet *packet = ssh2_list_first(&sftp->packets);
+     struct sftp_zombie_requests *zombie =
+         ssh2_list_first(&sftp->zombie_requests);
+@@ -1059,6 +1057,26 @@ static void sftp_packet_flush(LIBSSH2_SFTP *sftp)
+     }
+ }
+ 
++static void sftp_packet_flush(LIBSSH2_SFTP *sftp)
++{
++    sftp_packet_flush_session(sftp->channel->session, sftp);
++}
++
++void ssh2_sftp_init_cleanup(LIBSSH2_SESSION *session)
++{
++    LIBSSH2_SFTP *sftp = session->sftpInit_sftp;
++
++    if(!sftp)
++        return;
++
++    sftp_packet_flush_session(session, sftp);
++    if(sftp->partial_packet)
++        SSH2_FREE(session, sftp->partial_packet);
++    if(sftp->readdir_packet)
++        SSH2_FREE(session, sftp->readdir_packet);
++    SSH2_SAFEFREE(session, session->sftpInit_sftp);
++}
++
+ /*
+  * Shuts down the SFTP subsystem
+  */
+-- 
+2.53.0
+

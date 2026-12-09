@@ -1,3 +1,4 @@
+import Std.Data.TreeMap
 import Semantics.Value
 
 /-!
@@ -28,25 +29,38 @@ structure Block where
   perm : Perm
   domain : AllocDomain
   baseAddr : UInt64
-  bytes : Nat → MemByte
+  byteArr : Array MemByte
+  bytesLen : byteArr.size = size
   sizeLt : size < ptrDiffLimit
   alignPos : 0 < align
   baseAligned : baseAddr.toNat % align = 0
 
+def Block.bytes (blk : Block) (i : Nat) : MemByte :=
+  blk.byteArr.getD i .undef
+
 structure Mem where
-  blocks : BlockId → Option Block
-  nextBlock : BlockId
-  fresh : ∀ b, nextBlock ≤ b → blocks b = none
+  blockArr : Array (Option Block)
   stackDepth : Nat := 0
   maxStackDepth : Nat := 1024
-  strPool : List UInt8 → Option BlockId := fun _ => none
+  strPoolMap : Std.TreeMap (List UInt8) BlockId := {}
 
 namespace Mem
 
+def blocks (m : Mem) (b : BlockId) : Option Block :=
+  m.blockArr.getD b none
+
+def nextBlock (m : Mem) : BlockId :=
+  m.blockArr.size
+
+def strPool (m : Mem) (bs : List UInt8) : Option BlockId :=
+  m.strPoolMap[bs]?
+
+theorem fresh (m : Mem) (b : BlockId) (hb : m.nextBlock ≤ b) : m.blocks b = none := by
+  simp only [blocks, nextBlock, Array.getD] at hb ⊢
+  simp [Nat.not_lt.mpr hb]
+
 def empty (maxStackDepth : Nat := 1024) : Mem where
-  blocks := fun _ => none
-  nextBlock := 0
-  fresh := fun _ _ => rfl
+  blockArr := #[]
   stackDepth := 0
   maxStackDepth := maxStackDepth
 
@@ -58,34 +72,15 @@ def alloc (m : Mem) (size align : Nat) (perm : Perm) (domain : AllocDomain)
     (hsz : size < ptrDiffLimit) (hal : 0 < align)
     (hba : baseAddr.toNat % align = 0) : BlockId × Mem :=
   let blk : Block := {
-    size, align, perm, domain, baseAddr, bytes := init,
+    size, align, perm, domain, baseAddr
+    byteArr := Array.ofFn (n := size) (fun i => init i.val)
+    bytesLen := Array.size_ofFn
     sizeLt := hsz, alignPos := hal, baseAligned := hba
   }
-  let m' : Mem := {
-    blocks := fun b => if b == m.nextBlock then some blk else m.blocks b
-    nextBlock := m.nextBlock + 1
-    fresh := by
-      intro b hb
-      have hne : (b == m.nextBlock) = false := beq_false_of_ne (Nat.ne_of_gt hb)
-      simp only [hne, Bool.false_eq_true, ↓reduceIte]
-      exact m.fresh b (Nat.le_trans (Nat.le_succ _) hb)
-    stackDepth := m.stackDepth
-    maxStackDepth := m.maxStackDepth
-    strPool := m.strPool
-  }
-  (m.nextBlock, m')
+  (m.blockArr.size, { m with blockArr := m.blockArr.push (some blk) })
 
-def dropBlock (m : Mem) (bid : BlockId) : Mem where
-  blocks := fun b => if b == bid then none else m.blocks b
-  nextBlock := m.nextBlock
-  fresh := by
-    intro b hb
-    split
-    · rfl
-    · exact m.fresh b hb
-  stackDepth := m.stackDepth
-  maxStackDepth := m.maxStackDepth
-  strPool := m.strPool
+def dropBlock (m : Mem) (bid : BlockId) : Mem :=
+  { m with blockArr := m.blockArr.setIfInBounds bid none }
 
 /-- Free a heap block only if it belongs to the expected `AllocDomain` (prevents cross-allocator `free`). -/
 def freeInDomain (m : Mem) (bid : BlockId) (expected : AllocDomain) : Option Mem :=
@@ -93,22 +88,11 @@ def freeInDomain (m : Mem) (bid : BlockId) (expected : AllocDomain) : Option Mem
   | some blk => if blk.domain == expected then some (m.dropBlock bid) else none
   | none => none
 
-def freeStack (m : Mem) (bids : List BlockId) : Mem where
-  blocks := fun b =>
-    if bids.contains b then
-      match m.blocks b with
-      | some blk => if blk.domain == .stack then none else m.blocks b
-      | none => none
-    else m.blocks b
-  nextBlock := m.nextBlock
-  fresh := by
-    intro b hb
-    split
-    · rw [m.fresh b hb]
-    · exact m.fresh b hb
-  stackDepth := m.stackDepth
-  maxStackDepth := m.maxStackDepth
-  strPool := m.strPool
+def freeStack (m : Mem) (bids : List BlockId) : Mem :=
+  { m with blockArr := bids.foldl (fun arr bid =>
+      match arr.getD bid none with
+      | some blk => if blk.domain == .stack then arr.setIfInBounds bid none else arr
+      | none => arr) m.blockArr }
 
 def pushFrame (m : Mem) : Option Mem :=
   if m.stackDepth < m.maxStackDepth then
@@ -133,31 +117,30 @@ def readBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (len : Nat) :
   let base := off.toInt.toNat
   return (List.range len).map fun i => blk.bytes (base + i)
 
+def writeArr (arr : Array MemByte) (off : Nat) : List MemByte → Array MemByte
+  | [] => arr
+  | b :: rest => writeArr (arr.setIfInBounds off b) (off + 1) rest
+
+theorem writeArr_size (arr : Array MemByte) (off : Nat) (bs : List MemByte) :
+    (writeArr arr off bs).size = arr.size := by
+  induction bs generalizing arr off with
+  | nil => rfl
+  | cons _ rest ih => simp [writeArr, ih]
+
 def writeBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (bs : List MemByte) :
     Option Mem :=
-  match hblk : m.blocks b with
+  match m.blocks b with
   | none => none
   | some blk =>
     if blk.perm == .rw && inSubBounds blk sub off bs.length then
       let base := off.toInt.toNat
+      let arr0 := m.blockArr.setIfInBounds b none
       let blk' : Block := {
         blk with
-        bytes := fun i =>
-          if base ≤ i ∧ i < base + bs.length then bs[i - base]?.getD .undef
-          else blk.bytes i
+        byteArr := writeArr blk.byteArr base bs
+        bytesLen := (writeArr_size blk.byteArr base bs).trans blk.bytesLen
       }
-      some {
-        blocks := fun x => if x == b then some blk' else m.blocks x
-        nextBlock := m.nextBlock
-        fresh := by
-          intro x hx
-          have hne : (x == b) = false := beq_false_of_ne (by
-            intro hxb; subst hxb; rw [m.fresh x hx] at hblk; cases hblk)
-          simp [hne, m.fresh x hx]
-        stackDepth := m.stackDepth
-        maxStackDepth := m.maxStackDepth
-        strPool := m.strPool
-      }
+      some { m with blockArr := arr0.setIfInBounds b (some blk') }
     else none
 
 /-- Scan a NUL-terminated readable C string within `sub` of live block `b`. -/
@@ -279,8 +262,16 @@ def readBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : Fiel
   let (bs, bw) ← fl.bitOffset?; guard (bw > 0 && bw ≤ 64 && 0 ≤ off.toInt)
   let nBytes := (bs + bw + 7) / 8; guard (off.toInt.toNat + fl.offset + nBytes ≤ sub.hi)
   let raw ← m.readBytes b (Int64.ofInt (off.toInt + fl.offset)) sub nBytes
+  let fullMask := ((1 <<< bw) - 1) <<< bs
   let rec acc (v sh : Nat) : List MemByte → Option Nat
-    | [] => some v | .byte x :: r => acc (v ||| (x.toNat <<< sh)) (sh + 8) r | _ => none
+    | [] => some v
+    | mb :: r =>
+      let req := (fullMask >>> sh) &&& 0xFF
+      if req == 0 then acc v (sh + 8) r
+      else match mb with
+        | .byte x => acc (v ||| (x.toNat <<< sh)) (sh + 8) r
+        | .bits km xv => if (km.toNat &&& req) == req then acc (v ||| ((xv.toNat &&& req) <<< sh)) (sh + 8) r else none
+        | _ => none
   let u := ((← acc 0 0 raw) >>> bs) &&& ((1 <<< bw) - 1)
   match fl.ty.unqual with
   | .bool => some (.bool (u != 0))
@@ -294,8 +285,15 @@ def writeBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : Fie
   let rawVal : Nat ← match v with | .bool x => some (if x then 1 else 0) | .int _ bv => some bv.toNat | _ => none
   let (mask, shifted) := (((1 <<< bw) - 1) <<< bs, (rawVal &&& ((1 <<< bw) - 1)) <<< bs)
   m.writeBytes b byteOff sub ((List.range nBytes).map fun i =>
-    let oldB : Nat := match raw[i]? with | some (MemByte.byte x) => x.toNat | _ => 0
-    MemByte.byte (UInt8.ofNat ((oldB &&& (0xFF - ((mask >>> (8 * i)) &&& 0xFF))) ||| ((shifted >>> (8 * i)) &&& 0xFF))))
+    let wMask := (mask >>> (8 * i)) &&& 0xFF
+    let (oldK, oldV) : Nat × Nat := match raw[i]? with
+      | some (MemByte.byte x) => (0xFF, x.toNat)
+      | some (MemByte.bits km xv) => (km.toNat, xv.toNat)
+      | _ => (0, 0)
+    let newK := oldK ||| wMask
+    let newV := (oldV &&& (0xFF - wMask)) ||| ((shifted >>> (8 * i)) &&& wMask)
+    if newK == 0xFF then MemByte.byte (UInt8.ofNat newV)
+    else MemByte.bits (UInt8.ofNat newK) (UInt8.ofNat newV))
 
 /-- Static read-only NUL-terminated `.rodata` string literal block in memory. -/
 def hasRoCStr (m : Mem) (b : BlockId) (bs : List UInt8) : Prop :=

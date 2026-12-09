@@ -4,8 +4,13 @@
 
 mod c2lean;
 mod diff;
+mod diff_curl;
+mod footprint;
+mod os_bridge;
+mod watchdog;
 
 use std::env;
+use std::path::Path;
 use std::process::ExitCode;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -20,6 +25,11 @@ Usage: oss-proof <SUBCOMMAND> [OPTIONS]
 Subcommands:
   c2lean        Mechanical Clang AST to Lean 4 Core-IR translator
   diff          Unified Lean-vs-Clang differential test runner (corpus + CLI projects)
+  diff-curl     Run curl's native runtests.pl suite via persistent Lean Core-IR worker
+  run-curl      One-shot live execution of translated curl Core-IR with Linux OS bridge
+  curl-shim     Drop-in curl shim mode (also activated when invoked as `cproof-curl`)
+  footprint     Whole-stack Core-IR translation, CLI reachability, and hazard analysis
+  watchdog      Process-tree memory (RSS+Swap + host MemAvailable) & timeout guard
 
 Options:
   -h, --help     Show this help message
@@ -39,6 +49,11 @@ fn dispatch(args: &[String]) -> ExitCode {
     match args[0].as_str() {
         "c2lean" => c2lean::run_from_args(&args[1..]),
         "diff" => diff::run_from_args(&args[1..]),
+        "diff-curl" => diff_curl::run_from_args(&args[1..]),
+        "run-curl" => os_bridge::run_oneshot_from_args(&args[1..]),
+        "curl-shim" => os_bridge::run_curl_shim(&args[1..]),
+        "footprint" => footprint::run_from_args(&args[1..]),
+        "watchdog" => watchdog::run_from_args(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand `{other}` (try `oss-proof --help`)");
             ExitCode::from(2)
@@ -46,8 +61,21 @@ fn dispatch(args: &[String]) -> ExitCode {
     }
 }
 
+fn is_curl_shim_argv0(argv0: &str) -> bool {
+    let base = Path::new(argv0)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    matches!(base, "cproof-curl" | "oss-proof-curl-shim")
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut all_args = env::args();
+    let argv0 = all_args.next().unwrap_or_default();
+    let args: Vec<String> = all_args.collect();
+    if is_curl_shim_argv0(&argv0) {
+        return os_bridge::run_curl_shim(&args);
+    }
     dispatch(&args)
 }
 
@@ -66,6 +94,12 @@ mod cli_tests {
         assert_eq!(dispatch(&s(&["--version"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["diff", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["diff-curl", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["run-curl", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["watchdog", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));
+        assert!(is_curl_shim_argv0("/tmp/curl-diff/cproof-curl"));
+        assert!(is_curl_shim_argv0("oss-proof-curl-shim"));
+        assert!(!is_curl_shim_argv0("/usr/bin/oss-proof"));
     }
 }

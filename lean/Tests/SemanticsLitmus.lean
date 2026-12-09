@@ -54,14 +54,40 @@ def runLitmusSuite : List LitmusCase :=
     let (bid, m1) := m0.alloc 16 8 .rw .stack 0x1000 (fun _ => .byte 0)
       (by decide) (by decide) (by decide)
     let sub : SubObj := ⟨0, 4, by decide⟩
-    let oob := Eval.evalPtrAdd [] m1 (.ptr bid 0 sub) (.int .i8) 5
-    let ok := Eval.evalPtrAdd [] m1 (.ptr bid 0 sub) (.int .i8) 4
+    let oob := Eval.evalPtrAdd {} m1 (.ptr bid 0 sub) (.int .i8) 5
+    let ok := Eval.evalPtrAdd {} m1 (.ptr bid 0 sub) (.int .i8) 4
     { name := "M6_subobject_ptr_bounds", passed := oob.isNone && ok.isSome, detail := s!"oob={oob.isSome}, onePastEnd={ok.isSome}" }
   let m2 :=
-    let fnVal : Val := .fnPtr ⟨none, "cmp"⟩ (.fnPtr (.int .i32) [.ptr (.int .i32)] false)
-    let badCast := Eval.evalCast (.fnPtr (.int .i32) [.ptr .void] false) fnVal
-    let okCast := Eval.evalCast (.fnPtr (.int .i32) [.ptr (.int .i32)] false) fnVal
-    { name := "M2_fnptr_signature_compatibility", passed := badCast.isNone && okCast.isSome, detail := s!"badCast={badCast.isSome}, okCast={okCast.isSome}" }
+    -- C11 §6.3.2.3¶8: converting a function pointer to another fnPtr type is defined,
+    -- while *calling* a function through an incompatible fnPtr type is UB.
+    let realSig : CTy := .fnPtr (.int .i32) [.ptr (.int .i32)] false
+    let badSig : CTy := .fnPtr (.int .i32) [.ptr .void] false
+    let fnVal : Val := .fnPtr ⟨none, "cmp"⟩ realSig
+    let convCast := Eval.evalCast badSig fnVal
+    let roundtrip := convCast.bind (Eval.evalCast realSig)
+    let cmpFn : FnDef := {
+      sym := ⟨none, "cmp"⟩, retTy := .int .i32, params := [("p", .ptr (.int .i32))],
+      body := .returnStmt (some (.intLit .i32 7))
+    }
+    let badCallMain : FnDef := {
+      sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], locals := [{ name := "r", ty := .int .i32 }],
+      body := .seq
+        (.call (some "r") (.cast badSig (.addrOfFn ⟨none, "cmp"⟩ (.int .i32) [.ptr (.int .i32)] false)) [.nullPtr .void])
+        (.returnStmt (some (.var "r" (.int .i32))))
+    }
+    let okCallMain : FnDef := {
+      sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], locals := [{ name := "r", ty := .int .i32 }],
+      body := .seq
+        (.call (some "r") (.cast realSig (.cast badSig (.addrOfFn ⟨none, "cmp"⟩ (.int .i32) [.ptr (.int .i32)] false))) [.nullPtr (.int .i32)])
+        (.returnStmt (some (.var "r" (.int .i32))))
+    }
+    let rBad := runProgram 100 (Core.linkTUs [{ tuId := "m2", cFile := "m2.c", fns := [cmpFn, badCallMain] }]) ⟨none, "main"⟩ []
+    let rOk := runProgram 100 (Core.linkTUs [{ tuId := "m2", cFile := "m2.c", fns := [cmpFn, okCallMain] }]) ⟨none, "main"⟩ []
+    let badIsUB := match rBad with | .ub _ => true | _ => false
+    let okIs7 := match rOk with | .ok (.int .i32 bv) => bv.toInt == 7 | _ => false
+    { name := "M2_fnptr_signature_compatibility",
+      passed := convCast == some (.fnPtr ⟨none, "cmp"⟩ badSig) && roundtrip == some fnVal && badIsUB && okIs7,
+      detail := s!"convOk={convCast.isSome}, roundtrip={roundtrip == some fnVal}, badCall={repr rBad}, okCall={repr rOk}" }
   let l1_02 :=
     let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2, 3] }
     let r1 := execExt "close" [.int .i32 (BitVec.ofInt 32 3)] Mem.empty os0
@@ -106,16 +132,16 @@ def runLitmusSuite : List LitmusCase :=
     { name := "Phase4_strlit_rodata_immutability", passed := ok, detail := s!"ok={ok}" }
   let bitfield_ub :=
     let prog : Program := {
-      tags := [{
+      tags := TypeEnv.ofList [{
         tag := "per_transfer", isUnion := false, size := 8, align := 4
         fields := [⟨"infdopen", 0, .int .u32, some (0, 1)⟩, ⟨"noprogress", 0, .int .u32, some (1, 1)⟩,
                    ⟨"normal", 4, .int .i32, none⟩]
       }]
     }
     let (bid, m1) := Mem.empty.alloc 8 4 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
-    let locals : LocalEnv := [("p", .ptr bid 0 ⟨0, 8, by decide⟩)]
-    let bfRes := Eval.evalExpr prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "noprogress")
-    let okRes := Eval.evalExpr prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "normal")
+    let locals : LocalEnv := Eval.localEnvOfList [("p", .ptr bid 0 ⟨0, 8, by decide⟩)]
+    let bfRes := Eval.evalExpr prog locals {} {} m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "noprogress")
+    let okRes := Eval.evalExpr prog locals {} {} m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "normal")
     { name := "C11_bitfield_fieldAddr_rejected_ub", passed := bfRes.isNone && okRes.isSome,
       detail := s!"bitfield={bfRes.isSome}, normal={okRes.isSome}" }
   let scope_reentry_uninit_ub :=
@@ -196,21 +222,21 @@ def runLitmusSuite : List LitmusCase :=
   let ptr_diff_cross_block_ub :=
     let (b1, m1) := Mem.empty.alloc 16 4 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
     let (b2, m2) := m1.alloc 16 4 .rw .stack 0x2000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
-    let locals : LocalEnv := [("p1", .ptr b1 0 ⟨0, 16, by decide⟩), ("p2", .ptr b2 0 ⟨0, 16, by decide⟩)]
-    let cross := Eval.evalExpr {} locals [] [] m2 (.ptrDiff (.var "p2" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
-    let same := Eval.evalExpr {} (("p3", .ptr b1 8 ⟨0, 16, by decide⟩) :: locals) [] [] m2
+    let locals : LocalEnv := Eval.localEnvOfList [("p1", .ptr b1 0 ⟨0, 16, by decide⟩), ("p2", .ptr b2 0 ⟨0, 16, by decide⟩)]
+    let cross := Eval.evalExpr {} locals {} {} m2 (.ptrDiff (.var "p2" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
+    let same := Eval.evalExpr {} (locals.insert "p3" (.ptr b1 8 ⟨0, 16, by decide⟩)) {} {} m2
       (.ptrDiff (.var "p3" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
     { name := "C11_ptr_diff_cross_block_is_ub", passed := cross.isNone && same == some (.int .i64 2),
       detail := s!"cross={cross.isSome}, same={repr same}" }
   let ptr_eq_dangling_ub :=
     let (b1, m1) := Mem.empty.alloc 8 4 .rw .libcHeap 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
     let m2 := m1.dropBlock b1
-    let locals : LocalEnv := [("p", .ptr b1 0 ⟨0, 8, by decide⟩)]
-    let rDead := Eval.evalExpr {} locals [] [] m2
+    let locals : LocalEnv := Eval.localEnvOfList [("p", .ptr b1 0 ⟨0, 8, by decide⟩)]
+    let rDead := Eval.evalExpr {} locals {} {} m2
       (.binary .eq (.var "p" (.ptr (.int .i32))) (.nullPtr (.int .i32)) (.int .i32))
-    let rSelf := Eval.evalExpr {} locals [] [] m2
+    let rSelf := Eval.evalExpr {} locals {} {} m2
       (.binary .eq (.var "p" (.ptr (.int .i32))) (.var "p" (.ptr (.int .i32))) (.int .i32))
-    let rNull := Eval.evalExpr {} locals [] [] m2
+    let rNull := Eval.evalExpr {} locals {} {} m2
       (.binary .eq (.nullPtr (.int .i32)) (.nullPtr (.int .i32)) (.int .i32))
     { name := "M7_dangling_ptr_eq_null_is_ub", passed := rDead.isNone && rSelf.isNone && rNull == some (.int .i32 1),
       detail := s!"dangling={rDead.isSome}, self={rSelf.isSome}, nullEq={repr rNull}" }
@@ -240,7 +266,7 @@ def runLitmusSuite : List LitmusCase :=
         let rZero := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 0, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
         let rOob := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 64, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
         let rGood := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 8, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
-        match rZero, rOob, rGood with | .error _, .error _, .ok _ => true | _, _, _ => false
+        match rZero, rOob, rGood with | .ok (.int .u64 z, _, _), .error _, .ok _ => z.toNat == 0 | _, _, _ => false
       | none => false
     { name := "F08_strftime_zero_and_oob_is_ub", passed := ok, detail := s!"ok={ok}" }
   let open_read_close_lifecycle :=
@@ -365,12 +391,12 @@ def runLitmusSuite : List LitmusCase :=
   let hist_float_bool_storage :=
     let (b, m1) := Mem.empty.alloc 16 8 .rw .stack 0x2000 (fun _ => .byte 2) (by decide) (by decide) (by decide)
     let sub : SubObj := ⟨0, 16, by decide⟩
-    let badBoolRd := m1.readTyped [] b 0 sub .bool
-    let f64Ok := match m1.writeTyped [] b 0 sub (.flt .f64) (.flt ⟨.f64, 0x3ff0000000000000⟩) with
-      | some m2 => m2.readTyped [] b 0 sub (.flt .f64) == some (.flt ⟨.f64, 0x3ff0000000000000⟩)
+    let badBoolRd := m1.readTyped {} b 0 sub .bool
+    let f64Ok := match m1.writeTyped {} b 0 sub (.flt .f64) (.flt ⟨.f64, 0x3ff0000000000000⟩) with
+      | some m2 => m2.readTyped {} b 0 sub (.flt .f64) == some (.flt ⟨.f64, 0x3ff0000000000000⟩)
       | none => false
-    let f32Ok := match m1.writeTyped [] b 8 sub (.flt .f32) (.flt ⟨.f32, 0x3f800000⟩) with
-      | some m2 => m2.readTyped [] b 8 sub (.flt .f32) == some (.flt ⟨.f32, 0x3f800000⟩)
+    let f32Ok := match m1.writeTyped {} b 8 sub (.flt .f32) (.flt ⟨.f32, 0x3f800000⟩) with
+      | some m2 => m2.readTyped {} b 8 sub (.flt .f32) == some (.flt ⟨.f32, 0x3f800000⟩)
       | none => false
     let cBoolPos := Eval.evalCast .bool (.int .i32 (BitVec.ofInt 32 42)) == some (.bool true)
     let cBoolZero := Eval.evalCast .bool (.int .i32 0) == some (.bool false)
@@ -384,7 +410,7 @@ def runLitmusSuite : List LitmusCase :=
     let (bd, m1) := m0.alloc 8 4 .rw .libcHeap 0x4000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
     let m2 := m1.dropBlock bd
     let dangP2I := Eval.evalCastMem m2 (.int .u64) (.ptr bd 0 ⟨0, 8, by decide⟩)
-    let vaRes := Eval.evalExpr {} [] [] [] m2 (.vaArg (.nullPtr .void) (.int .i32))
+    let vaRes := Eval.evalExpr {} {} {} {} m2 (.vaArg (.nullPtr .void) (.int .i32))
     let tuRo : TranslationUnit := {
       tuId := "unconst_ro.c", cFile := "unconst_ro.c"
       fns := [{
@@ -455,10 +481,10 @@ def runLitmusSuite : List LitmusCase :=
   let cerb_0120_0121_0366_null_zero_len :=
     let dangling : Val := .ptr 99 0 ⟨0, 8, by decide⟩
     let nullE : Expr := .nullPtr (.int .i32)
-    let rNull1 := Eval.evalPtrAdd [] Mem.empty .null (.int .i32) 1
-    let rNull0 := Eval.evalPtrAdd [] Mem.empty .null (.int .i32) 0
-    let rDang0 := Eval.evalPtrAdd [] Mem.empty dangling (.int .i32) 0
-    let rDiff := Eval.evalExpr {} [] [] [] Mem.empty (.ptrDiff nullE nullE (.int .i32))
+    let rNull1 := Eval.evalPtrAdd {} Mem.empty .null (.int .i32) 1
+    let rNull0 := Eval.evalPtrAdd {} Mem.empty .null (.int .i32) 0
+    let rDang0 := Eval.evalPtrAdd {} Mem.empty dangling (.int .i32) 0
+    let rDiff := Eval.evalExpr {} {} {} {} Mem.empty (.ptrDiff nullE nullE (.int .i32))
     let os0 : OSState := { errnoBlk := 0 }
     let rMc := execExt "memcpy" [.null, .null, .int .u64 0] Mem.empty os0
     let rCmp := execExt "memcmp" [.null, .null, .int .u64 0] Mem.empty os0
@@ -492,12 +518,12 @@ def runLitmusSuite : List LitmusCase :=
     let (bx, m1) := Mem.empty.alloc 4 4 .rw .global 0x2000 (fun _ => .byte 1) (by decide) (by decide) (by decide)
     let (by_, m2) := m1.alloc 4 4 .rw .global 0x2004 (fun _ => .byte 2) (by decide) (by decide) (by decide)
     let px : Val := .ptr bx 0 ⟨0, 4, by decide⟩
-    let pxOnePast := Eval.evalPtrAdd [] m2 px (.int .i32) 1
+    let pxOnePast := Eval.evalPtrAdd {} m2 px (.int .i32) 1
     let rdOnePast := match pxOnePast with
-      | some (.ptr b o s) => m2.readTyped [] b o s (.int .i32)
+      | some (.ptr b o s) => m2.readTyped {} b o s (.int .i32)
       | _ => none
     let forgedPtr := Eval.evalCast (.ptr (.int .i32)) (.int .u64 (BitVec.ofNat 64 0x2004))
-    let diffCross := Eval.evalExpr {} [("p", px), ("q", .ptr by_ 0 ⟨0, 4, by decide⟩)] [] [] m2
+    let diffCross := Eval.evalExpr {} (Eval.localEnvOfList [("p", px), ("q", .ptr by_ 0 ⟨0, 4, by decide⟩)]) {} {} m2
       (.ptrDiff (.var "q" (.ptr (.int .i32))) (.var "p" (.ptr (.int .i32))) (.int .i32))
     let ok := pxOnePast.isSome && rdOnePast.isNone && forgedPtr.isNone && diffCross.isNone
     { name := "Cerberus_PNVI_provenance_adjacent_block_and_forged_intptr_ub", passed := ok, detail := s!"ok={ok}" }
@@ -509,8 +535,8 @@ def runLitmusSuite : List LitmusCase :=
     let os0 : OSState := { errnoBlk := 0 }
     let rUndef := execExt "memcmp" [.ptr bp1 0 ⟨0, 8, by decide⟩, .ptr bp2 0 ⟨0, 8, by decide⟩, .int .u64 8] m3 os0
     let ptrV : Val := .ptr bt 0 ⟨0, 4, by decide⟩
-    let rEq := match m3.writeTyped [] bp1 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV >>= fun m4 =>
-                     m4.writeTyped [] bp2 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV with
+    let rEq := match m3.writeTyped {} bp1 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV >>= fun m4 =>
+                     m4.writeTyped {} bp2 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV with
       | some m5 => execExt "memcmp" [.ptr bp1 0 ⟨0, 8, by decide⟩, .ptr bp2 0 ⟨0, 8, by decide⟩, .int .u64 8] m5 os0
       | none => .error "write failed"
     let ok := (match rUndef with | .error _ => true | _ => false) &&
@@ -524,8 +550,8 @@ def runLitmusSuite : List LitmusCase :=
     let toIntPtr := Eval.evalCast (.ptr (.int .i32)) fp
     let backFn := toVoid.bind (Eval.evalCast fSig)
     let (b, m1) := Mem.empty.alloc 8 8 .rw .stack 0x3000 (fun _ => .undef) (by decide) (by decide) (by decide)
-    let memRound := (m1.writeTyped [] b 0 ⟨0, 8, by decide⟩ (.ptr .void) fp).bind
-      fun m2 => m2.readTyped [] b 0 ⟨0, 8, by decide⟩ (.ptr .void)
+    let memRound := (m1.writeTyped {} b 0 ⟨0, 8, by decide⟩ (.ptr .void) fp).bind
+      fun m2 => m2.readTyped {} b 0 ⟨0, 8, by decide⟩ (.ptr .void)
     let ok := toVoid == some fp && toIntPtr.isNone && backFn == some fp && memRound == some fp
     { name := "Cerberus_0128_void_fnptr_roundtrip_and_typed_ptr_reject", passed := ok, detail := s!"ok={ok}" }
   -- Cerberus CI 0438/0439/0443 + OpenSSL/krb5 __int128: exact 128-bit bounds, wraparound, and UB
@@ -619,14 +645,14 @@ def runLitmusSuite : List LitmusCase :=
     let os0 : OSState := { errnoBlk := 0 }
     let s1 := step prog Libc.call {} (.returned .void Mem.empty os0)
     let s2 := step prog Libc.call {} .ub
-    let s3 := step prog Libc.call {} (.running .skip [] [] Mem.empty os0)
+    let s3 := step prog Libc.call {} (.running .skip [] {} Mem.empty os0)
     { name := "Step_total_on_finished_and_frameless_states", passed := s1.isReturned && s2.isUB && s3.isUB,
       detail := s!"returned={s1.isReturned}, ub={s2.isUB}, frameless={s3.isUB}" }
   -- LIB-11: `exit`/`_exit`/`_Exit`/`abort` end the program; wrong arguments are UB
   let libc_exit_abort :=
     let os0 : OSState := { errnoBlk := 0 }
     let code? (fn : String) (args : List Val) : Option Int :=
-      match Libc.call {} fn args Mem.empty os0 with | .exit c => some c | _ => none
+      match Libc.call {} fn args Mem.empty os0 with | .exit c _ _ => some c | _ => none
     let isUb (fn : String) (args : List Val) : Bool :=
       match Libc.call {} fn args Mem.empty os0 with | .ub => true | _ => false
     let ok := code? "exit" [.int .i32 3] == some 3 && code? "_exit" [.int .i32 7] == some 7 &&
@@ -656,8 +682,8 @@ def runLitmusSuite : List LitmusCase :=
     { name := "Step_exit_in_callee_is_exited_not_returned", passed := ok,
       detail := s!"exit={repr rExit}, abort={repr rAbort}, bad={repr rBad}" }
   let step_exited_final :=
-    let s := step (linkTUs []) Libc.call {} (.exited 9)
-    let same := match s with | .exited c => c == 9 | _ => false
+    let s := step (linkTUs []) Libc.call {} (.exited 9 Mem.empty { errnoBlk := 0 })
+    let same := match s with | .exited c _ _ => c == 9 | _ => false
     { name := "Step_exited_state_is_final_not_ub_not_returned", passed := same && !s.isUB && !s.isReturned,
       detail := s!"same={same}, ub={s.isUB}, returned={s.isReturned}" }
   -- `Tests.Run` starts `main(argc, argv)` with `argc = 1`, `argv = {"prog", NULL}`
@@ -681,7 +707,8 @@ def runLitmusSuite : List LitmusCase :=
     let ok := r2 == .ok (.int .i32 113) && r3 == .ub "entryState failed"
     { name := "Run_hosted_main_argc_argv", passed := ok, detail := s!"two={repr r2}, three={repr r3}" }
   -- AGG: a struct or union value is the bytes of the object (`Val.agg`)
-  let aggTags : TypeEnv := [{ tag := "S", isUnion := false, size := 16, align := 8, fields := [{ name := "c", offset := 0, ty := .int .i8 }, { name := "p", offset := 8, ty := .ptr (.int .i32) }] }]
+  let aggTagsList : List RecordLayout := [{ tag := "S", isUnion := false, size := 16, align := 8, fields := [{ name := "c", offset := 0, ty := .int .i8 }, { name := "p", offset := 8, ty := .ptr (.int .i32) }] }]
+  let aggTags : TypeEnv := TypeEnv.ofList aggTagsList
   let aggTy : CTy := .structTy "S"
   let agg_roundtrip :=
     let (tgt, m1) := Mem.empty.alloc 4 4 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
@@ -712,10 +739,10 @@ def runLitmusSuite : List LitmusCase :=
   let agg_not_scalar :=
     let bs := List.replicate 16 (MemByte.byte 1)
     let fr : Frame := {
-      fnSym := ⟨none, "main"⟩, retTy := .int .i32, localTys := [("s", aggTy), ("i", .int .i32)]
-      locals := [("s", .agg bs)], addrLocals := [], stackBlks := [], retDst? := none, rest := [] }
-    let prog := linkTUs [{ tuId := "agg.c", cFile := "agg.c", tags := aggTags, fns := [] }]
-    let isUb (s : Stmt) : Bool := (step prog Libc.call {} (.running s [fr] [] Mem.empty { errnoBlk := 0 })).isUB
+      fnSym := ⟨none, "main"⟩, retTy := .int .i32, localTys := Eval.localTyEnvOfList [("s", aggTy), ("i", .int .i32)]
+      locals := Eval.localEnvOfList [("s", .agg bs)], addrLocals := {}, stackBlks := [], retDst? := none, rest := [] }
+    let prog := linkTUs [{ tuId := "agg.c", cFile := "agg.c", tags := aggTagsList, fns := [] }]
+    let isUb (s : Stmt) : Bool := (step prog Libc.call {} (.running s [fr] {} Mem.empty { errnoBlk := 0 })).isUB
     let sv : Expr := .var "s" aggTy
     let ok := isUb (.ifElse sv .skip .skip) && isUb (.whileLoop sv .skip) && isUb (.switchStmt sv .skip) &&
       isUb (.setLocal "i" (.binary .eq sv sv (.int .i32))) && isUb (.setLocal "i" (.unary .logNot sv (.int .i32))) &&
@@ -750,6 +777,148 @@ def runLitmusSuite : List LitmusCase :=
     let ok := rSet == .ok (.int .i32 41) && rUnset == .ub "undefined behaviour at load into `x`"
     { name := "Agg_copy_of_uninit_member_defined_scalar_read_ub", passed := ok,
       detail := s!"set={repr rSet}, unset={repr rUnset}" }
+  -- G1 (LIB-5): snprintf format/argument type and %s bounds checking
+  let g1_snprintf_arg_validation :=
+    let (bOut, m1) := Mem.empty.alloc 16 1 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let mkStr (m : Mem) (ba : UInt64) (bs : List UInt8) (nul : Bool)
+        (hsz : bs.length + (if nul then 1 else 0) < ptrDiffLimit) : BlockId × Mem :=
+      m.alloc (bs.length + (if nul then 1 else 0)) 1 .ro .global ba
+        (fun i => if h : i < bs.length then .byte (bs[i]'h) else .byte 0) hsz (by decide) (Nat.mod_one _)
+    let (bFmtS, m2) := mkStr m1 0x2000 ("%s".toUTF8.data.toList) true (by decide)
+    let (bFmtD, m3) := mkStr m2 0x3000 ("%d".toUTF8.data.toList) true (by decide)
+    let (bFmtPrec, m4) := mkStr m3 0x4000 ("%.*s".toUTF8.data.toList) true (by decide)
+    let (bNoNul, m5) := mkStr m4 0x5000 ("ab".toUTF8.data.toList) false (by decide)
+    let (bGood, m6) := mkStr m5 0x6000 ("hi".toUTF8.data.toList) true (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let pOut : Val := .ptr bOut 0 ⟨0, 16, by decide⟩
+    let isErr (r : Except String (Val × Mem × OSState)) : Bool := match r with | .error _ => true | .ok _ => false
+    let isOk (r : Except String (Val × Mem × OSState)) : Bool := match r with | .ok _ => true | .error _ => false
+    let rMissing := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtD 0 ⟨0, 3, by decide⟩] m6 os0
+    let rWrongTy := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .int .i32 7] m6 os0
+    let rNoNul := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
+    let rPrecOob := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtPrec 0 ⟨0, 5, by decide⟩, .int .i32 3, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
+    let rPrecOk := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtPrec 0 ⟨0, 5, by decide⟩, .int .i32 2, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
+    let rGoodOk := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .ptr bGood 0 ⟨0, 3, by decide⟩] m6 os0
+    let ok := isErr rMissing && isErr rWrongTy && isErr rNoNul && isErr rPrecOob && isOk rPrecOk && isOk rGoodOk
+    { name := "G1_snprintf_format_and_str_arg_validation", passed := ok, detail := s!"ok={ok}" }
+  -- G4 (PTR-22): one-past-end == other block start compares concrete base addresses
+  let g4_one_past_end_eq :=
+    let (bx, m1) := Mem.empty.alloc 4 4 .rw .stack 0x2000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let (byAdj, m2) := m1.alloc 4 4 .rw .stack 0x2004 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let (bySep, m3) := m2.alloc 4 4 .rw .stack 0x3000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let bi (b : BlockId) := (m3.blocks b).map fun blk => (blk.baseAddr, blk.size)
+    let pxEnd : Val := .ptr bx 4 ⟨0, 4, by decide⟩
+    let pyAdj : Val := .ptr byAdj 0 ⟨0, 4, by decide⟩
+    let pySep : Val := .ptr bySep 0 ⟨0, 4, by decide⟩
+    let rAdj := Eval.evalPtrCmpWith bi .eq pxEnd pyAdj
+    let rSep := Eval.evalPtrCmpWith bi .eq pxEnd pySep
+    let ok := rAdj == some (.int .i32 1) && rSep == some (.int .i32 0)
+    { name := "G4_one_past_end_eq_reflects_adjacent_vs_separated_layout", passed := ok,
+      detail := s!"adj={repr rAdj}, sep={repr rSep}" }
+  -- G5 (PTR-15): writing one bit-field leaves adjacent uninitialized bit-field unreadable
+  let g5_bitfield_uninit_neighbor :=
+    let (b, m1) := Mem.empty.alloc 4 4 .rw .stack 0x2000 (fun _ => .undef) (by decide) (by decide) (by decide)
+    let sub : SubObj := ⟨0, 4, by decide⟩
+    let flA : FieldLayout := { name := "a", offset := 0, ty := .int .u32, bitOffset? := some (0, 3) }
+    let flB : FieldLayout := { name := "b", offset := 0, ty := .int .u32, bitOffset? := some (3, 5) }
+    let m2? := m1.writeBitfield b 0 sub flA (.int .u32 5)
+    let rdA := m2?.bind fun m2 => m2.readBitfield b 0 sub flA
+    let rdB := m2?.bind fun m2 => m2.readBitfield b 0 sub flB
+    let rdFull := m2?.bind fun m2 => m2.readTyped {} b 0 sub (.int .u8)
+    let m3? := m2?.bind fun m2 => m2.writeBitfield b 0 sub flB (.int .u32 9)
+    let rdB2 := m3?.bind fun m3 => m3.readBitfield b 0 sub flB
+    let rdFull2 := m3?.bind fun m3 => m3.readTyped {} b 0 sub (.int .u8)
+    let ok := rdA == some (.int .u32 5) && rdB.isNone && rdFull.isNone &&
+      rdB2 == some (.int .u32 9) && rdFull2 == some (.int .u8 (BitVec.ofNat 8 (5 + 9 * 8)))
+    { name := "G5_bitfield_partial_init_keeps_neighbor_undef", passed := ok, detail := s!"ok={ok}" }
+  -- G2 (LIB-4): C2y N3322 zero-length NULL memmove and memset
+  let g2_n3322_memmove_memset :=
+    let os0 : OSState := { errnoBlk := 0 }
+    let r1 := execExt "memmove" [.null, .null, .int .u64 0] Mem.empty os0
+    let r2 := execExt "memset" [.null, .int .i32 0, .int .u64 0] Mem.empty os0
+    let r3 := execExt "memmove" [.null, .null, .int .u64 1] Mem.empty os0
+    let r4 := execExt "memset" [.null, .int .i32 0, .int .u64 1] Mem.empty os0
+    let isOk (r : Except String (Val × Mem × OSState)) := match r with | .ok (.null, _, _) => true | _ => false
+    let isErr (r : Except String (Val × Mem × OSState)) := match r with | .error _ => true | _ => false
+    let ok := isOk r1 && isOk r2 && isErr r3 && isErr r4
+    { name := "G2_n3322_memmove_memset_zero_null", passed := ok, detail := s!"ok={ok}" }
+  -- G3 (FN-7): va_list UB enforcement (uninit, past-end, wrong-type, post-va_end)
+  let g3_va_list_ub :=
+    let vaTagTy : CTy := .array (.structTy "__va_list_tag") 1
+    let vaPtrTy : CTy := .ptr (.structTy "__va_list_tag")
+    let apExpr : Expr := .addrOfLocal "ap" vaTagTy
+    let mkProg (body : Stmt) (callArgs : List Expr) : Program :=
+      linkTUs [{
+        tuId := "va.c", cFile := "va.c"
+        fns := [
+          { sym := ⟨none, "f"⟩, retTy := .int .i32, params := [("n", .int .i32)], variadic := true
+            locals := [⟨"ap", vaTagTy, true⟩, ⟨"x", .int .i32, false⟩, ⟨"y", .int .i64, false⟩]
+            body := body },
+          { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+            body := .seq (.call (some "r") (.addrOfFn ⟨none, "f"⟩ (.int .i32) [.int .i32] true) callArgs)
+              (.returnStmt (some (.var "r" (.int .i32)))) }
+        ]
+      }]
+    let callStart : Stmt := .call none (.addrOfFn ⟨none, "__builtin_va_start"⟩ .void [vaPtrTy] true) [apExpr, .var "n" (.int .i32)]
+    let callEnd : Stmt := .call none (.addrOfFn ⟨none, "__builtin_va_end"⟩ .void [vaPtrTy] false) [apExpr]
+    let rUninit := runProgram 200 (mkProg (.seq (.setLocal "x" (.vaArg apExpr (.int .i32))) (.returnStmt (some (.var "x" (.int .i32))))) [.intLit .i32 1, .intLit .i32 7]) ⟨none, "main"⟩ []
+    let rPastEnd := runProgram 200 (mkProg (.seq callStart (.seq (.setLocal "x" (.vaArg apExpr (.int .i32))) (.seq (.setLocal "x" (.vaArg apExpr (.int .i32))) (.seq callEnd (.returnStmt (some (.var "x" (.int .i32)))))))) [.intLit .i32 1, .intLit .i32 7]) ⟨none, "main"⟩ []
+    let rWrongTy := runProgram 200 (mkProg (.seq callStart (.seq (.setLocal "y" (.vaArg apExpr (.int .i64))) (.seq callEnd (.returnStmt (some (.intLit .i32 0)))))) [.intLit .i32 1, .intLit .i32 7]) ⟨none, "main"⟩ []
+    let rAfterEnd := runProgram 200 (mkProg (.seq callStart (.seq callEnd (.seq (.setLocal "x" (.vaArg apExpr (.int .i32))) (.returnStmt (some (.var "x" (.int .i32))))))) [.intLit .i32 1, .intLit .i32 7]) ⟨none, "main"⟩ []
+    let rOk := runProgram 200 (mkProg (.seq callStart (.seq (.setLocal "x" (.vaArg apExpr (.int .i32))) (.seq callEnd (.returnStmt (some (.var "x" (.int .i32))))))) [.intLit .i32 1, .intLit .i32 42]) ⟨none, "main"⟩ []
+    let isUb : ExecResult → Bool | .ub _ => true | _ => false
+    let ok := isUb rUninit && isUb rPastEnd && isUb rWrongTy && isUb rAfterEnd && rOk == .ok (.int .i32 42)
+    { name := "G3_va_list_defined_and_ub", passed := ok,
+      detail := s!"ok={ok}, rOk={repr rOk}" }
+  -- G6: heap leak check via `runProgramFull`
+  let g6_heap_leak :=
+    let vp : CTy := .ptr .void
+    let mkTu (doFree : Bool) : Program := linkTUs [{
+      tuId := "leak.c", cFile := "leak.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"p", vp, false⟩]
+        body := .seq (.call (some "p") (.addrOfFn ⟨none, "malloc"⟩ vp [.int .u64] false) [.intLit .u64 16])
+          (if doFree then .seq (.call none (.addrOfFn ⟨none, "free"⟩ .void [vp] false) [.var "p" vp]) (.returnStmt (some (.intLit .i32 0)))
+           else .returnStmt (some (.intLit .i32 0)))
+      }]
+    }]
+    let tLeak := runProgramFull 200 (mkTu false) ⟨none, "main"⟩ []
+    let tClean := runProgramFull 200 (mkTu true) ⟨none, "main"⟩ []
+    let ok := tLeak.result == .ok (.int .i32 0) && tLeak.leakedHeap == 1 &&
+      tClean.result == .ok (.int .i32 0) && tClean.leakedHeap == 0
+    { name := "G6_heap_leak_check", passed := ok,
+      detail := s!"leak={tLeak.leakedHeap}, clean={tClean.leakedHeap}" }
+  -- Real C callback execution via `ExtOutcome.callFn` (chaining 2 calls like `qsort`/`pthread_once`)
+  let callback_callFn :=
+    let cbSig : CTy := .fnPtr (.int .i32) [.int .i32] false
+    let prog : Program := linkTUs [{
+      tuId := "cb.c", cFile := "cb.c"
+      fns := [
+        { sym := ⟨none, "inc"⟩, retTy := .int .i32, params := [("x", .int .i32)], variadic := false, locals := []
+          body := .returnStmt (some (.binary .add (.var "x" (.int .i32)) (.intLit .i32 10) (.int .i32))) },
+        { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+          body := .seq (.call (some "r") (.addrOfFn ⟨none, "apply2"⟩ (.int .i32) [cbSig, .int .i32] false)
+              [.addrOfFn ⟨none, "inc"⟩ (.int .i32) [.int .i32] false, .intLit .i32 5])
+            (.returnStmt (some (.var "r" (.int .i32)))) }
+      ]
+    }]
+    let extCb : ExtFn := fun _ name args m os =>
+      match name, args with
+      | "apply2", [fn, x] =>
+        .callFn fn [x] m os fun v1 m1 os1 =>
+          .callFn fn [v1] m1 os1 fun v2 m2 os2 => .ok v2 m2 os2
+      | _, _ => .ub
+    let rec go (n : Nat) (s : RunState) : RunState :=
+      match n, s with
+      | 0, s => s
+      | _, .returned .. | _, .exited .. | _, .ub => s
+      | k + 1, s => go k (step prog extCb {} s)
+    let res := match prog.findFn? ⟨none, "main"⟩ with
+      | some fn => match entryState prog fn {} Mem.empty { errnoBlk := 0 } [] with
+        | some s0 => match go 100 s0 with | .returned (.int .i32 v) _ _ => v.toInt == 25 | _ => false
+        | none => false
+      | none => false
+    { name := "ExtOutcome_callFn_real_c_callback_chain", passed := res, detail := s!"ok={res}" }
   [m4, f06_nan, f06_ovf, f01, f02, f08, m9, m6, m2, l1_02,
    read_oob, open_creat_nomode, posix_checkfds, strlit_ro_ub,
    bitfield_ub, scope_reentry_uninit_ub, sig_ign_wrong_ty, heap_uninit_read_ub,
@@ -767,7 +936,9 @@ def runLitmusSuite : List LitmusCase :=
    cerb_0438_int128_bounds, deps_builtin_memops_ub,
    libc_str_and_realloc_ub, const_char_array_init_and_ro,
    oracle_malloc, step_total, libc_exit_abort, step_exit_from_callee, step_exited_final,
-   ref_hosted_main_args, agg_roundtrip, agg_store_size, agg_not_scalar, agg_copy_then_member]
+   ref_hosted_main_args, agg_roundtrip, agg_store_size, agg_not_scalar, agg_copy_then_member,
+   g1_snprintf_arg_validation, g4_one_past_end_eq, g5_bitfield_uninit_neighbor,
+   g2_n3322_memmove_memset, g3_va_list_ub, g6_heap_leak, callback_callFn]
 
 
 end Tests.SemanticsLitmus

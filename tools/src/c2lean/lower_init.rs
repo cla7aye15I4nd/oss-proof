@@ -9,7 +9,8 @@ use super::ir::{
 };
 use super::json::JsonValue;
 use super::lower_expr::{
-    normalize_int_for_kind, parse_c_int_literal, unescape_c_string, zero_expr_for_type,
+    fold_null_field_offset, normalize_int_for_kind, parse_c_int_literal, unescape_c_string,
+    unescape_wide_c_string, zero_expr_for_type,
 };
 use super::lower_tu::{collect_tags_in_ty, eval_const_expr, init_list_elems};
 
@@ -36,6 +37,7 @@ pub(super) struct FnLowerCtx<'a> {
     pub(super) locals: Vec<LocalDecl>,
     pub(super) tmp_idx: usize,
     pub(super) opaque_vals: Vec<Expr>,
+    pub(super) temp_scopes: Vec<Vec<LocalDecl>>,
 }
 
 impl<'a> FnLowerCtx<'a> {
@@ -63,6 +65,25 @@ impl<'a> FnLowerCtx<'a> {
             ty: ty.unqual().clone(),
             is_address_taken: true,
         });
+        name
+    }
+
+    pub(super) fn fresh_temp_obj(&mut self, ty: CTy) -> String {
+        let name = format!("__t{}", self.tmp_idx);
+        self.tmp_idx += 1;
+        let decl = LocalDecl {
+            name: name.clone(),
+            ty: ty.unqual().clone(),
+            is_address_taken: true,
+        };
+        if let Some(scope) = self.temp_scopes.last_mut() {
+            scope.push(decl);
+        } else {
+            self.local_set.insert(name.clone());
+            self.block_decls.insert(name.clone());
+            self.addr_taken.insert(name.clone());
+            self.locals.push(decl);
+        }
         name
     }
 
@@ -203,6 +224,18 @@ impl<'a> FnLowerCtx<'a> {
     ) -> Result<Vec<Stmt>, String> {
         let mut stmts = Vec::new();
         let ikind = init.get_str("kind").unwrap_or("");
+        if ikind == "ExprWithCleanups" {
+            if let Some(inner) = init.get_array("inner").and_then(|v| v.first()) {
+                self.temp_scopes.push(Vec::new());
+                let res = self.lower_init_into_lvalue(addr, ty, inner, already_zeroed);
+                let temps = self.temp_scopes.pop().unwrap_or_default();
+                let inner_stmts = res?;
+                if temps.is_empty() {
+                    return Ok(inner_stmts);
+                }
+                return Ok(vec![Stmt::Scope(temps, Box::new(Stmt::seq_all(inner_stmts)))]);
+            }
+        }
         if ikind == "ImplicitValueInitExpr" {
             if !already_zeroed {
                 match ty.unqual() {
@@ -220,8 +253,9 @@ impl<'a> FnLowerCtx<'a> {
         }
         if ikind == "StringLiteral" {
             if let CTy::Array(elem, n) = ty.unqual() {
+                let raw = init.get_str("value").unwrap_or("\"\"");
                 if matches!(elem.unqual(), CTy::Int("i8" | "u8")) {
-                    let bytes = unescape_c_string(init.get_str("value").unwrap_or("\"\""));
+                    let bytes = unescape_c_string(raw);
                     if !already_zeroed {
                         stmts.push(self.emit_memset_zero(addr.clone(), *n));
                     }
@@ -239,7 +273,29 @@ impl<'a> FnLowerCtx<'a> {
                             stmts.push(Stmt::Store(
                                 elem_addr,
                                 (**elem).unqual().clone(),
-                                Expr::IntLit(ek, *b as i128),
+                                Expr::IntLit(ek, normalize_int_for_kind(*b as i128, ek)),
+                            ));
+                        }
+                    }
+                    return Ok(stmts);
+                } else if let CTy::Int(ek) = elem.unqual() {
+                    let units = unescape_wide_c_string(raw);
+                    if !already_zeroed {
+                        if let Some(sz) = sizeof_ctype(ty, self.layouts) {
+                            stmts.push(self.emit_memset_zero(addr.clone(), sz));
+                        }
+                    }
+                    for (idx, &u) in units.iter().take(*n).enumerate() {
+                        if u != 0 {
+                            let elem_addr = Expr::PtrAdd(
+                                Box::new(addr.clone()),
+                                (**elem).clone(),
+                                Box::new(Expr::IntLit("i64", idx as i128)),
+                            );
+                            stmts.push(Stmt::Store(
+                                elem_addr,
+                                (**elem).unqual().clone(),
+                                Expr::IntLit(ek, normalize_int_for_kind(u as i128, ek)),
                             ));
                         }
                     }
@@ -251,6 +307,12 @@ impl<'a> FnLowerCtx<'a> {
             let elems = init_list_elems(init);
             match ty.unqual() {
                 CTy::Array(elem_ty, n) => {
+                    if elems.len() == 1
+                        && elems[0].get_str("kind") == Some("StringLiteral")
+                        && matches!(elem_ty.unqual(), CTy::Int(_))
+                    {
+                        return self.lower_init_into_lvalue(addr, ty, &elems[0], already_zeroed);
+                    }
                     let needs_zero = !already_zeroed
                         && (elems.len() < *n
                             || elems.iter().any(Self::is_zero_init_node)
@@ -605,6 +667,43 @@ impl<'a> FnLowerCtx<'a> {
                 Ok(GlobalInit::Zero)
             }
             "ImplicitValueInitExpr" => Ok(GlobalInit::Zero),
+            "StringLiteral" => {
+                let raw = init.get_str("value").unwrap_or("\"\"");
+                if let CTy::Array(elem_ty, n) = ty.unqual() {
+                    if !matches!(elem_ty.unqual(), CTy::Int("i8" | "u8")) {
+                        let units = unescape_wide_c_string(raw);
+                        let ek = int_kind_of(elem_ty);
+                        let cap = if *n > 0 { *n } else { units.len() + 1 };
+                        let mut out = Vec::with_capacity(cap.min(units.len() + 1));
+                        for &u in units.iter().take(cap) {
+                            out.push(GlobalInit::Expr(Expr::IntLit(
+                                ek,
+                                normalize_int_for_kind(u as i128, ek),
+                            )));
+                        }
+                        if out.len() < cap {
+                            out.push(GlobalInit::Expr(Expr::IntLit(ek, 0)));
+                        }
+                        return Ok(GlobalInit::List(out));
+                    }
+                }
+                let (pre, e) = self.lower_expr(init)?;
+                if !pre.is_empty() {
+                    return Err(format!(
+                        "non-constant global initializer expression `{kind}` emitted statements"
+                    ));
+                }
+                if matches!(ty.unqual(), CTy::Int(_)) {
+                    if let Some(off) = fold_null_field_offset(&e, self.layouts, false) {
+                        let k = int_kind_of(ty);
+                        return Ok(GlobalInit::Expr(Expr::IntLit(
+                            k,
+                            normalize_int_for_kind(off as i128, k),
+                        )));
+                    }
+                }
+                Ok(GlobalInit::Expr(e))
+            }
             "InitListExpr" => {
                 let elems = init_list_elems(init);
                 match ty.unqual() {
@@ -650,6 +749,12 @@ impl<'a> FnLowerCtx<'a> {
                         Ok(GlobalInit::List(out))
                     }
                     CTy::Array(elem_ty, _) => {
+                        if elems.len() == 1
+                            && elems[0].get_str("kind") == Some("StringLiteral")
+                            && matches!(elem_ty.unqual(), CTy::Int(_))
+                        {
+                            return self.lower_global_init_node(ty, &elems[0]);
+                        }
                         let mut out = Vec::new();
                         for el in elems {
                             out.push(self.lower_global_init_node(elem_ty, el)?);
@@ -699,6 +804,15 @@ impl<'a> FnLowerCtx<'a> {
                         "non-constant global initializer expression `{kind}` emitted statements"
                     ));
                 }
+                if matches!(ty.unqual(), CTy::Int(_)) {
+                    if let Some(off) = fold_null_field_offset(&e, self.layouts, false) {
+                        let k = int_kind_of(ty);
+                        return Ok(GlobalInit::Expr(Expr::IntLit(
+                            k,
+                            normalize_int_for_kind(off as i128, k),
+                        )));
+                    }
+                }
                 Ok(GlobalInit::Expr(e))
             }
             _ => {
@@ -718,6 +832,15 @@ impl<'a> FnLowerCtx<'a> {
                     return Err(format!(
                         "non-constant global initializer expression `{kind}` emitted statements"
                     ));
+                }
+                if matches!(ty.unqual(), CTy::Int(_)) {
+                    if let Some(off) = fold_null_field_offset(&e, self.layouts, false) {
+                        let k = int_kind_of(ty);
+                        return Ok(GlobalInit::Expr(Expr::IntLit(
+                            k,
+                            normalize_int_for_kind(off as i128, k),
+                        )));
+                    }
                 }
                 Ok(GlobalInit::Expr(e))
             }

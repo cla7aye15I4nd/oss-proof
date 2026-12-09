@@ -306,7 +306,7 @@ def Holds (globals : GlobalAddrEnv) (m : Mem) (h : Heaplet) : Prop :=
   (∀ b bm, h.blkMeta b = some bm →
     ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
       blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
-  (∀ sym b, h.globAddrs sym = some b → ∃ gty, globals.lookup sym = some (b, gty)) ∧
+  (∀ sym b, h.globAddrs sym = some b → ∃ gty, globals[sym]? = some (b, gty)) ∧
   (∀ b off byte, h.roBytes (b, off) = some byte →
     ∃ blk, m.blocks b = some blk ∧ off < blk.size ∧ blk.bytes off = byte) ∧
   (∀ b dom bm, h.allocBlk b = some (dom, bm) →
@@ -444,6 +444,45 @@ private theorem int64_ofInt_nat {n : Nat} (hn : n < 2 ^ 63) :
   change Int.bmod (n : Int) (2 ^ 64 : Nat) = (n : Int)
   rw [Int.bmod_eq_of_le (by omega) (by omega)]
 
+private theorem writeArr_getD (arr : Array MemByte) (off : Nat) (bs : List MemByte)
+    (hbound : off + bs.length ≤ arr.size) (i : Nat) :
+    (Mem.writeArr arr off bs).getD i .undef =
+      if off ≤ i ∧ i < off + bs.length then bs[i - off]?.getD .undef
+      else arr.getD i .undef := by
+  induction bs generalizing arr off with
+  | nil =>
+    simp [Mem.writeArr]
+    intro h1 h2; omega
+  | cons b rest ih =>
+    simp only [Mem.writeArr, List.length_cons] at hbound ⊢
+    rw [ih (arr.setIfInBounds off b) (off + 1) (by simp; omega)]
+    by_cases h1 : off + 1 ≤ i ∧ i < off + 1 + rest.length
+    · have hc : off ≤ i ∧ i < off + (rest.length + 1) := by omega
+      have hsub : i - off = (i - (off + 1)) + 1 := by omega
+      simp [h1, hc, hsub]
+    · simp only [h1, ↓reduceIte]
+      by_cases hi : i = off
+      · subst hi
+        have hlt : i < arr.size := by omega
+        simp [Array.getD, hlt]
+      · have hnot : ¬ (off ≤ i ∧ i < off + (rest.length + 1)) := by omega
+        simp only [hnot, ↓reduceIte, Array.getD, Array.size_setIfInBounds]
+        by_cases hlt : i < arr.size
+        · simp [hlt, Ne.symm hi]
+        · simp [hlt]
+
+private theorem blocks_setIfInBounds {m : Mem} {b : BlockId} {v : Option Block} {x : BlockId}
+    (hb : b < m.blockArr.size) :
+    ({ m with blockArr := m.blockArr.setIfInBounds b v } : Mem).blocks x =
+      if x = b then v else m.blocks x := by
+  simp only [Mem.blocks, Array.getD, Array.size_setIfInBounds]
+  by_cases hx : x < m.blockArr.size
+  · by_cases hxb : x = b
+    · subst hxb; simp [hx]
+    · simp [hx, hxb, Ne.symm hxb]
+  · have hne : x ≠ b := fun heq => hx (heq ▸ hb)
+    simp [hx, hne]
+
 private theorem writeBytes_eq_some {m : Mem} {b : BlockId} {off : Int64} {sub : SubObj}
     {bs : List MemByte} {blk : Block}
     (hblk : m.blocks b = some blk)
@@ -460,20 +499,30 @@ private theorem writeBytes_eq_some {m : Mem} {b : BlockId} {off : Int64} {sub : 
           if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + bs.length
           then bs[i - off.toInt.toNat]?.getD .undef else blk.bytes i)) := by
   unfold Mem.writeBytes
-  split
-  · rename_i hnone; rw [hblk] at hnone; cases hnone
-  · rename_i blk1 hsome
-    rw [hblk] at hsome; cases hsome
-    have hpermB : (blk.perm == .rw) = true := by rw [hperm]; rfl
-    have hcond : (blk.perm == .rw && Mem.inSubBounds blk sub off bs.length) = true := by
-      simp [hpermB, hsub]
-    simp only [hcond, ↓reduceIte]
-    refine ⟨_, rfl, rfl, rfl, rfl, ?_, ?_⟩
-    · intro x hne; simp [beq_false_of_ne hne]
-    · exact ⟨{ blk with bytes := fun i =>
-          if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + bs.length
-          then bs[i - off.toInt.toNat]?.getD .undef else blk.bytes i },
-        by simp, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  rw [hblk]
+  have hpermB : (blk.perm == .rw) = true := by rw [hperm]; rfl
+  have hcond : (blk.perm == .rw && Mem.inSubBounds blk sub off bs.length) = true := by
+    simp [hpermB, hsub]
+  simp only [hcond, ↓reduceIte]
+  have hbLt : b < m.blockArr.size := Nat.lt_of_not_ge fun hge => by
+    have hnone := m.fresh b hge
+    rw [hblk] at hnone; cases hnone
+  have hbound : off.toInt.toNat + bs.length ≤ blk.byteArr.size := by
+    simp only [Mem.inSubBounds, Bool.and_eq_true, decide_eq_true_eq] at hsub
+    rw [blk.bytesLen]; omega
+  let blk' : Block := {
+    blk with
+    byteArr := Mem.writeArr blk.byteArr off.toInt.toNat bs
+    bytesLen := (Mem.writeArr_size blk.byteArr off.toInt.toNat bs).trans blk.bytesLen
+  }
+  refine ⟨{ m with blockArr := (m.blockArr.setIfInBounds b none).setIfInBounds b (some blk') }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · intro x hne
+    have h1 := blocks_setIfInBounds (m := { m with blockArr := m.blockArr.setIfInBounds b none }) (b := b) (v := some blk') (x := x) (by simpa using hbLt)
+    have h2 := blocks_setIfInBounds (m := m) (b := b) (v := none) (x := x) hbLt
+    rw [h1]; simp only [hne, ↓reduceIte]; rw [h2]; simp only [hne, ↓reduceIte]
+  · refine ⟨blk', ?_, rfl, rfl, rfl, rfl, rfl, fun i => writeArr_getD blk.byteArr off.toInt.toNat bs hbound i⟩
+    have h1 := blocks_setIfInBounds (m := { m with blockArr := m.blockArr.setIfInBounds b none }) (b := b) (v := some blk') (x := b) (by simpa using hbLt)
+    simpa using h1
 
 /-- Reading the byte range owned by `ofBytes` succeeds and returns the exact stored bytes `bs`. -/
 theorem readBytes_ofBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
@@ -635,7 +684,7 @@ theorem readBytes_ofGlobalBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet
     {sym : SymRef} {b : BlockId} {bs : List MemByte} {bm : BlockMeta}
     (hh : Holds globals m (op (ofGlobalBytes sym b bs bm) F))
     (hhi : bs.length ≤ bm.size) :
-    ∃ gty blk, globals.lookup sym = some (b, gty) ∧
+    ∃ gty blk, globals[sym]? = some (b, gty) ∧
       m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
       blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧
       m.readBytes b 0 (Mem.fullSubObj blk) bs.length = some bs := by
@@ -669,7 +718,7 @@ theorem writeBytes_ofGlobalBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaple
     (hlen : newBs.length = oldBs.length)
     (hhi : newBs.length ≤ bm.size) :
     ∃ gty blk m',
-      globals.lookup sym = some (b, gty) ∧
+      globals[sym]? = some (b, gty) ∧
       m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
       blk.perm = .rw ∧ blk.baseAddr = bm.baseAddr ∧
       m.writeBytes b 0 (Mem.fullSubObj blk) newBs = some m' ∧
@@ -791,7 +840,7 @@ theorem writeBytes_nextBlock {m m' : Mem} {b : BlockId} {off : Int64} {sub : Sub
   split at h
   · cases h
   · split at h
-    · cases h; rfl
+    · cases h; simp [Mem.nextBlock]
     · cases h
 
 theorem ofBytesOnly_nil (b : BlockId) (off : Nat) : ofBytesOnly b off [] = empty := by
@@ -1059,12 +1108,34 @@ theorem holds_alloc_block {globals : GlobalAddrEnv} {m m' : Mem} {H : Heaplet}
     · by_cases hb : b = m.nextBlock
       · subst hb; exact ⟨.inr (hnoRoB i), .inl rfl⟩
       · exact ⟨.inl (by simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hb]), .inl rfl⟩
-  let blkNew : Block := { size := sz, align := al, perm := .rw, domain := dom, baseAddr := base, bytes := init, sizeLt := hsz, alignPos := hal, baseAligned := hba }
+  let blkNew : Block := {
+    size := sz, align := al, perm := .rw, domain := dom, baseAddr := base
+    byteArr := Array.ofFn (n := sz) (fun i => init i.val)
+    bytesLen := Array.size_ofFn
+    sizeLt := hsz, alignPos := hal, baseAligned := hba
+  }
+  have hblkNew_at : ∀ x, ({ m with blockArr := m.blockArr.push (some blkNew) } : Mem).blocks x =
+      if x = m.nextBlock then some blkNew else m.blocks x := by
+    intro x
+    simp only [Mem.blocks, Mem.nextBlock, Array.getD, Array.size_push]
+    by_cases hx : x < m.blockArr.size
+    · have hx1 : x < m.blockArr.size + 1 := Nat.lt_succ_of_lt hx
+      have hne : x ≠ m.blockArr.size := Nat.ne_of_lt hx
+      simp [hx, hx1, hne, Array.getElem_push]
+    · by_cases hxeq : x = m.blockArr.size
+      · subst hxeq
+        simp [Array.getElem_push]
+      · have hgt : m.blockArr.size < x := Nat.lt_of_le_of_ne (Nat.le_of_not_lt hx) (Ne.symm hxeq)
+        have hge : ¬ x < m.blockArr.size + 1 := Nat.not_lt.mpr hgt
+        simp [hx, hge, hxeq]
+  have hblkNew_bytes : ∀ i, i < sz → blkNew.bytes i = init i := by
+    intro i hi
+    simp [blkNew, Block.bytes, Array.getD, hi, Array.getElem_ofFn]
   have hpresRo : ∀ b rbs, m.hasRoCStr b rbs →
       (m.alloc sz al .rw dom base init hsz hal hba).2.hasRoCStr b rbs := by
     intro b rbs ⟨hp, blk, hblk, hperm, hdom, hszB, hby, hnul⟩
     have hne : b ≠ m.nextBlock := fun heq => by subst heq; rw [hfresh] at hblk; cases hblk
-    exact ⟨hp, blk, by simp [Mem.alloc, hne, hblk], hperm, hdom, hszB, hby, hnul⟩
+    exact ⟨hp, blk, by simpa [Mem.alloc, hne, hblk] using hblkNew_at b, hperm, hdom, hszB, hby, hnul⟩
   refine ⟨hc1, hc2, ?_, rfl, hpresRo⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [op, ofAllocBlk, ofBytesOnly, empty] using hh.1
@@ -1073,20 +1144,21 @@ theorem holds_alloc_block {globals : GlobalAddrEnv} {m m' : Mem} {H : Heaplet}
     by_cases hcond : b = m.nextBlock ∧ i < initBs.length
     · rcases hcond with ⟨rfl, hlt⟩
       have hiSz : i < sz := by simp [initBs] at hlt; omega
-      simp only [beq_self_eq_true, Nat.zero_le, Nat.zero_add, hlt, and_self, ↓reduceIte, Nat.sub_zero,
+      simp only [Mem.nextBlock, beq_self_eq_true, Nat.zero_le, Nat.zero_add, hlt, and_self, ↓reduceIte, Nat.sub_zero,
         initBs, List.getElem?_map, List.getElem?_range hiSz, Option.map_some, Option.some.injEq] at hget
       subst hget
-      exact ⟨blkNew, by simp only [beq_self_eq_true, ↓reduceIte]; rfl, hiSz, rfl⟩
+      exact ⟨blkNew, by simpa using hblkNew_at m.nextBlock, hiSz, hblkNew_bytes i hiSz⟩
     · dsimp only [initBs] at hcond
+      simp only [Mem.nextBlock] at hcond
       simp only [beq_iff_eq, Nat.zero_le, Nat.zero_add, true_and, hcond, ↓reduceIte] at hget
       obtain ⟨blk, hblk, hiLt, hby⟩ := hh.2.1 b i byte hget
       have hne : b ≠ m.nextBlock := fun heq => by subst heq; rw [hfresh] at hblk; cases hblk
-      exact ⟨blk, by simp [hne, hblk], hiLt, hby⟩
+      exact ⟨blk, by simpa [hne, hblk] using hblkNew_at b, hiLt, hby⟩
   · intro b d htok
     have hF : H.tokens b = some d := by simpa [op, optOp, ofAllocBlk, ofBytesOnly, empty] using htok
     obtain ⟨blk, hblk, hdom⟩ := hh.2.2.1 b d hF
     have hne : b ≠ m.nextBlock := fun heq => by subst heq; rw [hfresh] at hblk; cases hblk
-    exact ⟨blk, by simp [hne, hblk], hdom⟩
+    exact ⟨blk, by simpa [hne, hblk] using hblkNew_at b, hdom⟩
   · intro b s hro
     have hF : H.roStrs b = some s := by simpa [op, optOp, ofAllocBlk, ofBytesOnly, empty] using hro
     exact hpresRo b s (hh.2.2.2.1 b s hF)
@@ -1094,25 +1166,26 @@ theorem holds_alloc_block {globals : GlobalAddrEnv} {m m' : Mem} {H : Heaplet}
     have hF : H.blkMeta b = some bm' := by simpa [op, optOp, ofAllocBlk, ofBytesOnly, empty] using hmeta
     obtain ⟨blk, hblk, h1, h2, h3, h4⟩ := hh.2.2.2.2.1 b bm' hF
     have hne : b ≠ m.nextBlock := fun heq => by subst heq; rw [hfresh] at hblk; cases hblk
-    exact ⟨blk, by simp [hne, hblk], h1, h2, h3, h4⟩
+    exact ⟨blk, by simpa [hne, hblk] using hblkNew_at b, h1, h2, h3, h4⟩
   · intro sym b hga
     exact hh.2.2.2.2.2.1 sym b (by simpa [op, optOp, ofAllocBlk, ofBytesOnly, empty] using hga)
   · intro b i byte hroB
     have hF : H.roBytes (b, i) = some byte := by simpa [op, optOp, ofAllocBlk, ofBytesOnly, empty] using hroB
     obtain ⟨blk, hblk, hiLt, hby⟩ := hh.2.2.2.2.2.2.1 b i byte hF
     have hne : b ≠ m.nextBlock := fun heq => by subst heq; rw [hfresh] at hblk; cases hblk
-    exact ⟨blk, by simp [hne, hblk], hiLt, hby⟩
+    exact ⟨blk, by simpa [hne, hblk] using hblkNew_at b, hiLt, hby⟩
   · intro b d bm' hab
     simp only [op, optOp, ofAllocBlk, ofBytesOnly, empty] at hab
-    by_cases hbeq : b == m.nextBlock
+    by_cases hbeq : b == m.blockArr.size
     · simp only [hbeq, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hab
       rcases hab with ⟨rfl, rfl⟩
       have hbEq : b = m.nextBlock := eq_of_beq hbeq
       subst hbEq
-      exact ⟨rfl, blkNew, by simp only [beq_self_eq_true, ↓reduceIte]; rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, blkNew, by simpa using hblkNew_at m.nextBlock, rfl, rfl, rfl, rfl, rfl⟩
     · simp only [hbeq, Bool.false_eq_true, ↓reduceIte] at hab
+      have hne : b ≠ m.nextBlock := fun heq => by subst heq; simp [Mem.nextBlock] at hbeq
       obtain ⟨hnd2, blk, hblk, h0, h1, h2, h3, h4⟩ := hh.2.2.2.2.2.2.2 b d bm' hab
-      exact ⟨hnd2, blk, by simp [hbeq, hblk], h0, h1, h2, h3, h4⟩
+      exact ⟨hnd2, blk, by simpa [hne, hblk] using hblkNew_at b, h0, h1, h2, h3, h4⟩
 
 /-- Reclaiming a full exclusively-owned block (`ofAllocBlk b dom bm ∗ ofBytesOnly b 0 bs` with `bs.length = bm.size`)
 succeeds cleanly via `m.dropBlock b`, preserves any disjoint frame `F`, `stackDepth`, and all `.rodata` strings. -/
@@ -1128,6 +1201,11 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
       (∀ b' rbs, m.hasRoCStr b' rbs → (m.dropBlock b).hasRoCStr b' rbs) := by
   have hab := hh.2.2.2.2.2.2.2 b dom bm (by simp [op, optOp, ofAllocBlk, empty])
   obtain ⟨hrw, blk, hblk, hdom, hsz, hal, hperm, hbase⟩ := hab
+  have hbLt : b < m.blockArr.size := Nat.lt_of_not_ge fun hge => by
+    have hnone := m.fresh b hge
+    rw [hblk] at hnone; cases hnone
+  have hdrop_ne : ∀ x, x ≠ b → (m.dropBlock b).blocks x = m.blocks x := fun x hne => by
+    simpa [Mem.dropBlock, hne] using blocks_setIfInBounds (m := m) (b := b) (v := none) (x := x) hbLt
   have hfree : m.freeInDomain b dom = some (m.dropBlock b) := by
     have hdd : (dom == dom) = true := by
       cases dom with
@@ -1138,7 +1216,7 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
     intro b' rbs ⟨hp, blk2, hblk2, hperm2, hdom2, hsz2, hby2, hnul2⟩
     have hne : b' ≠ b := by
       intro heq; subst heq; rw [hblk] at hblk2; cases hblk2; rw [hperm2, hrw] at hperm; cases hperm
-    exact ⟨hp, blk2, by simp [Mem.dropBlock, hne, hblk2], hperm2, hdom2, hsz2, hby2, hnul2⟩
+    exact ⟨hp, blk2, by rw [hdrop_ne b' hne, hblk2], hperm2, hdom2, hsz2, hby2, hnul2⟩
   have hallocSome : (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)).allocBlk b = some (dom, bm) := by
     simp [op, optOp, ofAllocBlk, empty]
   refine ⟨blk, hblk, hdom, hsz, hfree, ?_, rfl, hpresRo⟩
@@ -1158,7 +1236,7 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
       · have hiBs : i < bs.length := by omega
         simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hiBs] at hL
       · rw [hF] at hR; cases hR
-    exact ⟨blk2, by simp [Mem.dropBlock, hne, hblk2], hiLt, hby⟩
+    exact ⟨blk2, by rw [hdrop_ne bid hne, hblk2], hiLt, hby⟩
   · intro bid d hF
     have hne : bid ≠ b := by
       intro heq; subst heq
@@ -1168,7 +1246,7 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
     have hget : (op (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)) F).tokens bid = some d := by
       simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hF]
     obtain ⟨blk2, hblk2, hdom2⟩ := hh.2.2.1 bid d hget
-    exact ⟨blk2, by simp [Mem.dropBlock, hne, hblk2], hdom2⟩
+    exact ⟨blk2, by rw [hdrop_ne bid hne, hblk2], hdom2⟩
   · intro bid s hF
     have hget : (op (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)) F).roStrs bid = some s := by
       simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hF]
@@ -1182,7 +1260,7 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
     have hget : (op (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)) F).blkMeta bid = some bm2 := by
       simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hF]
     obtain ⟨blk2, hblk2, h1, h2, h3, h4⟩ := hh.2.2.2.2.1 bid bm2 hget
-    exact ⟨blk2, by simp [Mem.dropBlock, hne, hblk2], h1, h2, h3, h4⟩
+    exact ⟨blk2, by rw [hdrop_ne bid hne, hblk2], h1, h2, h3, h4⟩
   · intro sym bid hF
     exact hh.2.2.2.2.2.1 sym bid (by simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hF])
   · intro bid i byte hF
@@ -1194,7 +1272,7 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
     have hget : (op (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)) F).roBytes (bid, i) = some byte := by
       simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hF]
     obtain ⟨blk2, hblk2, hiLt, hby⟩ := hh.2.2.2.2.2.2.1 bid i byte hget
-    exact ⟨blk2, by simp [Mem.dropBlock, hne, hblk2], hiLt, hby⟩
+    exact ⟨blk2, by rw [hdrop_ne bid hne, hblk2], hiLt, hby⟩
   · intro bid d bm2 hF
     have hne : bid ≠ b := by
       intro heq; subst heq
@@ -1204,50 +1282,17 @@ theorem holds_dropBlock {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
     have hget : (op (op (ofAllocBlk b dom bm) (ofBytesOnly b 0 bs)) F).allocBlk bid = some (d, bm2) := by
       simp [op, optOp, ofAllocBlk, ofBytesOnly, empty, hne, hF]
     obtain ⟨hrw2, blk2, hblk2, h0, h1, h2, h3, h4⟩ := hh.2.2.2.2.2.2.2 bid d bm2 hget
-    exact ⟨hrw2, blk2, by simp [Mem.dropBlock, hne, hblk2], h0, h1, h2, h3, h4⟩
+    exact ⟨hrw2, blk2, by rw [hdrop_ne bid hne, hblk2], h0, h1, h2, h3, h4⟩
 
 theorem freeStack_singleton_eq_dropBlock {m : Mem} {b : BlockId} {blk : Block}
     (hblk : m.blocks b = some blk) (hdom : blk.domain = .stack) :
     m.freeStack [b] = m.dropBlock b := by
-  cases m with
-  | mk blocks nextBlock fresh stackDepth maxStackDepth strPool =>
-    simp only [Mem.freeStack, Mem.dropBlock, Mem.mk.injEq, and_true]
-    funext x
-    by_cases hx : x = b
-    · subst hx
-      simp only [List.contains_cons, List.contains_nil, Bool.or_false, beq_self_eq_true, ↓reduceIte]
-      change (match blocks x with | some blk => if blk.domain == .stack then none else blocks x | none => none) = none
-      simp only at hblk
-      rw [hblk]
-      simp only [hdom]
-      rfl
-    · have hbf : (x == b) = false := beq_false_of_ne hx
-      simp only [List.contains_cons, List.contains_nil, Bool.or_false, hbf, Bool.false_eq_true, ↓reduceIte]
+  simp only [Mem.freeStack, Mem.dropBlock, List.foldl_cons, List.foldl_nil]
+  change { m with blockArr := match m.blocks b with | some blk => if blk.domain == AllocDomain.stack then m.blockArr.setIfInBounds b none else m.blockArr | none => m.blockArr } = _
+  rw [hblk]; dsimp only; rw [hdom]; rfl
 
 theorem freeStack_cons_eq (m : Mem) (b : BlockId) (bs : List BlockId) :
-    m.freeStack (b :: bs) = (m.freeStack [b]).freeStack bs := by
-  cases m with
-  | mk blocks nextBlock fresh stackDepth maxStackDepth strPool =>
-    simp only [Mem.freeStack, Mem.mk.injEq, and_true]
-    funext x
-    by_cases hx : x = b
-    · subst hx
-      simp only [List.contains_cons, beq_self_eq_true, Bool.true_or, List.contains_nil, Bool.or_false, ↓reduceIte]
-      change (match blocks x with | some blk => if blk.domain == AllocDomain.stack then none else blocks x | none => none) =
-        if bs.contains x then
-          match (match blocks x with | some blk => if blk.domain == AllocDomain.stack then none else blocks x | none => none) with
-          | some blk => if blk.domain == AllocDomain.stack then none else
-              (match blocks x with | some blk => if blk.domain == AllocDomain.stack then none else blocks x | none => none)
-          | none => none
-        else (match blocks x with | some blk => if blk.domain == AllocDomain.stack then none else blocks x | none => none)
-      cases hbx : blocks x with
-      | none => cases bs.contains x <;> rfl
-      | some blk =>
-        cases hdom : blk.domain <;> cases bs.contains x <;> simp only [hdom]
-        all_goals first | rfl | (change some blk = if (blk.domain == AllocDomain.stack) = true then none else some blk; rw [hdom]; rfl)
-    · have hbf : (x == b) = false := beq_false_of_ne hx
-      simp only [List.contains_cons, hbf, Bool.false_or, List.contains_nil, Bool.or_false,
-        Bool.false_eq_true, ↓reduceIte]
+    m.freeStack (b :: bs) = (m.freeStack [b]).freeStack bs := rfl
 
 end Heaplet
 

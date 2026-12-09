@@ -106,6 +106,7 @@ private theorem bv32_eq_one_of_toInt {bv : BitVec 32} (h : bv.toInt = 1) : bv = 
 /-- Soundness of `fcntl(fd, F_GETFD)` (`F_GETFD == 1`). -/
 theorem extValid_fcntl_getfd :
     (c99Logic LibcRel.ExtStep).ExtValid "fcntl" (fcntlGetfdSummary (c99Logic LibcRel.ExtStep)) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨fd, rfl⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -119,7 +120,7 @@ theorem extValid_fcntl_getfd :
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("fcntl" : String) = fn at hok
@@ -129,6 +130,7 @@ theorem extValid_fcntl_getfd :
     | memStr hm => cases hm <;> simp at hfn
     | posixFd hp =>
       cases hp <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | skip
+      case fcntl_other hnot _ _ => exact False.elim (hnot fdBv rfl)
       case fcntl_getfd_ok fd' res hres =>
         let bv : BitVec 32 := BitVec.ofInt 32 res.toInt
         have hbvToInt : bv.toInt = res.toInt := by
@@ -151,6 +153,7 @@ theorem extValid_fcntl_getfd :
 (with `O_CREAT` and `O_TMPFILE` clear so no 3rd `mode_t` argument is required). -/
 theorem extValid_open_cstr :
     (c99Logic LibcRel.ExtStep).ExtValid "open" (openRoCStrSummary (c99Logic LibcRel.ExtStep)) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨p, flags, bs, rfl, hnoCreat, hnoTmp, b, rfl, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -186,7 +189,7 @@ theorem extValid_open_cstr :
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("open" : String) = fn at hok
@@ -215,6 +218,7 @@ theorem extValid_open_cstr :
 /-- Soundness of `signal(signum, SIG_IGN)`. -/
 theorem extValid_signal_ign :
     (c99Logic LibcRel.ExtStep).ExtValid "signal" (signalIgnSummary (c99Logic LibcRel.ExtStep)) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨signum, sig, rfl, hsig⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -227,7 +231,7 @@ theorem extValid_signal_ign :
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("signal" : String) = fn at hok
@@ -237,6 +241,7 @@ theorem extValid_signal_ign :
     | memStr hm => cases hm <;> simp at hfn
     | posixFd hp =>
       cases hp <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | skip
+      case signal_other hnot _ _ => exact False.elim (hnot sigBv sig hargs.symm)
       case signal_ign_ok _ sig' hsig' hret =>
         rcases hret with rfl | ⟨sym', rfl⟩
         · exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, ⟨Or.inl rfl, rfl⟩,
@@ -396,6 +401,7 @@ private theorem disjointRanges_of_compat_ofBytesOnly {bd bs : BlockId} {od os_ :
 /-- Soundness of C11 `malloc(n)`. -/
 theorem extValid_malloc :
     (c99Logic LibcRel.ExtStep).ExtValid "malloc" (mallocSummary (c99Logic LibcRel.ExtStep)) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨n, rfl, hnLt⟩, rfl⟩
   obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
@@ -408,7 +414,7 @@ theorem extValid_malloc :
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("malloc" : String) = fn at hok
@@ -434,7 +440,7 @@ theorem extValid_malloc :
         have hnextLe : m.nextBlock ≤ m'.nextBlock := by
           simp only [Mem.alloc, Prod.mk.injEq] at halloc
           rcases halloc with ⟨_, rfl⟩
-          exact Nat.le_succ _
+          simp [Mem.nextBlock]
         refine ⟨.ptr bid 0 ⟨0, n', Nat.zero_le _⟩, .ptr bid 0 0 n',
           Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range n').map fun _ => .undef)),
@@ -447,6 +453,7 @@ theorem extValid_malloc :
 /-- Soundness of C11 `calloc(k, n)`. -/
 theorem extValid_calloc :
     (c99Logic LibcRel.ExtStep).ExtValid "calloc" (callocSummary (c99Logic LibcRel.ExtStep)) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨k, n, rfl, hknLt⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -463,7 +470,7 @@ theorem extValid_calloc :
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("calloc" : String) = fn at hok
@@ -506,7 +513,7 @@ theorem extValid_calloc :
         have hnextLe : m.nextBlock ≤ m'.nextBlock := by
           simp only [Mem.alloc, Prod.mk.injEq] at halloc
           rcases halloc with ⟨_, rfl⟩
-          exact Nat.le_succ _
+          simp [Mem.nextBlock]
         refine ⟨.ptr bid 0 ⟨0, k' * n', Nat.zero_le _⟩, .ptr bid 0 0 (k' * n'),
           Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range (k' * n')).map fun _ => .byte 0)),
@@ -524,6 +531,7 @@ theorem extValid_calloc :
 /-- Soundness of C11 `free(p)`. -/
 theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "free" (freeSummary (c99Logic LibcRel.ExtStep) sz bs) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨rfl, rfl⟩ | ⟨b, lo, hi, rfl, hbsLen, h1, h2, hc12, heq, ⟨bm, hbmSz, _, _, _, rfl⟩, ⟨_, raw, ⟨hrLen, _⟩, h2Eq⟩⟩
   · obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
@@ -535,7 +543,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
     intro out hout
     cases out with
     | ub => exact False.elim (hout hpreOk)
-    | exit _ => exact False.elim hout
+    | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
     | ok rv m' os' =>
       rcases hout with ⟨_, hok⟩
       generalize hfn : ("free" : String) = fn at hok
@@ -562,7 +570,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
     intro out hout
     cases out with
     | ub => exact False.elim (hout hpreOk)
-    | exit _ => exact False.elim hout
+    | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
     | ok rv m' os' =>
       rcases hout with ⟨_, hok⟩
       generalize hfn : ("free" : String) = fn at hok
@@ -578,11 +586,12 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
           subst hbEq
           rw [hfree] at hfree'; cases hfree'
           exact ⟨.void, .void, Heaplet.empty, m.dropBlock b, os, rfl, rfl, ⟨rfl, rfl⟩,
-            Heaplet.compat_emp_left F, by rwa [Heaplet.op_emp_left], hsdDrop, Nat.le_refl _, hpresRo⟩
+            Heaplet.compat_emp_left F, by rwa [Heaplet.op_emp_left], hsdDrop, by simp [Mem.dropBlock, Mem.nextBlock], hpresRo⟩
 
 /-- Soundness of C11/C23 `realloc(p, n)`. -/
 theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "realloc" (reallocSummary (c99Logic LibcRel.ExtStep) oldSz oldBs) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨n, rfl, hnLt, rfl⟩ | ⟨b, lo, hi, n, rfl, hnPos, hnLt, holdLen, h1, h2, hc12, heq, ⟨bm, hbmSz, hbmRw, hbmAl, hbmHeap, rfl⟩, ⟨_, raw, ⟨hrLen, hrMatch⟩, h2Eq⟩⟩
   · -- Case `p = NULL`
@@ -598,7 +607,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
     intro out hout
     cases out with
     | ub => exact False.elim (hout hpreOk)
-    | exit _ => exact False.elim hout
+    | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
     | ok rv m' os' =>
       rcases hout with ⟨_, hok⟩
       generalize hfn : ("realloc" : String) = fn at hok
@@ -632,7 +641,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
             have hnextLe : m.nextBlock ≤ m'.nextBlock := by
               simp only [Mem.alloc, Prod.mk.injEq] at halloc
               rcases halloc with ⟨_, rfl⟩
-              exact Nat.le_succ _
+              simp [Mem.nextBlock]
             refine ⟨.ptr bid 0 ⟨0, n'', Nat.zero_le _⟩, .ptr bid 0 0 n'',
               Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base⟩)
                 (Heaplet.ofBytesOnly bid 0 ((List.range n'').map fun _ => .undef)),
@@ -666,7 +675,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
     intro out hout
     cases out with
     | ub => exact False.elim (hout hpreOk)
-    | exit _ => exact False.elim hout
+    | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
     | ok rv m' os' =>
       rcases hout with ⟨_, hok⟩
       generalize hfn : ("realloc" : String) = fn at hok
@@ -699,8 +708,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
           have hnextLe : m.nextBlock ≤ m'.nextBlock := by
             simp only [Mem.alloc, Prod.mk.injEq] at hal'
             rcases hal' with ⟨_, rfl⟩
-            change m.nextBlock ≤ m.nextBlock + 1
-            exact Nat.le_succ _
+            simp [Mem.dropBlock, Mem.nextBlock]
           have hblkBytes : ∀ i (hi : i < raw.length), blk.bytes i = raw[i]'hi := by
             intro i hi
             have hget : (Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk b .libcHeap bm) (Heaplet.ofBytesOnly b 0 raw)) F).bytes (b, i) = some (raw[i]'hi) := by
@@ -743,6 +751,7 @@ theorem extValid_memcpy
     (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm ∧ c99ReadableBlock bs ssz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memcpy"
       (memcpySummary (c99Logic LibcRel.ExtStep) bd bs dsz ssz doff soff dstOld srcBs M) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memcpySummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, hcPR, heqP, ⟨⟨dlo, dhi, slo, shi, rfl, hdLen, hnLt, hdoff, hdlo, hdhi, hdsz, hsoff, hslo, hshi, hssz⟩, rfl⟩,
@@ -827,7 +836,7 @@ theorem extValid_memcpy
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv mOut osOut =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("memcpy" : String) = fn at hok
@@ -1068,6 +1077,7 @@ theorem extValid_memmove
     (hM : ∀ hm, M hm → c99WritableBlock b sz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memmove"
       (memmoveSummary (c99Logic LibcRel.ExtStep) b sz baseOff fullBs M dstOff srcOff n) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memmoveSummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, _, heqP,
@@ -1125,7 +1135,7 @@ theorem extValid_memmove
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv mOut osOut =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("memmove" : String) = fn at hok
@@ -1135,6 +1145,26 @@ theorem extValid_memmove
     | posixFd hp => cases hp <;> simp at hfn
     | memStr hm =>
       cases hm <;> first | (simp at hfn; done) | skip
+      case memmove_zero_c2y =>
+        rename_i dst' src' _ _
+        injection hargs with hd' htl1
+        injection htl1 with hs' htl2
+        injection htl2 with hn' _
+        injection hn' with _ hbv0
+        subst hd' hs'
+        have hn0 : n = 0 := by
+          have h0 := congrArg BitVec.toNat hbv0
+          change (BitVec.ofNat 64 n).toNat = (0 : BitVec 64).toNat at h0
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2 ^ 64)] at h0
+          exact h0
+        subst hn0
+        have hsp : spliceOptBytes fullBs dRel ((fullBs.drop sRel).take 0) = fullBs := by
+          simp [spliceOptBytes]
+        refine ⟨.ptr b od sd, .ptr b od.toInt sd.lo sd.hi,
+          Heaplet.op hMeta (Heaplet.ofBytesOnly b baseOff.toNat fullRaw),
+          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+        refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
+          hMeta, _, hcMS, rfl, hMetaP, hbase0, fullRaw, by rw [hsp]; exact ⟨hfLen, hfMatch⟩, rfl⟩
       case memmove_ok =>
         rename_i bd' bs' od' os' sd' ss' n' bytes' hrd' hwr2
         injection hargs with hd' htl1
@@ -1220,6 +1250,7 @@ theorem extValid_memset
     (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memset"
       (memsetSummary (c99Logic LibcRel.ExtStep) bd dsz doff dstOld M) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memsetSummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, _, heqP, ⟨⟨dlo, dhi, c, rfl, hnLt, hdoff, hdlo, hdhi, hdsz⟩, rfl⟩,
@@ -1264,7 +1295,7 @@ theorem extValid_memset
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv mOut osOut =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("memset" : String) = fn at hok
@@ -1274,6 +1305,25 @@ theorem extValid_memset
     | posixFd hp => cases hp <;> simp at hfn
     | memStr hm =>
       cases hm <;> first | (simp at hfn; done) | skip
+      case memset_zero_c2y =>
+        rename_i dst' c' _
+        injection hargs with hd' htl1
+        injection htl1 with hc' htl2
+        injection htl2 with hn' _
+        injection hn' with _ hbv0
+        subst hd'
+        have hlen0 : dstOld.length = 0 := by
+          have h0 := congrArg BitVec.toNat hbv0
+          change (BitVec.ofNat 64 dstOld.length).toNat = (0 : BitVec 64).toNat at h0
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : dstOld.length < 2 ^ 64)] at h0
+          exact h0
+        have hdrNil : dstRaw = [] := List.eq_nil_of_length_eq_zero (by omega)
+        subst hdrNil
+        refine ⟨.ptr bd od sd, .ptr bd od.toInt sd.lo sd.hi,
+          Heaplet.op hMeta (Heaplet.ofBytesOnly bd od.toInt.toNat []),
+          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+        refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
+          hMeta, _, hcMD, rfl, hMetaP, hdoff, [], ⟨by simp [hlen0], fun i hi => by simp [hlen0] at hi⟩, rfl⟩
       case memset_ok =>
         rename_i bd' od' sd' c' n' hwr2
         injection hargs with hd' htl1
@@ -1455,6 +1505,7 @@ theorem extValid_strlen
       (@IProp.sep Heaplet _ (c99ByteSlice b off (str.map some ++ [some 0])) (fun _ => True)) h) :
     (c99Logic LibcRel.ExtStep).ExtValid "strlen"
       (strlenSummary (c99Logic LibcRel.ExtStep) b sz off str P) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [strlenSummary, c99Logic] at hpre
   rcases hpre with ⟨hPure, hBody, _, heq, ⟨⟨lo, hi, rfl, hNoNul, hlenLt, hoff, hlo, hhi, hsz⟩, rfl⟩, hPBody⟩
@@ -1472,7 +1523,7 @@ theorem extValid_strlen
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("strlen" : String) = fn at hok
@@ -1504,6 +1555,7 @@ theorem extValid_strcmp
       (@IProp.sep Heaplet _ (c99ByteSlice b2 off2 (s2.map some ++ [some 0])) (fun _ => True)) h) :
     (c99Logic LibcRel.ExtStep).ExtValid "strcmp"
       (strcmpSummary (c99Logic LibcRel.ExtStep) b1 b2 sz1 sz2 off1 off2 s1 s2 P) := by
+  refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [strcmpSummary, c99Logic] at hpre
   rcases hpre with ⟨hPure, hBody, _, heq,
@@ -1541,7 +1593,7 @@ theorem extValid_strcmp
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
-  | exit _ => exact False.elim hout
+  | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv m' os' =>
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("strcmp" : String) = fn at hok
@@ -1583,8 +1635,9 @@ theorem extValid_strcmp
 private theorem transfer {name : String} {S : FnSummary Heaplet}
     (hname : name ∈ LibcRel.refinedNames) (h : c99ExtValid LibcRel.ExtStep name S) :
     c99ExtValid (extRel Libc.call) name S := by
+  refine ⟨h.1, ?_⟩
   intro globals sargs aargs hp F m os hmap hpre hcf hholds
-  obtain ⟨_, hall⟩ := h globals sargs aargs hp F m os hmap hpre hcf hholds
+  obtain ⟨_, hall⟩ := h.2 globals sargs aargs hp F m os hmap hpre hcf hholds
   refine ⟨⟨_, ⟨{}, rfl⟩⟩, fun out hout => ?_⟩
   obtain ⟨o, rfl⟩ := hout
   exact hall _ (LibcRel.call_refines o sargs m os hname)

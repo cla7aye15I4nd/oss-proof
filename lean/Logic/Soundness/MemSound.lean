@@ -304,6 +304,7 @@ theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val} {av : AbsV
       · rename_i hsig; cases hc
         exact ⟨Mem.encodeFnPtr sym sig, by simp [encodeVal, hu, hsig]⟩
       · cases hc
+        exact ⟨Mem.encodeFnPtr sym (.fnPtr r ps va), by simp [encodeVal, hu, CTy.unqual]⟩
     | void | bool _ | flt _ | ptr _ _ _ | undef | agg _ => simp at hc
   | array _ _ =>
     simp [hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc
@@ -377,6 +378,10 @@ theorem writeTyped_of_encode {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : 
   simp only [bind, Option.bind, guard, pure, Pure.pure, hnc', Bool.not_false, hblk, hal, ↓reduceIte, hmem, hlen]
   exact hwr
 
+private theorem sizeofTy_unqual_eq (tags : TypeEnv) : ∀ ty : CTy, sizeofTy tags ty.unqual = sizeofTy tags ty
+  | .const_ t => sizeofTy_unqual_eq tags t
+  | .void | .bool | .int _ | .flt _ | .ptr _ | .fnPtr _ _ _ | .array _ _ | .structTy _ | .unionTy _ => rfl
+
 theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
     {addrLocals : LocalAddrEnv} {globals : GlobalAddrEnv} {m : Mem}
     {env : AbsEnv} {base : Expr} {tag fld : String} {b : BlockId} {off : Int} {lo hi : Nat}
@@ -385,21 +390,29 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
     (hbase : PureEval.evalExpr env base = some (.ptr b off lo hi))
     (hfl : fieldLayout? prog.tags tag fld = some fl)
     (hbit : fl.bitOffset? = none)
+    (hflPos : 0 < sizeofTy prog.tags fl.ty)
     (hblk : m.blocks b = some blk)
     (hoff : 0 ≤ off)
     (hlo : lo ≤ off.toNat + fl.offset)
     (hhi : off.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ hi)
     (hhiSz : hi ≤ blk.size) :
-    Eval.evalExpr prog locals addrLocals globals m (.fieldAddr base tag fld) =
-      some (.ptr b (Int64.ofInt (off.toNat + fl.offset))
-        ⟨off.toNat + fl.offset, off.toNat + fl.offset + sizeofTy prog.tags fl.ty, Nat.le_add_right _ _⟩) := by
+    ∃ fSub : SubObj,
+      Eval.evalExpr prog locals addrLocals globals m (.fieldAddr base tag fld) =
+        some (.ptr b (Int64.ofInt (off.toNat + fl.offset)) fSub) ∧
+      fSub.lo = off.toNat + fl.offset ∧
+      off.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ fSub.hi ∧
+      fSub.hi ≤ hi := by
   obtain ⟨svBase, hseBase, htoBase⟩ := pureEval_sound (prog := prog)
     (addrLocals := addrLocals) (globals := globals) (m := m) hag hbase
   cases svBase with
   | ptr b' so ssub =>
     simp only [toAbsVal, Option.some.injEq, AbsVal.ptr.injEq] at htoBase
     rcases htoBase with ⟨rfl, rfl, rfl, rfl⟩
-    have hg1 : decide (0 ≤ so.toInt) = true := decide_eq_true hoff
+    have hle : so.toInt.toNat + fl.offset ≤ ssub.hi := by omega
+    have hg1 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+        decide (ssub.hi ≤ blk.size)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨hlo, hhiSz⟩
     have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
         decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
         decide (ssub.hi ≤ blk.size)) = true := by
@@ -407,7 +420,33 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
       exact ⟨⟨hlo, hhi⟩, hhiSz⟩
     unfold Eval.evalExpr
     simp only [hseBase, hblk, hfl, hbit, Option.isNone_none, bind, Option.bind, guard, pure, Pure.pure,
-      hoff, ↓reduceIte, hg2, Int.natCast_add]
+      hoff, ↓reduceIte, Int.natCast_add]
+    cases Eval.isFlexField prog.tags tag fld fl so.toInt.toNat ssub.hi with
+    | true =>
+      refine ⟨⟨so.toInt.toNat + fl.offset, ssub.hi, hle⟩, ?_, rfl, hhi, Nat.le_refl _⟩
+      simp only [↓reduceIte, hle, ↓reduceDIte, hg1]
+    | false =>
+      cases lookupRecord? prog.tags tag with
+      | none =>
+        refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+          Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+        simp only [Bool.false_eq_true, ↓reduceIte, hg2]
+      | some r =>
+        by_cases hc : (r.isUnion && decide (sizeofTy prog.tags fl.ty ≤ r.size) &&
+            decide (so.toInt.toNat + fl.offset + r.size ≤ ssub.hi)) = true
+        · have hc' := hc
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc'
+          have hgU : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+              decide (so.toInt.toNat + fl.offset + r.size ≤ ssub.hi) &&
+              decide (ssub.hi ≤ blk.size)) = true := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨hlo, hc'.2⟩, hhiSz⟩
+          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + r.size,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.add_le_add_left hc'.1.2 _, hc'.2⟩
+          simp only [Bool.false_eq_true, ↓reduceIte, hc, hgU]
+        · refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+          simp only [Bool.false_eq_true, ↓reduceIte, hc, hg2]
   | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ =>
     simp [toAbsVal] at htoBase
 
@@ -710,7 +749,7 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
       (∀ bid bm, h.blkMeta bid = some bm →
         bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
           blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
-      (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals.lookup sym = some (b, gty)) ∧
+      (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
       (∀ k, h.roBytes k = none) ∧
       (∀ bid, h.allocBlk bid = none) := by
   let tags := prog.tags
@@ -744,7 +783,7 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
         (∀ bid bm', h.blkMeta bid = some bm' →
           bid = b ∧ ∃ blk', m.blocks b = some blk' ∧ blk'.size = bm'.size ∧ blk'.align = bm'.align ∧
             blk'.perm = bm'.perm ∧ blk'.baseAddr = bm'.baseAddr) ∧
-        (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals.lookup sym = some (b, gty)) ∧
+        (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
         (∀ bid, h.allocBlk bid = none) := by
       intro rawBs hlen hget
@@ -828,7 +867,7 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
         (∀ bid bm, h.blkMeta bid = some bm →
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
             blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
-        (∀ sym bid, h.globAddrs sym = some bid → bid ∈ bs ∧ ∃ gty, globals.lookup sym = some (bid, gty)) ∧
+        (∀ sym bid, h.globAddrs sym = some bid → bid ∈ bs ∧ ∃ gty, globals[sym]? = some (bid, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
         (∀ bid, h.allocBlk bid = none)
   | [], [], _, _, _, _ =>

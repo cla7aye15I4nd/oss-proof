@@ -339,7 +339,7 @@ private theorem roBytes_of_strlenAt_stack {m : Mem} {b : BlockId} {off : Int64} 
             · subst hji; exact ⟨ch, hne0, hbi⟩
             · exact h3 j (by omega) hj2
           · cases hg
-        | undef | ptrFrag _ _ _ _ | fnFrag _ _ _ => simp [hbi] at hg
+        | undef | bits _ _ | ptrFrag _ _ _ _ | fnFrag _ _ _ => simp [hbi] at hg
     obtain ⟨_, hhi, hnon0, hnul⟩ := hgo off.toInt.toNat slen hlen (Nat.le_refl _)
     refine ⟨fun j hj => ?_, ?_⟩
     · obtain ⟨ch, hne, hby⟩ := hnon0 (off.toInt.toNat + j) (Nat.le_add_right _ _) (by omega)
@@ -531,6 +531,7 @@ def c99IsRoCStr (v : AbsVal) (bs : List UInt8) : IProp Heaplet :=
   fun h => ∃ b, v = .ptr b 0 0 (bs.length + 1) ∧ h = Heaplet.ofRoStr b bs
 
 def c99ExtValid (ext : ExtHandler) (name : String) (S : FnSummary Heaplet) : Prop :=
+  isVaBuiltin name = false ∧
   ∀ (globals : GlobalAddrEnv) (sargs : List Val) (aargs : List AbsVal) (h F : Heaplet) (m : Mem) (os : OSState),
     sargs.mapM toAbsVal = some aargs →
     S.pre aargs h →
@@ -553,9 +554,9 @@ private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
   fun h =>
     ∀ (n : Nat) (F : Heaplet) (Phi : Val → Mem → OSState → Prop)
       (fr : Frame) (rest : List Frame) (globals : GlobalAddrEnv) (m : Mem) (os : OSState),
-      fr.fnSym = fn.sym →
+      (fr.fnSym = fn.sym ∧ fr.retCb? = none) →
       fr.retTy = fn.retTy →
-      fr.localTys = fnLocalTys fn →
+      (∀ x, fr.localTys[x]? = (fnLocalTys fn).lookup x) →
       (∀ x ∈ fr.stackBlks, x < m.nextBlock) →
       rest.length < m.stackDepth →
       Eval.StaticInitOk prog m →
@@ -564,7 +565,8 @@ private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
       Heaplet.compat h F →
       Heaplet.Holds globals m (Heaplet.op h F) →
       (∀ k fr' env' h' m' os', k ≤ n →
-        fr'.fnSym = fn.sym → fr'.retTy = fn.retTy → fr'.localTys = fnLocalTys fn →
+        (fr'.fnSym = fn.sym ∧ fr'.retCb? = none) → fr'.retTy = fn.retTy →
+        (∀ x, fr'.localTys[x]? = (fnLocalTys fn).lookup x) →
         fr'.stackBlks = fr.stackBlks → fr'.addrLocals = fr.addrLocals →
         fr'.retDst? = fr.retDst? → fr'.rest = fr.rest →
         m.nextBlock ≤ m'.nextBlock →
@@ -631,27 +633,11 @@ private theorem staticInitOk_popFreeNil {prog : Program} {m : Mem}
   rw [h1]
   exact h
 
-private theorem lookup_filter_of_pred {α : Type} (p : String → Bool) :
-    ∀ (xs : List (String × α)) (x : String),
-      (xs.filter (fun kv => p kv.1)).lookup x = if p x then xs.lookup x else none
-  | [], _ => by simp
-  | (k, v) :: rest, x => by
-    by_cases hpk : p k
-    · simp only [List.filter_cons, hpk, ↓reduceIte, List.lookup_cons]
-      by_cases hxk : (x == k) = true
-      · have hEq : x = k := eq_of_beq hxk
-        subst hEq; simp [hpk]
-      · simp only [hxk]
-        exact lookup_filter_of_pred p rest x
-    · simp only [List.filter_cons, hpk, Bool.false_eq_true, ↓reduceIte, List.lookup_cons]
-      by_cases hxk : (x == k) = true
-      · have hEq : x = k := eq_of_beq hxk
-        subst hEq
-        simp only [hpk, Bool.false_eq_true, ↓reduceIte]
-        rw [lookup_filter_of_pred p rest x]
-        simp [hpk]
-      · simp only [hxk]
-        exact lookup_filter_of_pred p rest x
+private theorem localTyEnvOfList_getElem? (ps : List (String × CTy)) (x : String) :
+    (Eval.localTyEnvOfList ps)[x]? = ps.lookup x := by
+  unfold Eval.localTyEnvOfList
+  rw [foldl_insertIfNew_getElem?]
+  simp [Option.or]
 
 private theorem lookup_append_eq {α : Type} :
     ∀ (xs ys : List (String × α)) (x : String),
@@ -664,19 +650,68 @@ private theorem lookup_append_eq {α : Type} :
     · simp only [hxk]
       exact lookup_append_eq rest ys x
 
+private theorem pushLocalTys_getElem? (decls : List LocalDecl) (tys : LocalTyEnv) (x : String) :
+    (Eval.pushLocalTys decls tys)[x]? =
+      match (decls.map (fun d => (d.name, d.ty))).lookup x with
+      | some v => some v
+      | none => tys[x]? := by
+  induction decls with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [Eval.pushLocalTys, List.foldr_cons, Std.TreeMap.getElem?_insert, List.map_cons, List.lookup_cons]
+    by_cases hxd : x = d.name
+    · subst hxd; simp [Std.ReflCmp.compare_self]
+    · have hnc : compare d.name x ≠ .eq := fun h => hxd (Std.LawfulEqCmp.eq_of_compare h).symm
+      have hbf : (x == d.name) = false := beq_false_of_ne hxd
+      simp only [hnc, hbf, ↓reduceIte]
+      exact ih
+
+private theorem clearScopeLocals_getElem? (names : List String) (loc : LocalEnv) (x : String) :
+    (Eval.clearScopeLocals names loc)[x]? = if x ∈ names then none else loc[x]? := by
+  induction names generalizing loc with
+  | nil => simp [Eval.clearScopeLocals]
+  | cons n rest ih =>
+    simp only [Eval.clearScopeLocals, List.foldl_cons] at ih ⊢
+    rw [ih (loc.erase n), Std.TreeMap.getElem?_erase]
+    by_cases hxn : x = n
+    · subst hxn; simp [Std.ReflCmp.compare_self]
+    · have hnc : compare n x ≠ .eq := fun h => hxn (Std.LawfulEqCmp.eq_of_compare h).symm
+      simp [hxn, hnc]
+
+private theorem restoreScopeLocals_getElem? (names : List String) (prev cur : LocalEnv) (x : String) :
+    (Eval.restoreScopeLocals names prev cur)[x]? = if x ∈ names then prev[x]? else cur[x]? := by
+  induction names generalizing cur with
+  | nil => simp [Eval.restoreScopeLocals]
+  | cons n rest ih =>
+    simp only [Eval.restoreScopeLocals, List.foldl_cons] at ih ⊢
+    rw [ih]
+    by_cases hxr : x ∈ rest
+    · simp [hxr]
+    · simp only [List.mem_cons, hxr, or_false, ↓reduceIte]
+      cases hp : prev[n]? with
+      | some v =>
+        rw [Std.TreeMap.getElem?_insert]
+        by_cases hxn : x = n
+        · subst hxn; simp [Std.ReflCmp.compare_self, hp]
+        · have hnc : compare n x ≠ .eq := fun h => hxn (Std.LawfulEqCmp.eq_of_compare h).symm
+          simp [hxn, hnc]
+      | none =>
+        rw [Std.TreeMap.getElem?_erase]
+        by_cases hxn : x = n
+        · subst hxn; simp [Std.ReflCmp.compare_self, hp]
+        · have hnc : compare n x ≠ .eq := fun h => hxn (Std.LawfulEqCmp.eq_of_compare h).symm
+          simp [hxn, hnc]
+
 private theorem envAgree_clearNames {env : AbsEnv} {locals : LocalEnv} (names : List String)
     (hag : EnvAgree env locals) :
-    EnvAgree (env.clearVals names)
-      (locals.filter (fun p => !(names.contains p.1))) := by
+    EnvAgree (env.clearVals names) (Eval.clearScopeLocals names locals) := by
   intro x v hv
   simp only [AbsEnv.clearVals] at hv
   by_cases hmem : x ∈ names
   · simp [hmem] at hv
   · simp only [List.contains_eq_mem, decide_eq_true_eq, hmem, ↓reduceIte] at hv
     obtain ⟨sv, hlk, hto⟩ := hag x v hv
-    refine ⟨sv, ?_, hto⟩
-    rw [lookup_filter_of_pred (fun k => !(names.contains k)) locals x]
-    simp [hmem, hlk]
+    exact ⟨sv, by rw [clearScopeLocals_getElem?]; simp [hmem, hlk], hto⟩
 
 private theorem envAgree_restoreScope {env envOut : AbsEnv} {prev cur : LocalEnv} (names : List String)
     (hagPrev : EnvAgree env prev) (hagCur : EnvAgree envOut cur) :
@@ -684,21 +719,19 @@ private theorem envAgree_restoreScope {env envOut : AbsEnv} {prev cur : LocalEnv
       (Eval.restoreScopeLocals names prev cur) := by
   intro x v hv
   simp only [AbsEnv.restoreScope] at hv
-  unfold Eval.restoreScopeLocals
-  rw [lookup_append_eq, lookup_filter_of_pred (fun k => !(names.contains k)) cur x,
-      lookup_filter_of_pred (fun k => names.contains k) prev x]
+  rw [restoreScopeLocals_getElem?]
   by_cases hmem : x ∈ names
   · have hcon : names.contains x = true := List.contains_iff_mem.mpr hmem
-    simp only [hcon, ↓reduceIte] at hv ⊢
-    obtain ⟨sv, hlk, hto⟩ := hagPrev x v hv
-    exact ⟨sv, by simp [hlk], hto⟩
+    simp only [hcon, ↓reduceIte] at hv
+    simp only [hmem, ↓reduceIte]
+    exact hagPrev x v hv
   · have hcon : names.contains x = false := by
       cases hc : names.contains x
       · rfl
       · exact False.elim (hmem (List.contains_iff_mem.mp hc))
-    simp only [hcon, Bool.false_eq_true, ↓reduceIte] at hv ⊢
-    obtain ⟨sv, hlk, hto⟩ := hagCur x v hv
-    exact ⟨sv, by simp [hlk], hto⟩
+    simp only [hcon, Bool.false_eq_true, ↓reduceIte] at hv
+    simp only [hmem, ↓reduceIte]
+    exact hagCur x v hv
 
 private theorem hasRoCStr_of_strs {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
     {strs : List (List UInt8 × AbsVal)}
@@ -795,10 +828,10 @@ private theorem evalExpr_stackDepth {prog : Program} {loc : LocalEnv}
   | .intLit _ _ | .fltLit _ _ | .nullPtr _ | .var _ _
   | .addrOfLocal _ _ | .addrOfGlobal _ _ | .addrOfFn _ _ _ _ | .strLit _ | .vaArg _ _ => rfl
   | .unary _ a _ => by simp [Eval.evalExpr, evalExpr_stackDepth a]
-  | .binary _ l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r]
-  | .ptrAdd b _ i => by simp [Eval.evalExpr, Eval.evalPtrAdd, evalExpr_stackDepth b, evalExpr_stackDepth i]
-  | .ptrDiff l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r]
-  | .fieldAddr b _ _ => by simp [Eval.evalExpr, evalExpr_stackDepth b]
+  | .binary _ l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r, Mem.blocks]
+  | .ptrAdd b _ i => by simp [Eval.evalExpr, Eval.evalPtrAdd, evalExpr_stackDepth b, evalExpr_stackDepth i, Mem.blocks]
+  | .ptrDiff l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r, Mem.blocks]
+  | .fieldAddr b _ _ => by simp [Eval.evalExpr, evalExpr_stackDepth b, Mem.blocks]
   | .cast t a => by
     have ih := evalExpr_stackDepth (prog := prog) (loc := loc) (aloc := aloc) (globs := globs) (m := m) (d := d) a
     cases a with
@@ -860,7 +893,7 @@ private theorem evalGlobalInit_stackDepth_aux {prog : Program} {globs : GlobalAd
             cases fl.bitOffset? with
             | some _ =>
               simp only [bind, Option.bind, evalExpr_stackDepth]
-              cases Eval.evalExpr prog [] [] globs m e with
+              cases Eval.evalExpr prog {} {} globs m e with
               | none => rfl
               | some v =>
                 dsimp only
@@ -917,7 +950,7 @@ private theorem evalGlobalInit_stackDepth_aux {prog : Program} {globs : GlobalAd
     | cons h t =>
       simp only [Eval.evalGlobalInit]
       cases ty.unqual with
-      | array elemTy n => exact hArr elemTy n (.cons h t) hsz
+      | array elemTy n => dsimp only; rw [hArr elemTy n (.cons h t) hsz]
       | structTy tag =>
         simp only [bind, Option.bind]
         cases lookupRecord? prog.tags tag with
@@ -1071,6 +1104,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+        | skip_cb hfr => rw [hrest'] at hfr; cases hfr
         | skip_ub hfr => rw [hrest'] at hfr; cases hfr
       · intro k' rv av h' m' os' hk' hnb' hdep' hstat' hto hR' hcf' hholds'
         exact hretC k' rv av h' m' os' (by omega) hnb' hdep' hstat' hto hR' hcf' hholds'
@@ -1123,18 +1157,19 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
     obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
       (globals := globals) (m := m) hag he
-    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hto hc
-    rw [← hlt] at hsc
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto hc
+    have hnotva : ∀ a t, rhs ≠ .vaArg a t := fun a t h => by subst h; cases he
+    refine safeRetN_step ⟨_, StepRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
-    | setLocal_ok hse2 hsc2 =>
+    | setLocal_vaArg => exact False.elim (hnotva _ _ rfl)
+    | setLocal_ok _ hse2 hsc2 =>
       rw [hse] at hse2; cases hse2
       rw [hsc] at hsc2; cases hsc2
-      exact hnorm k { fr with locals := (name, sv') :: fr.locals } (env.update name v') h m os
+      exact hnorm k { fr with locals := fr.locals.insert name sv' } (env.update name v') h m os
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddr) hQ hcf hholds
-    | setLocal_ub hbad =>
+    | setLocal_ub _ hbad =>
       rw [hse] at hbad
       simp [Option.bind, hsc] at hbad
   wp_if := by
@@ -1202,6 +1237,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+          | skip_cb hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub hfr => rw [hrest'] at hfr; cases hfr
           | skip_loop hfr =>
             rw [hrest'] at hfr; cases hfr
@@ -1255,6 +1291,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             | skip_exitScope hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_top hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_nested hfr => rw [hrest3] at hfr; cases hfr
+            | skip_cb hfr => rw [hrest3] at hfr; cases hfr
             | skip_ub hfr => rw [hrest3] at hfr; cases hfr
             | skip_stmt hfr =>
               rw [hrest3] at hfr; cases hfr
@@ -1298,6 +1335,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                   | skip_exitScope hfr => cases hfr
                   | skip_return_top hfr => cases hfr
                   | skip_return_nested hfr => cases hfr
+                  | skip_cb hfr => cases hfr
                   | skip_ub hfr => cases hfr
                   | skip_stmt hfr =>
                     cases hfr
@@ -1314,6 +1352,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                       | skip_exitScope hfr => rw [hrest8] at hfr; cases hfr
                       | skip_return_top hfr => rw [hrest8] at hfr; cases hfr
                       | skip_return_nested hfr => rw [hrest8] at hfr; cases hfr
+                      | skip_cb hfr => rw [hrest8] at hfr; cases hfr
                       | skip_ub hfr => rw [hrest8] at hfr; cases hfr
                       | skip_loop hfr =>
                         rw [hrest8] at hfr; cases hfr
@@ -1389,6 +1428,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             | skip_exitScope hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_top hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_nested hfr => rw [hrest3] at hfr; cases hfr
+            | skip_cb hfr => rw [hrest3] at hfr; cases hfr
             | skip_ub hfr => rw [hrest3] at hfr; cases hfr
             | skip_loop hfr =>
               rw [hrest3] at hfr; cases hfr
@@ -1439,6 +1479,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             | skip_exitScope hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_top hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_nested hfr => rw [hrest3] at hfr; cases hfr
+            | skip_cb hfr => rw [hrest3] at hfr; cases hfr
             | skip_ub hfr => rw [hrest3] at hfr; cases hfr
             | skip_stmt hfr =>
               rw [hrest3] at hfr; cases hfr
@@ -1478,6 +1519,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                 | skip_exitScope hfr => cases hfr
                 | skip_return_top hfr => cases hfr
                 | skip_return_nested hfr => cases hfr
+                | skip_cb hfr => cases hfr
                 | skip_ub hfr => cases hfr
                 | skip_loop hfr =>
                   cases hfr
@@ -1530,8 +1572,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       simp [toAbsVal, Mem.fullSubObj, hsz]
     have hcLoc : castLocal (fnLocalTys fn) name (.ptr b 0 0 (bs.length + 1)) = some (.ptr b 0 0 (bs.length + 1)) :=
       hcast b
-    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hto hcLoc
-    rw [← hlt] at hsc
+    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto hcLoc
     obtain ⟨hcRo, hholdsRo⟩ := Heaplet.holds_add_roStr hholds hro'
     have hcFh := Heaplet.compat_symm _ _ hcf
     have hFh_ro : Heaplet.compat (Heaplet.op F h) (Heaplet.ofRoStr b bs) := by
@@ -1550,35 +1591,36 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rw [Heaplet.op_comm (Heaplet.ofRoStr b bs) F hc_ro_F]
       rwa [heqH]
     have hQ' := hpre (.ptr b 0 0 (bs.length + 1)) (Heaplet.ofRoStr b bs) hc_h_ro ⟨b, rfl, rfl⟩
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StepRel.setLocal_ok (fun _ _ h => by cases h) hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
-    | setLocal_ok hse2 hsc2 =>
+    | setLocal_ok _ hse2 hsc2 =>
       rw [hse] at hse2; cases hse2
       rw [hsc] at hsc2; cases hsc2
-      exact hnorm k { fr with locals := (name, sv') :: fr.locals }
+      exact hnorm k { fr with locals := fr.locals.insert name sv' }
         (env.update name (.ptr b 0 0 (bs.length + 1))) (Heaplet.op h (Heaplet.ofRoStr b bs)) m os
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddr) hQ' hc_hro_F hholds'
-    | setLocal_ub hbad =>
+    | setLocal_ub _ hbad =>
       rw [hse] at hbad; simp [Option.bind, hsc] at hbad
   wp_setLocal_rich := by
     intro prog fn name rhs strs v v' livePtrs exactBlks Q R env he hc h ⟨hlive, hblks, hstrs, hQ⟩
       n F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
     obtain ⟨sv, hse, hto⟩ := evalRichExpr_sound hag haddr hholds
       (hasRoCStr_of_strs hholds hstrs) he hlive hblks
-    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hto hc
-    rw [← hlt] at hsc
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto hc
+    have hnotva : ∀ a t, rhs ≠ .vaArg a t := fun a t h => by subst h; cases hse
+    refine safeRetN_step ⟨_, StepRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
-    | setLocal_ok hse2 hsc2 =>
+    | setLocal_vaArg => exact False.elim (hnotva _ _ rfl)
+    | setLocal_ok _ hse2 hsc2 =>
       rw [hse] at hse2; cases hse2
       rw [hsc] at hsc2; cases hsc2
-      exact hnorm k { fr with locals := (name, sv') :: fr.locals } (env.update name v') h m os
+      exact hnorm k { fr with locals := fr.locals.insert name sv' } (env.update name v') h m os
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddr) hQ hcf hholds
-    | setLocal_ub hbad =>
+    | setLocal_ub _ hbad =>
       rw [hse] at hbad; simp [Option.bind, hsc] at hbad
   wp_return_expr := by
     intro prog fn e v rv Q R env he hc h hR n F Phi fr rest globals m os
@@ -1593,11 +1635,11 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       | nil => exact ⟨_, StepRel.return_top_ok ⟨sv, hse, hsc⟩⟩
       | cons caller rs =>
         cases hd : fr.retDst? with
-        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) ⟨sv, hse, hsc⟩ (by simp [hd])⟩
+        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd])⟩
         | some d =>
           simp only [hd] at hrc0
           obtain ⟨⟨loc', hloc'⟩, _⟩ := hrc0
-          exact ⟨_, StepRel.return_nested_ok (locals' := loc') ⟨sv, hse, hsc⟩ (by simp [hd, hloc'])⟩
+          exact ⟨_, StepRel.return_nested_ok (locals' := loc') hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd, hloc'])⟩
     refine safeRetN_step hprogRet Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -1606,7 +1648,8 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       rw [hse] at hse2; cases hse2
       rw [hsc] at hsc2; cases hsc2
       exact safeRetN_returned (hretC k srv rv h m os (Nat.le_of_lt hk) (Nat.le_refl _) hdep hstat htor hR hcf hholds)
-    | return_nested_ok hretEv hbind =>
+    | return_cb hcb => rw [hfn.2] at hcb; cases hcb
+    | return_nested_ok _ hretEv hbind =>
       obtain ⟨sv2, hse2, hsc2⟩ := hretEv
       rw [hse] at hse2; cases hse2
       rw [hsc] at hsc2; cases hsc2
@@ -1626,6 +1669,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       cases rest with
       | nil => trivial
       | cons caller rs =>
+        rw [hfn.2]
         cases hd : fr.retDst? with
         | none => trivial
         | some d =>
@@ -1642,18 +1686,19 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       | nil => exact ⟨_, StepRel.return_top_ok ⟨hfrVoid, rfl⟩⟩
       | cons caller rs =>
         cases hd : fr.retDst? with
-        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) ⟨hfrVoid, rfl⟩ (by simp [hd])⟩
+        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd])⟩
         | some d =>
           simp only [hd] at hrc0
           obtain ⟨⟨loc', hloc'⟩, _⟩ := hrc0
-          exact ⟨_, StepRel.return_nested_ok (locals' := loc') ⟨hfrVoid, rfl⟩ (by simp [hd, hloc'])⟩
+          exact ⟨_, StepRel.return_nested_ok (locals' := loc') hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd, hloc'])⟩
     refine safeRetN_step hprogRet Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | return_top_ok hretEv =>
       rcases hretEv with ⟨_, rfl⟩
       exact safeRetN_returned (hretC k .void .void h m os (Nat.le_of_lt hk) (Nat.le_refl _) hdep hstat rfl hR hcf hholds)
-    | return_nested_ok hretEv hbind =>
+    | return_cb hcb => rw [hfn.2] at hcb; cases hcb
+    | return_nested_ok _ hretEv hbind =>
       rcases hretEv with ⟨_, rfl⟩
       have hrc := hretC k .void .void h m os (Nat.le_of_lt hk) (Nat.le_refl _) hdep hstat rfl hR hcf hholds
       cases hd : fr.retDst? with
@@ -1671,6 +1716,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       cases rest with
       | nil => trivial
       | cons caller rs =>
+        rw [hfn.2]
         cases hd : fr.retDst? with
         | none => trivial
         | some d =>
@@ -1702,6 +1748,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+        | skip_cb hfr => rw [hrest'] at hfr; cases hfr
         | skip_ub hfr => rw [hrest'] at hfr; cases hfr
         | skip_switchBreak hfr =>
           rw [hrest'] at hfr; cases hfr
@@ -1750,8 +1797,8 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have hsigEq : (CTy.fnPtr rty ptys va).unqual =
         .fnPtr callee.retTy (callee.params.map (·.2)) callee.variadic := by
       simp [CTy.unqual, hvaEq, ← hrty, hSrty, ← hptys, hSptys]
-    have hlocOk : allocStackLocals prog.tags { m with stackDepth := m.stackDepth + 1 } (fun _ => 0) 0 callee.locals [] [] =
-        some ([], [], { m with stackDepth := m.stackDepth + 1 }) :=
+    have hlocOk : allocStackLocals prog.tags { m with stackDepth := m.stackDepth + 1 } (fun _ => 0) 0 callee.locals {} [] =
+        some ({}, [], { m with stackDepth := m.stackDepth + 1 }) :=
       allocStackLocals_none_taken hnotaken
     refine safeRetN_step ⟨_, StepRel.call_internal hcalEval hsargs hfind hsigEq hcoerced hpush hlocOk⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
@@ -1759,9 +1806,13 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     cases hstep with
     | call_ext hcal2 _ hnfn =>
       rw [hcalEval] at hcal2; cases hcal2; rw [hfind] at hnfn; cases hnfn
+    | call_ext_cb hcal2 _ hnfn =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hfind] at hnfn; cases hnfn
+    | call_va hcal2 _ hnfn =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hfind] at hnfn; cases hnfn
     | call_ub hbad =>
       exact False.elim (hbad ⟨sym, .fnPtr rty ptys va, sargs, hcalEval, hsargs,
-        Or.inl ⟨callee, coerced, _, fun _ => 0, [], [], _, hfind, hsigEq, hcoerced, hpush, hlocOk⟩⟩)
+        Or.inl ⟨callee, coerced, _, fun _ => 0, {}, [], _, hfind, hsigEq, hcoerced, hpush, hlocOk⟩⟩)
     | call_internal hcal2 hsargs2 hfind2 _ hco2 hpush2 hloc2 =>
       rw [hcalEval] at hcal2; cases hcal2
       rw [hsargs] at hsargs2; cases hsargs2
@@ -1814,13 +1865,13 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         exact hsplit callee.params.length coerced argVals hmapCoerced
       have hagCallee : EnvAgree
           (AbsEnv.ofFn (fun name => ((callee.params.map (·.1)).zip (argVals.take callee.params.length)).lookup name))
-          ((callee.params.map (·.1)).zip (coerced.take callee.params.length)) :=
+          (Eval.localEnvOfList ((callee.params.map (·.1)).zip (coerced.take callee.params.length))) :=
         envAgree_zip (by simp [hcoLenGe]) hmapTake
       apply hbody argVals hcalleeLenGen hcastCallee2 hpre hSpre k (Heaplet.op hcont F) Phi _ (fr :: rest)
         globals { m with stackDepth := m.stackDepth + 1 } os
-        rfl rfl rfl (fun _ hx => by cases hx) (by simp; omega) (staticInitOk_pushFrame hstat)
-        hagCallee (addrEnvAgree_ofFn _ []) hc_pre_contF hholds1
-      · intro k' fr' _ hpost m' os' hk' _ hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' _ _ hNormPost hc_post_contF hholdsPost
+        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp; omega) (staticInitOk_pushFrame hstat)
+        hagCallee (addrEnvAgree_ofFn _ {}) hc_pre_contF hholds1
+      · intro k' fr' _ hpost m' os' hk' hfn' hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' _ _ hNormPost hc_post_contF hholdsPost
         cases hvoid : callee.retTy.isVoid with
         | false => simp [hvoid] at hNormPost
         | true =>
@@ -1828,7 +1879,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           have hdstNone : dst? = none := hvoidDst (by rw [← hSrty, hrty]; exact hvoid)
           have hfrDstNone : fr'.retDst? = none := hrdst'.trans hdstNone
           have hfrVoid : fr'.retTy.isVoid = true := by rw [hret']; exact hvoid
-          refine safeRetN_step ⟨_, StepRel.skip_return_nested hrest' hfrVoid hfrDstNone⟩
+          refine safeRetN_step ⟨_, StepRel.skip_return_nested hrest' hfrVoid hfrDstNone hfn'.2⟩
             Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
           intro k'' hk'' s'' hstep2
           cases hstep2 with
@@ -1836,11 +1887,12 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           | skip_loop hfr => rw [hrest'] at hfr; cases hfr
           | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
-          | skip_ub _ hbad =>
+          | skip_cb _ hcb => rw [hfn'.2] at hcb; cases hcb
+          | skip_ub _ _ hbad =>
             rcases hbad with ⟨hnv, _⟩ | ⟨_, hsome⟩
             · rw [hfrVoid] at hnv; cases hnv
             · rw [hfrDstNone] at hsome; cases hsome
-          | skip_return_nested _ _ _ =>
+          | skip_return_nested _ _ _ _ =>
             rw [hstk']
             have hholdsFree : Heaplet.Holds globals (m'.freeStack []) (Heaplet.op hpost (Heaplet.op hcont F)) :=
               Heaplet.holds_freeStack_nil globals m' _ hholdsPost
@@ -1876,12 +1928,11 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             hfn hret hlt rfl rfl rfl rfl hnb' hdepRet hstatRet hag haddr hQret hc_new_F hholdsRet
         | some d =>
           simp only [hdst] at hQret
-          obtain ⟨sv', hsc', hto'⟩ := castLocal_sound (locals := fr.locals) hto (hcastDst d hdst av hpost hSpost)
-          rw [← hlt] at hsc'
-          refine ⟨⟨(d, sv') :: fr.locals, hsc'⟩, ?_⟩
+          obtain ⟨sv', hsc', hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto (hcastDst d hdst av hpost hSpost)
+          refine ⟨⟨fr.locals.insert d sv', hsc'⟩, ?_⟩
           intro loc' hset
           rw [hsc'] at hset; cases hset
-          exact hnorm k' { fr with locals := (d, sv') :: fr.locals } (env.update d av) _
+          exact hnorm k' { fr with locals := fr.locals.insert d sv' } (env.update d av) _
             (m'.freeStack []).popFrame os' (by omega)
             hfn hret hlt rfl rfl rfl rfl hnb' hdepRet hstatRet (envAgree_update hag hto') (addrEnvAgree_update haddr) hQret hc_new_F hholdsRet
   wp_call_ext := by
@@ -1911,17 +1962,32 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have ⟨hc_contF, hc_pre_contF⟩ := Heaplet.compat_assoc hpre hcont F hcpre hcf
     have hholds' : Heaplet.Holds globals m (Heaplet.op hpre (Heaplet.op hcont F)) := by
       rwa [← Heaplet.op_assoc hpre hcont F hcpre hcf]
-    obtain ⟨⟨out0, hout0⟩, hextAll⟩ := hextValid globals coerced argVals hpre (Heaplet.op hcont F) m os hmapCoerced hSpre hc_pre_contF hholds'
-    refine safeRetN_step ⟨_, StepRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hout0⟩
+    obtain ⟨hnva, hextValidBody⟩ := hextValid
+    obtain ⟨⟨out0, hout0⟩, hextAll⟩ := hextValidBody globals coerced argVals hpre (Heaplet.op hcont F) m os hmapCoerced hSpre hc_pre_contF hholds'
+    have hncf0 : ∀ f a m1 os1 r, out0 ≠ .callFn f a m1 os1 r := by
+      intro f a m1 os1 r heq
+      obtain ⟨_, _, _, _, _, hok, _⟩ := hextAll out0 hout0
+      rw [heq] at hok; cases hok
+    refine safeRetN_step ⟨_, StepRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | call_internal hcal2 _ hfind2 =>
       rw [hcalEval] at hcal2; cases hcal2; rw [hnfn] at hfind2; cases hfind2
+    | call_va hcal2 _ _ _ _ hva =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hnva] at hva; cases hva
+    | call_ext_cb hcal2 hsargs2 _ hsig2 hco2 _ hextCb =>
+      rw [hcalEval] at hcal2; cases hcal2
+      rw [hsargs] at hsargs2; cases hsargs2
+      simp only [CTy.unqual, CTy.fnPtr.injEq] at hsig2
+      rcases hsig2 with ⟨rfl, rfl, rfl⟩
+      rw [hcoerced] at hco2; cases hco2
+      obtain ⟨_, _, _, _, _, hok, _⟩ := hextAll _ hextCb
+      cases hok
     | call_ub hbad =>
       exact False.elim (hbad ⟨sym, .fnPtr rty ptys va, sargs, hcalEval, hsargs,
         Or.inr ⟨rty, ptys, va, coerced, hnfn, hsigEq, hcoerced⟩⟩)
-    | call_ext hcal2 hsargs2 _ hsig2 hco2 hextOut =>
+    | call_ext hcal2 hsargs2 _ hsig2 hco2 _ _ hextOut =>
       rw [hcalEval] at hcal2; cases hcal2
       rw [hsargs] at hsargs2; cases hsargs2
       simp only [CTy.unqual, CTy.fnPtr.injEq] at hsig2
@@ -1956,10 +2022,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           hfn hret hlt rfl rfl rfl rfl hnb' hdep' hstat' hag haddr hQret hc_new_F hholdsRet
       | some d =>
         simp only [hdst] at hQret
-        obtain ⟨sv', hsc', hto'⟩ := castLocal_sound (locals := fr.locals) hto (hcastDst d hdst av hpost hSpost)
-        rw [← hlt] at hsc'
+        obtain ⟨sv', hsc', hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto (hcastDst d hdst av hpost hSpost)
         simp only [hsc']
-        exact hnorm k { fr with locals := (d, sv') :: fr.locals } (env.update d av) _ m' os' (Nat.le_of_lt hk)
+        exact hnorm k { fr with locals := fr.locals.insert d sv' } (env.update d av) _ m' os' (Nat.le_of_lt hk)
           hfn hret hlt rfl rfl rfl rfl hnb' hdep' hstat' (envAgree_update hag hto') (addrEnvAgree_update haddr) hQret hc_new_F hholdsRet
   wp_scope := by
     intro prog fn decls body Q R env hnotaken
@@ -1976,13 +2041,14 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     | scope_enter hloc =>
       rw [allocStackLocals_none_taken hnotaken] at hloc
       cases hloc
-      have hltScope : decls.map (fun d => (d.name, d.ty)) ++ fr.localTys = fnLocalTys (fnScope fn decls) := by
-        simp [fnLocalTys, fnScope, hlt, List.append_assoc]
+      have hltScope : ∀ x, (Eval.pushLocalTys decls fr.localTys)[x]? = (fnLocalTys (fnScope fn decls)).lookup x := by
+        intro x; rw [pushLocalTys_getElem?, hlt]; simp only [fnLocalTys, fnScope, List.append_assoc, lookup_append_eq]
+        cases List.lookup x (decls.map fun d => (d.name, d.ty)) <;> rfl
       have hagIn := envAgree_clearNames (decls.map (·.name)) hag
       apply hbody k F Phi
         { fr with
-          locals := fr.locals.filter (fun p => !((decls.map (·.name)).contains p.1))
-          localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys
+          locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals
+          localTys := Eval.pushLocalTys decls fr.localTys
           stackBlks := [] ++ fr.stackBlks
           rest := .exitScope [] (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest }
         rest globals m os hfn hret hltScope hstk hdep hstat hagIn (addrEnvAgree_clearVals _ haddr) hcf hholds
@@ -1995,6 +2061,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+        | skip_cb hfr => rw [hrest'] at hfr; cases hfr
         | skip_ub hfr => rw [hrest'] at hfr; cases hfr
         | skip_exitScope hfr =>
           rw [hrest'] at hfr; cases hfr
@@ -2017,9 +2084,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have halP : 0 < al := Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left 1 _)
     have hba0 : (0 : UInt64).toNat % al = 0 := by simp
     have hloc0 : allocStackLocals prog.tags m (fun _ => 0) 0 [d] fr.addrLocals [] =
-        some ((d.name, m.nextBlock, d.ty) :: fr.addrLocals, [m.nextBlock],
+        some (fr.addrLocals.insert d.name (m.nextBlock, d.ty), [m.nextBlock],
           (m.alloc sz al .rw .stack 0 (fun _ => .undef) hszP halP hba0).2) := by
-      simp [allocStackLocals, hd, sz, al, hszP, halP, Mem.alloc]
+      simp [allocStackLocals, hd, sz, al, hszP, halP, Mem.alloc, Mem.nextBlock]
     refine safeRetN_step ⟨_, StepRel.scope_enter hloc0⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -2027,7 +2094,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     | scope_enter hloc =>
       rename_i base addr' newBlks m1
       by_cases hba' : (base 0).toNat % al = 0
-      · have hloc' : some ((d.name, (m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').1, d.ty) :: fr.addrLocals,
+      · have hloc' : some (fr.addrLocals.insert d.name ((m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').1, d.ty),
             [(m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').1],
             (m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').2) = some (addr', newBlks, m1) := by
           simpa [allocStackLocals, hd, sz, al, hszP, halP, hba'] using hloc
@@ -2061,9 +2128,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           refine ⟨Heaplet.ofAllocBlk bid .stack bm, Heaplet.ofBytesOnly bid 0 initBs, hcAB, rfl,
             ⟨bm, rfl, rfl, halP, (fun h => by cases h), rfl⟩,
             ⟨by omega, initBs, ⟨by simp [initBs], fun i hi => by simp⟩, rfl⟩⟩
-        have hltScope : [d].map (fun d => (d.name, d.ty)) ++ fr.localTys = fnLocalTys (fnScope fn [d]) := by
-          simp [fnLocalTys, fnScope, hlt]
-        have hm1Nb : m1'.nextBlock = m.nextBlock + 1 := rfl
+        have hltScope : ∀ x, (Eval.pushLocalTys [d] fr.localTys)[x]? = (fnLocalTys (fnScope fn [d])).lookup x := by
+          intro x; rw [pushLocalTys_getElem?, hlt]; simp only [fnLocalTys, fnScope, List.append_assoc, lookup_append_eq]
+          cases List.lookup x ([d].map fun d => (d.name, d.ty)) <;> rfl
+        have hm1Nb : m1'.nextBlock = m.nextBlock + 1 := by simp [m1', Mem.alloc, Mem.nextBlock]
         have hstk1 : ∀ x ∈ [bid] ++ fr.stackBlks, x < m1'.nextBlock := by
           intro x hx
           simp only [List.singleton_append, List.mem_cons] at hx
@@ -2074,14 +2142,14 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           let ⟨rb, hro⟩ := hstat bs hbs
           ⟨rb, hpresRo1 rb bs hro⟩
         have hagIn := envAgree_clearNames [d.name] hag
-        have haddrIn : AddrEnvAgree ((env.clearVals [d.name]).updateAddr d.name bid sz) ((d.name, bid, d.ty) :: fr.addrLocals) :=
+        have haddrIn : AddrEnvAgree ((env.clearVals [d.name]).updateAddr d.name bid sz) (fr.addrLocals.insert d.name (bid, d.ty)) :=
           addrEnvAgree_updateAddr (addrEnvAgree_clearVals [d.name] haddr)
         have hwpBody := hbody bid hAlloc hc_h_alloc hAllocPred
         apply hwpBody k F Phi
           { fr with
-            locals := fr.locals.filter (fun p => !([d.name].contains p.1))
-            localTys := [d].map (fun d => (d.name, d.ty)) ++ fr.localTys
-            addrLocals := (d.name, bid, d.ty) :: fr.addrLocals
+            locals := Eval.clearScopeLocals [d.name] fr.locals
+            localTys := Eval.pushLocalTys [d] fr.localTys
+            addrLocals := fr.addrLocals.insert d.name (bid, d.ty)
             stackBlks := [bid] ++ fr.stackBlks
             rest := .exitScope [bid] [d.name] fr.locals fr.addrLocals fr.localTys :: fr.rest }
           rest globals m1' os hfn hret hltScope hstk1 (by rw [hsd1]; exact hdep) hstat1 hagIn haddrIn hc_halloc_F hholds1
@@ -2100,6 +2168,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+          | skip_cb hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr =>
             rw [hrest'] at hfr; cases hfr
@@ -2114,7 +2183,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
               rw [hstk']
               exact filter_not_contains_singleton_of_not_mem bid fr.stackBlks (fun x hx => Nat.ne_of_lt (hstk x hx))
             have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
-              change m.nextBlock ≤ m'.nextBlock
+              simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
               exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
             have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
               let ⟨rb, hro⟩ := hstat' bs hbs
@@ -2138,7 +2207,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           have hfreeEq : m'.freeStack (bid :: fr.stackBlks) = (m'.dropBlock bid).freeStack fr.stackBlks := by
             rw [Heaplet.freeStack_cons_eq, Heaplet.freeStack_singleton_eq_dropBlock hblkD hdomD]
           have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
-            change m.nextBlock ≤ m'.nextBlock
+            simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
             exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
           have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
             let ⟨rb, hro⟩ := hstat' bs hbs
@@ -2175,8 +2244,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rw [hsoEq]; exact isAligned_of_nat hoffLt (alignofTy_pos prog.tags ty.unqual) (by rwa [hbBase])
       have hrdTyped : m.readTyped prog.tags b so ssub ty = some sv :=
         readTyped_of_decode hblk hszPos hal (by rw [hsoEq, ← hlenBs]; exact hrdBytes) hdec
-      obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) htoSv hcast
-      rw [← hlt] at hsc
+      obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
       refine safeRetN_step ⟨_, StepRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hk s' hstep
       cases hstep with
@@ -2185,7 +2253,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rw [hseAddr] at ha2; cases ha2
         rw [hrdTyped] at hrd2; cases hrd2
         rw [hsc] at hset2; cases hset2
-        exact hnorm k { fr with locals := (dst, sv') :: fr.locals } (env.update dst v') _ m os
+        exact hnorm k { fr with locals := fr.locals.insert dst sv' } (env.update dst v') _ m os
           (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
           (envAgree_update hag hto') (addrEnvAgree_update haddr) hQ hcf hholds
     | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ =>
@@ -2300,8 +2368,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       obtain ⟨hdec, htoByte⟩ := decodeVal_byte_ok hk8 byte
       have hrdTyped : m.readTyped prog.tags b so ssub (.int k_) = some (.int k_ (BitVec.ofNat k_.bits byte.toNat)) :=
         readTyped_of_decode hblk (by omega) hal (by rw [hsz1, hsoEq]; exact hrdBytes) hdec
-      obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) htoByte hcast
-      rw [← hlt] at hsc
+      obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoByte hcast
       refine safeRetN_step ⟨_, StepRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hk s' hstep
       cases hstep with
@@ -2310,7 +2377,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rw [hseAddr] at ha2; cases ha2
         rw [hrdTyped] at hrd2; cases hrd2
         rw [hsc] at hset2; cases hset2
-        exact hnorm k { fr with locals := (dst, sv') :: fr.locals } (env.update dst v') _ m os
+        exact hnorm k { fr with locals := fr.locals.insert dst sv' } (env.update dst v') _ m os
           (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
           (envAgree_update hag hto') (addrEnvAgree_update haddr) hQ hcf hholds
     | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ =>
@@ -2433,25 +2500,23 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             ← Heaplet.op_assoc (Heaplet.ofBytes b (off + fl.offset).toNat bs bmP) hrest2 F hcpt hc_r1F]
       rwa [heqH]
     have hnewLoEq : (off + fl.offset).toNat = off.toNat + fl.offset := by omega
-    let fSub : SubObj := ⟨off.toNat + fl.offset, off.toNat + fl.offset + sizeofTy prog.tags fl.ty, Nat.le_add_right _ _⟩
+    have hhiSz : hi ≤ blkV.size := by omega
+    obtain ⟨fSub, haddr, hfSubLo, hfSubHiGe, hfSubHiLe⟩ :=
+      evalFieldAddr_sound hag hbase hfl hbit (by omega) hblkV hoff hlo hhi hhiSz
     have hhiSub : fSub.hi ≤ bmP.size := by
       have hmP := hholdsPt.2.2.2.2.1 b bmP (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
       rcases hmP with ⟨blkP, hblkP, hbSzP, _, _, _⟩
-      rw [hblkV] at hblkP; cases hblkP; simp [fSub]; omega
+      rw [hblkV] at hblkP; cases hblkP; omega
     rw [hnewLoEq] at hholdsPt halMod
     obtain ⟨blk, hblk, hbSz, _, _, hbBase, hrdBytes⟩ :=
-      Heaplet.readBytes_ofBytes hholdsPt (sub := fSub) (Nat.le_refl _) (by simp [fSub, hlenBs]; omega) hhiSub
+      Heaplet.readBytes_ofBytes hholdsPt (sub := fSub) (by omega) (by rw [hlenBs]; omega) hhiSub
     have hoffLt : off.toNat + fl.offset < 2 ^ 63 := by
       have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
     have hal : Mem.isAligned blk (Int64.ofInt (off.toNat + fl.offset)) (alignofTy prog.tags ty.unqual) = true :=
       isAligned_of_nat hoffLt (alignofTy_pos prog.tags ty.unqual) (by rwa [hbBase])
     have hrdTyped : m.readTyped prog.tags b (Int64.ofInt (off.toNat + fl.offset)) fSub ty = some sv :=
       readTyped_of_decode hblk hszPos hal (by rwa [← hlenBs]) hdec
-    have haddr : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.fieldAddr base tag fld) =
-        some (.ptr b (Int64.ofInt (off.toNat + fl.offset)) fSub) :=
-      evalFieldAddr_sound hag hbase hfl hbit hblk hoff hlo hhi (by rw [hbSz]; rw [hblkV] at hblk; cases hblk; omega)
-    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) htoSv hcast
-    rw [← hlt] at hsc
+    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
     refine safeRetN_step ⟨_, StepRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -2460,7 +2525,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       rw [haddr] at ha2; cases ha2
       rw [hrdTyped] at hrd2; cases hrd2
       rw [hsc] at hset2; cases hset2
-      exact hnorm k { fr with locals := (dst, sv') :: fr.locals } (env.update dst v') _ m os
+      exact hnorm k { fr with locals := fr.locals.insert dst sv' } (env.update dst v') _ m os
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddrEnv) hQ hcf hholds
   wp_store_field := by
@@ -2497,20 +2562,18 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       · cases hbot
       · cases hbot
       · cases heqBm; omega
-    let fSub : SubObj := ⟨off.toNat + fl.offset, off.toNat + fl.offset + sizeofTy prog.tags fl.ty, Nat.le_add_right _ _⟩
-    have hhiSub : fSub.hi ≤ bm.size := by simp [fSub]; omega
+    obtain ⟨fSub, haddr, hfSubLo, hfSubHiGe, hfSubHiLe⟩ :=
+      evalFieldAddr_sound hag hbase hfl hbit (by omega) hblk hoff hlo hhi hhiSz
+    have hhiSub : fSub.hi ≤ bm.size := by omega
     obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
       Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc) hlenNew (sub := fSub)
-        (Nat.le_refl _) (by simp [fSub, hlenNew, hlenOld]; omega) hhiSub
+        (by omega) (by rw [hlenNew, hlenOld]; omega) hhiSub
     have hoffLt : off.toNat + fl.offset < 2 ^ 63 := by
       have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
     have hal : Mem.isAligned blk (Int64.ofInt (off.toNat + fl.offset)) (alignofTy prog.tags ty.unqual) = true :=
       isAligned_of_nat hoffLt (alignofTy_pos prog.tags ty.unqual) (by rwa [hbBase])
     have hwrTyped : m.writeTyped prog.tags b (Int64.ofInt (off.toNat + fl.offset)) fSub ty sv' = some m' :=
       writeTyped_of_encode hnc hblk hal henc hwrBytes
-    have haddr : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.fieldAddr base tag fld) =
-        some (.ptr b (Int64.ofInt (off.toNat + fl.offset)) fSub) :=
-      evalFieldAddr_sound hag hbase hfl hbit hblk hoff hlo hhi hhiSz
     have hcFk := Heaplet.compat_symm _ _ hc_kF
     have hFk_new : Heaplet.compat (Heaplet.op F hk) (Heaplet.ofBytes b (off.toNat + fl.offset) newBs bm) := by
       have := Heaplet.compat_symm _ _ hc_new_kF
@@ -2565,8 +2628,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have haddr : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.addrOfGlobal sym gty) =
         some (.ptr b 0 (Mem.fullSubObj blk)) := by
       simp [Eval.evalExpr, hgl, hblk]
-    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) htoSv hcast
-    rw [← hlt] at hsc
+    obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
     refine safeRetN_step ⟨_, StepRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -2575,7 +2637,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       rw [haddr] at ha2; cases ha2
       rw [hrdTyped] at hrd2; cases hrd2
       rw [hsc] at hset2; cases hset2
-      exact hnorm k { fr with locals := (dst, sv') :: fr.locals } (env.update dst v') _ m os
+      exact hnorm k { fr with locals := fr.locals.insert dst sv' } (env.update dst v') _ m os
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddrEnv) hQ hcf hholds
   wp_store_global := by
@@ -2662,9 +2724,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     let fr : Frame := {
       fnSym := fn.sym
       retTy := fn.retTy
-      localTys := fnLocalTys fn
-      locals := (fn.params.map (·.1)).zip args
-      addrLocals := []
+      localTys := Eval.localTyEnvOfList (fnLocalTys fn)
+      locals := Eval.localEnvOfList ((fn.params.map (·.1)).zip args)
+      addrLocals := {}
       stackBlks := []
       retDst? := none
       rest := []
@@ -2701,8 +2763,8 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         envAgree_zip (by simp [hfnLen]) hmapArgs
       apply hbody _ hpreComb n hGlobs
         (fun rv m' _ => interpSpecProp m' args (some rv) c.post) fr [] globals m1 os
-        rfl rfl rfl (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
-        hag0 (addrEnvAgree_ofFn _ []) hcFS_G hholdsRepack
+        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
+        hag0 (addrEnvAgree_ofFn _ {}) hcFS_G hholdsRepack
       · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfalse
         exact False.elim hfalse
       · intro _ rv av _ m' _ _ _ _ _ hto ⟨_, _, _, _, _, hpost⟩ _ _
@@ -2722,9 +2784,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     let fr : Frame := {
       fnSym := fn.sym
       retTy := fn.retTy
-      localTys := fnLocalTys fn
-      locals := (fn.params.map (·.1)).zip args
-      addrLocals := []
+      localTys := Eval.localTyEnvOfList (fnLocalTys fn)
+      locals := Eval.localEnvOfList ((fn.params.map (·.1)).zip args)
+      addrLocals := {}
       stackBlks := []
       retDst? := none
       rest := []
@@ -2754,8 +2816,8 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         envAgree_zip (by simp [hfnLen]) hmapArgs
       apply hbody hAll hpreComb n Heaplet.empty
         (fun rv m' _ => interpSpecProp m' args (some rv) c.post) fr [] globals m1 os
-        rfl rfl rfl (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
-        hag0 (addrEnvAgree_ofFn _ []) hcAllEmp hholdsEmp
+        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
+        hag0 (addrEnvAgree_ofFn _ {}) hcAllEmp hholdsEmp
       · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfalse
         exact False.elim hfalse
       · intro _ rv av _ m' _ _ _ _ _ hto ⟨_, _, _, _, _, hpost⟩ _ _

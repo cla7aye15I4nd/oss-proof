@@ -1,0 +1,154 @@
+From fb966c557792416e3c4aa09c858b5ae3e04f3a9c Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:19:50 -0800
+Subject: [PATCH 1/2] scram: free decoded salt on error and reject iter >
+ UINT_MAX
+
+In _gsasl_scram_client_step(), gsasl_base64_from() heap-allocates salt
+before calling gsasl_scram_secrets_from_password(), whose iteration_count
+parameter is unsigned int while sf->iter is parsed as size_t without an
+upper bound. When a server supplies an iteration count that is a non-zero
+multiple of 2^32 (such as i=4294967296), narrowing to unsigned int yields
+0, causing gsasl_scram_secrets_from_password() to fail and return early
+before gsasl_free(salt) (also leaking on saslprep or set_saltedpassword
+errors).
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl -u user:pass smtp://127.0.0.1:<port>/
+  (against an SMTP server advertising AUTH SCRAM-SHA-256 and replying with
+   a server-first challenge containing i=4294967296)
+
+Sanitizer output:
+  ERROR: LeakSanitizer: detected memory leaks
+  Direct leak of 9 byte(s) in 1 object(s) allocated from:
+      #0 in malloc
+      #1 in base64_decode_alloc_ctx
+      #2 in gsasl_base64_from
+      #3 in _gsasl_scram_client_step
+      #4 in Curl_auth_gsasl_token
+
+Free salt immediately after gsasl_scram_secrets_from_password() returns
+and reject sf->iter > UINT_MAX in scram_parse_server_first().
+---
+ lib/scram/client.c | 3 +--
+ lib/scram/parser.c | 7 +++++--
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/lib/scram/client.c b/lib/scram/client.c
+index 3762949..aa8e21c 100644
+--- a/lib/scram/client.c
++++ b/lib/scram/client.c
+@@ -309,14 +309,13 @@ _gsasl_scram_client_step (Gsasl_session *sctx,
+ 						      saltedpassword,
+ 						      clientkey,
+ 						      serverkey, storedkey);
++	      gsasl_free (salt);
+ 	      if (rc != 0)
+ 		return rc;
+ 
+ 	      rc = set_saltedpassword (sctx, state->hash, saltedpassword);
+ 	      if (rc != GSASL_OK)
+ 		return rc;
+-
+-	      gsasl_free (salt);
+ 	    }
+ 	  else
+ 	    return GSASL_NO_PASSWORD;
+diff --git a/lib/scram/parser.c b/lib/scram/parser.c
+index 5772485..18121ad 100644
+--- a/lib/scram/parser.c
++++ b/lib/scram/parser.c
+@@ -27,6 +27,9 @@
+ /* Get malloc, free. */
+ #include <stdlib.h>
+ 
++/* Get UINT_MAX. */
++#include <limits.h>
++
+ /* Get memcpy, strlen. */
+ #include <string.h>
+ 
+@@ -308,8 +311,8 @@ scram_parse_server_first (const char *str, size_t len,
+ 
+       sf->iter = sf->iter * 10 + (*str - '0');
+ 
+-      /* Protect against wrap arounds. */
+-      if (sf->iter < last_iter)
++      /* Protect against wrap arounds and unsigned int truncation. */
++      if (sf->iter < last_iter || sf->iter > UINT_MAX)
+ 	return -1;
+     }
+ 
+-- 
+2.53.0
+
+
+From c4a55afc5f9b6c02c39a0048c316408341641c4b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:20:03 -0800
+Subject: [PATCH 2/2] scram: avoid strnlen(NULL, 0) in SCRAM parsers
+
+scram_parse_client_first(), scram_parse_server_first(),
+scram_parse_client_final(), and scram_parse_server_final() called
+strnlen(str, len) before checking str != NULL or len >= min_len. When a
+server sends an empty SASL continuation challenge (yielding str == NULL,
+len == 0), calling strnlen(NULL, 0) violates glibc/gnulib's nonnull
+attribute and triggers undefined behavior.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --sasl-ir -u user:pass smtp://127.0.0.1:<port>/
+  (against an SMTP server advertising AUTH SCRAM-SHA-256 and replying
+   "334 " to the initial AUTH command)
+
+Sanitizer output:
+  gsasl/lib/scram/parser.c:223:16: runtime error: null pointer passed as
+    argument 1, which is declared to never be null
+
+Validate str != NULL and len >= min_len before calling strnlen().
+---
+ lib/scram/parser.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/lib/scram/parser.c b/lib/scram/parser.c
+index 18121ad..6c2b199 100644
+--- a/lib/scram/parser.c
++++ b/lib/scram/parser.c
+@@ -81,7 +81,7 @@ scram_parse_client_first (const char *str, size_t len,
+   scram_free_client_first (cf);
+ 
+   /* Minimum client first string is 'n,,n=a,r=b'. */
+-  if (strnlen (str, len) < 10)
++  if (!str || len < 10 || strnlen (str, len) < 10)
+     return -1;
+ 
+   if (len == 0 || (*str != 'n' && *str != 'y' && *str != 'p'))
+@@ -223,7 +223,7 @@ scram_parse_server_first (const char *str, size_t len,
+   scram_free_server_first (sf);
+ 
+   /* Minimum server first string is 'r=ab,s=biws,i=1'. */
+-  if (strnlen (str, len) < 15)
++  if (!str || len < 15 || strnlen (str, len) < 15)
+     return -1;
+ 
+   if (len == 0 || *str != 'r')
+@@ -334,7 +334,7 @@ scram_parse_client_final (const char *str, size_t len,
+   scram_free_client_final (cl);
+ 
+   /* Minimum client final string is 'c=biws,r=ab,p=ab=='. */
+-  if (strnlen (str, len) < 18)
++  if (!str || len < 18 || strnlen (str, len) < 18)
+     return -1;
+ 
+   if (len == 0 || *str != 'c')
+@@ -464,7 +464,7 @@ scram_parse_server_final (const char *str, size_t len,
+   scram_free_server_final (sl);
+ 
+   /* Minimum client final string is 'v=ab=='. */
+-  if (strnlen (str, len) < 6)
++  if (!str || len < 6 || strnlen (str, len) < 6)
+     return -1;
+ 
+   if (len == 0 || *str != 'v')
+-- 
+2.53.0
+

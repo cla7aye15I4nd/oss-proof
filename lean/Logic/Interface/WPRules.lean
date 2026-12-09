@@ -110,7 +110,7 @@ def evalCast (target : CTy) (v : AbsVal) : Option AbsVal :=
         else none
       else none
     | .fnPtr r ps va, .fnPtr sym sig =>
-      if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+      some (.fnPtr sym (if sig.unqual == .fnPtr r ps va then sig else .fnPtr r ps va))
     | _, _ => none
 
 def evalIntBin (op : BinOp) (v1 v2 : AbsVal) : Option AbsVal := do

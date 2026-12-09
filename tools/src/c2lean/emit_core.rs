@@ -18,7 +18,9 @@ mod tests {
     use super::super::ctype::parse_ctype;
     use super::super::ir::{CTy, InitSlot};
     use super::super::layout::{parse_record_layouts, sanitize_record_tag, split_field_decl};
-    use super::super::lower_expr::{normalize_int_for_kind, unescape_c_string};
+    use super::super::lower_expr::{
+        normalize_int_for_kind, unescape_c_string, unescape_wide_c_string,
+    };
 
     #[test]
     fn test_parse_ctype_fn_struct_and_const_ptr() {
@@ -102,7 +104,7 @@ mod tests {
         );
         assert_eq!(
             parse_ctype("union (unnamed union at include/des.h:43:5) *"),
-            CTy::Ptr(Box::new(CTy::Union("__anon_43_5".into())))
+            CTy::Ptr(Box::new(CTy::Union("__anon_des_h_43_5".into())))
         );
         assert_eq!(
             sanitize_record_tag("(unnamed struct at include/point.h:28:9)"),
@@ -110,7 +112,19 @@ mod tests {
         );
         assert_eq!(
             sanitize_record_tag("Outer::(unnamed at foo.h:10:3)"),
-            "Outer__anon_10_3"
+            "__anon_foo_h_10_3"
+        );
+        assert_eq!(
+            sanitize_record_tag("S::(unnamed at execute/20100708-1.c:7:3)"),
+            sanitize_record_tag("(unnamed struct at execute/20100708-1.c:7:3)")
+        );
+        assert_eq!(
+            sanitize_record_tag("(unnamed at execute/931102-1.c:3:3)"),
+            sanitize_record_tag("T::(unnamed at execute/931102-1.c:3:3)")
+        );
+        assert_ne!(
+            sanitize_record_tag("buf_chunk::(unnamed at lib/bufq.c:38:3)"),
+            sanitize_record_tag("ifaddrs::(unnamed at /usr/include/ifaddrs.h:38:3)")
         );
     }
 
@@ -244,5 +258,43 @@ mod tests {
             }))))
         );
         assert_eq!(parse_ctype("enum StatusCode"), CTy::Int("u32"));
+    }
+
+    #[test]
+    fn test_unescape_wide_and_utf_string_literals() {
+        assert_eq!(unescape_wide_c_string(r#"L"foo""#), vec![102, 111, 111]);
+        assert_eq!(unescape_wide_c_string(r#"L"\304""#), vec![196]);
+        assert_eq!(
+            unescape_wide_c_string(r#"L"\304\x20AC\x1F600""#),
+            vec![0xC4, 0x20AC, 0x1F600]
+        );
+        // Clang splits adjacent segments after `\x...` when followed by a hex digit.
+        assert_eq!(
+            unescape_wide_c_string(r#"L"\x1234""A""#),
+            vec![0x1234, 0x41]
+        );
+        // UTF-16 encodes code points above U+FFFF into surrogate pairs; raw `\x` stays single unit.
+        assert_eq!(
+            unescape_wide_c_string(r#"u"foo\304\u20AC\U0001F600""#),
+            vec![102, 111, 111, 0xC4, 0x20AC, 0xD83D, 0xDE00]
+        );
+        assert_eq!(unescape_wide_c_string(r#"u"\xD800""#), vec![0xD800]);
+        assert_eq!(
+            unescape_wide_c_string(r#"U"foo\304\u20AC\U0001F600""#),
+            vec![102, 111, 111, 0xC4, 0x20AC, 0x1F600]
+        );
+        // Raw UTF-8 characters inside wide literals decode to Unicode code points.
+        assert_eq!(unescape_wide_c_string("L\"Ä\""), vec![0xC4]);
+        // UTF-8 prefix `u8"..."` and additional standard escapes `\a\b\f\v\?`.
+        assert_eq!(
+            unescape_c_string(r#"u8"foo\303\204""#),
+            vec![b'f', b'o', b'o', 0xC3, 0x84]
+        );
+        assert_eq!(
+            unescape_c_string(r#""\a\b\f\n\r\t\v\\\'\"\?""#),
+            vec![0x07, 0x08, 0x0c, b'\n', b'\r', b'\t', 0x0b, b'\\', b'\'', b'"', b'?']
+        );
+        assert_eq!(unescape_wide_c_string(r#"L"""#), Vec::<u32>::new());
+        assert_eq!(unescape_c_string(r#""""#), Vec::<u8>::new());
     }
 }

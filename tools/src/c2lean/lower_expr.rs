@@ -1,15 +1,37 @@
 //! Expression, lvalue, and C literal lowering into ANF `Core.IR`.
 
+use std::collections::HashMap;
+
 use super::ctype::{
     alignof_ctype, compute_offsetof, fn_sig_from_type, int_kind_of, parse_ctype_with,
     sizeof_ctype, type_from_node,
 };
 use super::ir::{
-    builtin_callee_name, int_kind_bounds, is_unsigned_int_ty, CTy, Expr, FnProto, Stmt,
+    builtin_callee_name, int_kind_bounds, is_const_ty, is_unsigned_int_ty, CTy, Expr, FnProto,
+    GlobalDef, GlobalInit, RecordLayout, Stmt,
 };
 use super::json::JsonValue;
 use super::lower_init::FnLowerCtx;
 use super::lower_tu::{collect_tags_in_ty, expr_can_trap, init_list_elems};
+
+/// Fold manual C `offsetof` idiom `(size_t)&(((struct T *)0)->f1.f2...)` into its byte offset.
+pub(super) fn fold_null_field_offset(
+    e: &Expr,
+    layouts: &HashMap<String, RecordLayout>,
+    seen_field: bool,
+) -> Option<u64> {
+    match e {
+        Expr::NullPtr(_) => if seen_field { Some(0) } else { None },
+        Expr::Cast(_, inner) => fold_null_field_offset(inner, layouts, seen_field),
+        Expr::FieldAddr(base, tag, fld) => {
+            let base_off = fold_null_field_offset(base, layouts, true)?;
+            let rec = layouts.get(tag)?;
+            let fl = rec.fields.iter().find(|f| f.name == *fld)?;
+            Some(base_off + fl.offset as u64)
+        }
+        _ => None,
+    }
+}
 
 pub(super) fn parse_c_int_literal(s: &str) -> i128 {
     let trimmed = s.trim_end_matches(|c| matches!(c, 'u' | 'U' | 'l' | 'L'));
@@ -29,26 +51,105 @@ pub(super) fn parse_c_int_literal(s: &str) -> i128 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StrPrefix {
+    Narrow,
+    Utf8,
+    Wide,
+    Utf16,
+    Utf32,
+}
+
+fn split_string_literal_prefix(raw: &str) -> (StrPrefix, &str) {
+    if let Some(rest) = raw.strip_prefix("u8\"") {
+        (StrPrefix::Utf8, rest)
+    } else if let Some(rest) = raw.strip_prefix("L\"") {
+        (StrPrefix::Wide, rest)
+    } else if let Some(rest) = raw.strip_prefix("u\"") {
+        (StrPrefix::Utf16, rest)
+    } else if let Some(rest) = raw.strip_prefix("U\"") {
+        (StrPrefix::Utf32, rest)
+    } else if let Some(rest) = raw.strip_prefix('"') {
+        (StrPrefix::Narrow, rest)
+    } else {
+        (StrPrefix::Narrow, raw)
+    }
+}
+
+fn is_wide_string_literal(raw: &str) -> bool {
+    matches!(
+        split_string_literal_prefix(raw).0,
+        StrPrefix::Wide | StrPrefix::Utf16 | StrPrefix::Utf32
+    )
+}
+
+fn hex_digit_val(b: u8) -> Option<u32> {
+    match b {
+        b'0'..=b'9' => Some((b - b'0') as u32),
+        b'a'..=b'f' => Some((b - b'a' + 10) as u32),
+        b'A'..=b'F' => Some((b - b'A' + 10) as u32),
+        _ => None,
+    }
+}
+
+fn skip_adjacent_quote(bytes: &[u8], i: usize) -> Option<usize> {
+    let mut j = i + 1;
+    while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+        j += 1;
+    }
+    if j < bytes.len() && bytes[j] == b'"' {
+        Some(j + 1)
+    } else {
+        None
+    }
+}
+
+fn push_unicode_code_units(prefix: StrPrefix, cp: u32, out: &mut Vec<u32>) {
+    match prefix {
+        StrPrefix::Utf16 => {
+            if cp <= 0xFFFF {
+                out.push(cp);
+            } else if cp <= 0x10FFFF {
+                let u = cp - 0x10000;
+                out.push(0xD800 + (u >> 10));
+                out.push(0xDC00 + (u & 0x3FF));
+            } else {
+                out.push(cp & 0xFFFF);
+            }
+        }
+        _ => out.push(cp),
+    }
+}
+
 pub(super) fn unescape_c_string(s: &str) -> Vec<u8> {
-    let inner = s
-        .strip_prefix('"')
-        .and_then(|r| r.strip_suffix('"'))
-        .unwrap_or(s);
+    let (_, rest) = split_string_literal_prefix(s);
     let mut out = Vec::new();
-    let bytes = inner.as_bytes();
+    let bytes = rest.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
+        if bytes[i] == b'"' {
+            if let Some(next_i) = skip_adjacent_quote(bytes, i) {
+                i = next_i;
+                continue;
+            }
+            break;
+        }
         if bytes[i] == b'\\' && i + 1 < bytes.len() {
             i += 1;
             match bytes[i] {
+                b'a' => out.push(0x07),
+                b'b' => out.push(0x08),
+                b'f' => out.push(0x0c),
                 b'n' => out.push(b'\n'),
                 b'r' => out.push(b'\r'),
                 b't' => out.push(b'\t'),
+                b'v' => out.push(0x0b),
                 b'\\' => out.push(b'\\'),
                 b'"' => out.push(b'"'),
                 b'\'' => out.push(b'\''),
+                b'?' => out.push(b'?'),
                 b'0'..=b'7' => {
-                    let mut v = (bytes[i] - b'0') as u8;
+                    let mut v = bytes[i] - b'0';
                     let mut cnt = 1;
                     while i + 1 < bytes.len() && cnt < 3 {
                         let c = bytes[i + 1];
@@ -64,17 +165,79 @@ pub(super) fn unescape_c_string(s: &str) -> Vec<u8> {
                 }
                 b'x' => {
                     let mut v = 0u8;
+                    while i + 1 < bytes.len() {
+                        if let Some(dv) = hex_digit_val(bytes[i + 1]) {
+                            v = v.wrapping_mul(16).wrapping_add(dv as u8);
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    out.push(v);
+                }
+                b'u' | b'U' => {
+                    let want = if bytes[i] == b'u' { 4 } else { 8 };
+                    let mut cp = 0u32;
                     let mut cnt = 0;
-                    while i + 1 < bytes.len() && cnt < 2 {
+                    while i + 1 < bytes.len() && cnt < want {
+                        if let Some(dv) = hex_digit_val(bytes[i + 1]) {
+                            cp = (cp << 4) | dv;
+                            i += 1;
+                            cnt += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if let Some(ch) = char::from_u32(cp) {
+                        let mut buf = [0u8; 4];
+                        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                    }
+                }
+                other => out.push(other),
+            }
+        } else {
+            out.push(bytes[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+pub(super) fn unescape_wide_c_string(s: &str) -> Vec<u32> {
+    let (prefix, rest) = split_string_literal_prefix(s);
+    let mut out = Vec::new();
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' {
+            if let Some(next_i) = skip_adjacent_quote(bytes, i) {
+                i = next_i;
+                continue;
+            }
+            break;
+        }
+        if b == b'\\' && i + 1 < bytes.len() {
+            i += 1;
+            match bytes[i] {
+                b'a' => out.push(0x07),
+                b'b' => out.push(0x08),
+                b'f' => out.push(0x0c),
+                b'n' => out.push(b'\n' as u32),
+                b'r' => out.push(b'\r' as u32),
+                b't' => out.push(b'\t' as u32),
+                b'v' => out.push(0x0b),
+                b'\\' => out.push(b'\\' as u32),
+                b'"' => out.push(b'"' as u32),
+                b'\'' => out.push(b'\'' as u32),
+                b'?' => out.push(b'?' as u32),
+                b'0'..=b'7' => {
+                    let mut v = (bytes[i] - b'0') as u32;
+                    let mut cnt = 1;
+                    while i + 1 < bytes.len() && cnt < 3 {
                         let c = bytes[i + 1];
-                        let d = match c {
-                            b'0'..=b'9' => Some(c - b'0'),
-                            b'a'..=b'f' => Some(c - b'a' + 10),
-                            b'A'..=b'F' => Some(c - b'A' + 10),
-                            _ => None,
-                        };
-                        if let Some(dv) = d {
-                            v = v.wrapping_mul(16).wrapping_add(dv);
+                        if (b'0'..=b'7').contains(&c) {
+                            v = v.wrapping_mul(8).wrapping_add((c - b'0') as u32);
                             i += 1;
                             cnt += 1;
                         } else {
@@ -83,12 +246,52 @@ pub(super) fn unescape_c_string(s: &str) -> Vec<u8> {
                     }
                     out.push(v);
                 }
-                other => out.push(other),
+                b'x' => {
+                    let mut v = 0u32;
+                    while i + 1 < bytes.len() {
+                        if let Some(dv) = hex_digit_val(bytes[i + 1]) {
+                            v = v.wrapping_mul(16).wrapping_add(dv);
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if prefix == StrPrefix::Utf16 {
+                        out.push(v & 0xFFFF);
+                    } else {
+                        out.push(v);
+                    }
+                }
+                b'u' | b'U' => {
+                    let want = if bytes[i] == b'u' { 4 } else { 8 };
+                    let mut cp = 0u32;
+                    let mut cnt = 0;
+                    while i + 1 < bytes.len() && cnt < want {
+                        if let Some(dv) = hex_digit_val(bytes[i + 1]) {
+                            cp = (cp << 4) | dv;
+                            i += 1;
+                            cnt += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    push_unicode_code_units(prefix, cp, &mut out);
+                }
+                _ => {
+                    if let Some(ch) = rest[i..].chars().next() {
+                        push_unicode_code_units(prefix, ch as u32, &mut out);
+                        i += ch.len_utf8();
+                        continue;
+                    }
+                }
             }
+            i += 1;
+        } else if let Some(ch) = rest[i..].chars().next() {
+            push_unicode_code_units(prefix, ch as u32, &mut out);
+            i += ch.len_utf8();
         } else {
-            out.push(bytes[i]);
+            break;
         }
-        i += 1;
     }
     out
 }
@@ -141,7 +344,93 @@ pub(super) fn zero_expr_for_type(ty: &CTy) -> Expr {
 }
 
 
+fn lvalue_reaches_temp(node: &JsonValue) -> bool {
+    match node.get_str("kind").unwrap_or("") {
+        "MaterializeTemporaryExpr" => true,
+        "ParenExpr" | "ExprWithCleanups" => node
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .map(lvalue_reaches_temp)
+            .unwrap_or(false),
+        "MemberExpr" if !node.get_bool("isArrow").unwrap_or(false) => node
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .map(lvalue_reaches_temp)
+            .unwrap_or(false),
+        "ArraySubscriptExpr" => node
+            .get_array("inner")
+            .map(|cs| cs.iter().any(is_temp_array_decay))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+fn is_temp_array_decay(node: &JsonValue) -> bool {
+    match node.get_str("kind").unwrap_or("") {
+        "ParenExpr" | "ExprWithCleanups" => node
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .map(is_temp_array_decay)
+            .unwrap_or(false),
+        "ImplicitCastExpr" if node.get_str("castKind") == Some("ArrayToPointerDecay") => node
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .map(lvalue_reaches_temp)
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 impl<'a> FnLowerCtx<'a> {
+    fn is_wide_str_node(&self, raw: &str, ty: &CTy) -> bool {
+        is_wide_string_literal(raw)
+            || matches!(
+                ty.unqual(),
+                CTy::Array(elem, _) if !matches!(elem.unqual(), CTy::Int("i8" | "u8"))
+            )
+    }
+
+    fn hoist_wide_string_literal(&mut self, raw: &str, ty: &CTy) -> Expr {
+        let (prefix, _) = split_string_literal_prefix(raw);
+        let units = unescape_wide_c_string(raw);
+        let (elem_ty, arr_len) = match ty.unqual() {
+            CTy::Array(elem, n) => {
+                let len = if *n > 0 { *n } else { units.len() + 1 };
+                ((**elem).unqual().clone(), len)
+            }
+            _ => {
+                let elem = match prefix {
+                    StrPrefix::Utf16 => CTy::Int("u16"),
+                    StrPrefix::Utf32 => CTy::Int("u32"),
+                    _ => CTy::Int("i32"),
+                };
+                (elem, units.len() + 1)
+            }
+        };
+        let ek = int_kind_of(&elem_ty);
+        let mut init_elems = Vec::with_capacity(arr_len.min(units.len() + 1));
+        for &u in units.iter().take(arr_len) {
+            init_elems.push(GlobalInit::Expr(Expr::IntLit(
+                ek,
+                normalize_int_for_kind(u as i128, ek),
+            )));
+        }
+        if init_elems.len() < arr_len {
+            init_elems.push(GlobalInit::Expr(Expr::IntLit(ek, 0)));
+        }
+        let global_ty = CTy::Array(Box::new(CTy::Const(Box::new(elem_ty))), arr_len);
+        let idx = self.hoisted_globals.len();
+        let gname = format!("__wstr_{}_{}", self.cur_fn_name, idx);
+        self.hoisted_globals.push(GlobalDef {
+            is_static: true,
+            name: gname.clone(),
+            ty: global_ty.clone(),
+            is_const: true,
+            init: Some(GlobalInit::List(init_elems)),
+        });
+        Expr::AddrOfGlobal(Some(self.tu_id.to_string()), gname, global_ty)
+    }
+
     pub(super) fn collect_addr_taken(&mut self, root: &JsonValue) {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
@@ -264,18 +553,39 @@ impl<'a> FnLowerCtx<'a> {
             }
             "StringLiteral" => {
                 let raw = node.get_str("value").unwrap_or("\"\"");
-                Ok((vec![], Expr::StrLit(unescape_c_string(raw)), ty))
+                if self.is_wide_str_node(raw, &ty) {
+                    let expr = self.hoist_wide_string_literal(raw, &ty);
+                    Ok((vec![], expr, ty))
+                } else {
+                    Ok((vec![], Expr::StrLit(unescape_c_string(raw)), ty))
+                }
             }
-            "CompoundLiteralExpr" | "MaterializeTemporaryExpr" => {
+            "CompoundLiteralExpr" => {
                 let child = node
                     .get_array("inner")
                     .and_then(|v| v.first())
-                    .ok_or("CompoundLiteralExpr/MaterializeTemporaryExpr empty")?;
+                    .ok_or("CompoundLiteralExpr empty")?;
                 collect_tags_in_ty(&ty, self.used_tags);
                 let tmp = self.fresh_addr_tmp(ty.clone());
                 let addr = Expr::AddrOfLocal(tmp, ty.clone());
                 let pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
                 Ok((pre, addr, ty))
+            }
+            "MaterializeTemporaryExpr" => {
+                let child = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("MaterializeTemporaryExpr empty")?;
+                collect_tags_in_ty(&ty, self.used_tags);
+                let tmp = self.fresh_temp_obj(ty.clone());
+                let addr = Expr::AddrOfLocal(tmp, ty.clone());
+                let pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                let ret_ty = if is_const_ty(&ty) {
+                    ty
+                } else {
+                    CTy::Const(Box::new(ty))
+                };
+                Ok((pre, addr, ret_ty))
             }
             "UnaryOperator" if node.get_str("opcode") == Some("__extension__") => {
                 let inner = node
@@ -314,22 +624,28 @@ impl<'a> FnLowerCtx<'a> {
                         self.lower_lvalue(base_node)
                     };
                 }
-                let (pre, base_ptr, tag) = if is_arrow {
+                let (pre, base_ptr, tag, base_const) = if is_arrow {
                     let base_ty = type_from_node(base_node, self.typedefs)?;
                     let tag = base_ty
                         .record_tag()
                         .ok_or_else(|| format!("MemberExpr arrow on non-record type: {base_ty:?}"))?;
                     let (pre, base_expr) = self.lower_expr(base_node)?;
-                    (pre, base_expr, tag)
+                    (pre, base_expr, tag, false)
                 } else {
                     let (pre, addr_expr, base_ty) = self.lower_lvalue(base_node)?;
+                    let base_const = is_const_ty(&base_ty);
                     let tag = base_ty
                         .record_tag()
                         .ok_or_else(|| format!("MemberExpr dot on non-record type: {base_ty:?}"))?;
-                    (pre, addr_expr, tag)
+                    (pre, addr_expr, tag, base_const)
                 };
                 self.used_tags.insert(tag.clone());
-                Ok((pre, Expr::FieldAddr(Box::new(base_ptr), tag, field), ty))
+                let out_ty = if base_const && !is_const_ty(&ty) {
+                    CTy::Const(Box::new(ty))
+                } else {
+                    ty
+                };
+                Ok((pre, Expr::FieldAddr(Box::new(base_ptr), tag, field), out_ty))
             }
             "ArraySubscriptExpr" => {
                 let children = node.get_array("inner").ok_or("ArraySubscriptExpr empty")?;
@@ -342,10 +658,16 @@ impl<'a> FnLowerCtx<'a> {
                 } else {
                     (&children[1], &children[0])
                 };
+                let elem_is_temp = is_temp_array_decay(ptr_n);
                 let (mut pre1, pe) = self.lower_expr(ptr_n)?;
                 let (pre2, ie) = self.lower_expr(idx_n)?;
                 pre1.extend(pre2);
-                Ok((pre1, Expr::PtrAdd(Box::new(pe), ty.clone(), Box::new(ie)), ty))
+                let out_ty = if elem_is_temp && !is_const_ty(&ty) {
+                    CTy::Const(Box::new(ty.clone()))
+                } else {
+                    ty.clone()
+                };
+                Ok((pre1, Expr::PtrAdd(Box::new(pe), ty, Box::new(ie)), out_ty))
             }
             other => Err(format!("unsupported lvalue AST node: {other}")),
         }
@@ -413,12 +735,34 @@ impl<'a> FnLowerCtx<'a> {
         let kind = node.get_str("kind").unwrap_or("");
         let ty = type_from_node(node, self.typedefs)?;
         match kind {
-            "ParenExpr" | "PredefinedExpr" | "ExprWithCleanups" => {
+            "ParenExpr" | "PredefinedExpr" => {
                 let inner = node
                     .get_array("inner")
                     .and_then(|v| v.first())
-                    .ok_or("empty ParenExpr/PredefinedExpr/ExprWithCleanups")?;
+                    .ok_or("empty ParenExpr/PredefinedExpr")?;
                 self.lower_expr(inner)
+            }
+            "ExprWithCleanups" => {
+                let inner = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("empty ExprWithCleanups")?;
+                self.temp_scopes.push(Vec::new());
+                let res = self.lower_expr(inner);
+                let temps = self.temp_scopes.pop().unwrap_or_default();
+                let (mut pre, e) = res?;
+                if temps.is_empty() {
+                    return Ok((pre, e));
+                }
+                if !ty.is_void() && !matches!(ty.unqual(), CTy::Array(_, _)) {
+                    let res_tmp = self.fresh_tmp(ty.clone());
+                    pre.push(Stmt::SetLocal(res_tmp.clone(), e));
+                    let scoped = Stmt::Scope(temps, Box::new(Stmt::seq_all(pre)));
+                    Ok((vec![scoped], Expr::Var(res_tmp, ty)))
+                } else {
+                    let scoped = Stmt::Scope(temps, Box::new(Stmt::seq_all(pre)));
+                    Ok((vec![scoped], e))
+                }
             }
             "ConstantExpr" => {
                 let inner = node
@@ -467,12 +811,17 @@ impl<'a> FnLowerCtx<'a> {
             }
             "ImplicitValueInitExpr" => Ok((vec![], zero_expr_for_type(&ty))),
             "CharacterLiteral" => {
-                let v = node.get_i64("value").unwrap_or(0) as u32 as i32 as i128;
-                Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
+                let ek = int_kind_of(&ty);
+                let v = normalize_int_for_kind(node.get_i64("value").unwrap_or(0) as i128, ek);
+                Ok((vec![], Expr::IntLit(ek, v)))
             }
             "StringLiteral" => {
                 let raw = node.get_str("value").unwrap_or("\"\"");
-                Ok((vec![], Expr::StrLit(unescape_c_string(raw))))
+                if self.is_wide_str_node(raw, &ty) {
+                    Ok((vec![], self.hoist_wide_string_literal(raw, &ty)))
+                } else {
+                    Ok((vec![], Expr::StrLit(unescape_c_string(raw))))
+                }
             }
             "GenericSelectionExpr" => {
                 let children = node.get_array("inner").ok_or("GenericSelectionExpr empty")?;
@@ -757,6 +1106,9 @@ impl<'a> FnLowerCtx<'a> {
                     "*" => {
                         if matches!(ty.unqual(), CTy::FnPtr { .. }) {
                             return self.lower_expr(child);
+                        }
+                        if ty.is_void() {
+                            return Ok((self.lower_discarded(child)?, Expr::IntLit("i32", 0)));
                         }
                         let (mut pre, ptr) = self.lower_expr(child)?;
                         let tmp = self.fresh_tmp(ty.clone());

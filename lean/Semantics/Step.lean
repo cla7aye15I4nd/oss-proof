@@ -26,10 +26,10 @@ namespace Semantics
 
 open Core
 
-abbrev LocalEnv := List (String × Val)
-abbrev LocalTyEnv := List (String × CTy)
-abbrev LocalAddrEnv := List (String × BlockId × CTy)
-abbrev GlobalAddrEnv := List (SymRef × BlockId × CTy)
+abbrev LocalEnv := Std.TreeMap String Val
+abbrev LocalTyEnv := Std.TreeMap String CTy
+abbrev LocalAddrEnv := Std.TreeMap String (BlockId × CTy)
+abbrev GlobalAddrEnv := Std.TreeMap SymRef (BlockId × CTy)
 
 /-- Control continuation stack item inside an active call frame. -/
 inductive ContItem where
@@ -38,7 +38,7 @@ inductive ContItem where
   | switchBreak
   | exitScope (blks : List BlockId) (scopeNames : List String)
       (prevLocals : LocalEnv) (prevAddr : LocalAddrEnv) (prevTys : LocalTyEnv)
-  deriving DecidableEq, Repr, Inhabited
+  deriving Inhabited
 
 structure Frame where
   fnSym : SymRef
@@ -49,12 +49,14 @@ structure Frame where
   stackBlks : List BlockId
   retDst? : Option String
   rest : List ContItem
+  vaArgs : Option (List Val) := none
+  retCb? : Option (Option String × (Val → Mem → OSState → ExtOutcome)) := none
 
 inductive RunState where
   | running (stmt : Stmt) (frames : List Frame) (globals : GlobalAddrEnv) (m : Mem) (os : OSState)
   | returned (v : Val) (m : Mem) (os : OSState)
   | ub
-  | exited (code : Int) -- an external call ended the program; final, not UB and not a return
+  | exited (code : Int) (m : Mem) (os : OSState) -- an external call ended the program; final, not UB and not a return
 
 def RunState.isUB : RunState → Bool
   | .ub => true
@@ -73,6 +75,26 @@ def evalCastMem (m : Mem) (target : CTy) (v : Val) : Option Val :=
     else none
   | _, _ => evalCast target v
 
+def isFlexField (tags : TypeEnv) (tag fld : String) (fl : FieldLayout) (offNat subHi : Nat) : Bool :=
+  match fl.ty.unqual with
+  | .array _ 0 => true
+  | _ =>
+    match lookupRecord? tags tag with
+    | some r =>
+      if r.isUnion then
+        match fl.ty.unqual with | .array _ 1 => true | _ => false
+      else
+        r.fields.getLast?.map (·.name) == some fld &&
+        (offNat + r.size < subHi ||
+         match fl.ty.unqual with
+         | .array _ 1 => true
+         | .unionTy utag =>
+           match lookupRecord? tags utag with
+           | some ur => ur.fields.any (fun uf => match uf.ty.unqual with | .array _ 0 | .array _ 1 => true | _ => false)
+           | none => false
+         | _ => false)
+    | none => false
+
 def evalPtrAdd (tags : TypeEnv) (m : Mem) (p : Val) (elemTy : CTy) (idx : Int) :
     Option Val :=
   evalPtrAddWith (fun b => (m.blocks b).map (·.size)) (sizeofTy tags elemTy) p idx
@@ -82,13 +104,13 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
   | .intLit k v => ofIntExact k v
   | .fltLit k bits => some (.flt ⟨k, bits⟩)
   | .nullPtr _ => some .null
-  | .var name _ => locals.lookup name
+  | .var name _ => locals[name]?
   | .addrOfLocal name _ => do
-    let (b, _) ← addrLocals.lookup name
+    let (b, _) ← addrLocals[name]?
     let blk ← m.blocks b
     return .ptr b 0 (Mem.fullSubObj blk)
   | .addrOfGlobal sym _ => do
-    let (b, _) ← globals.lookup sym
+    let (b, _) ← globals[sym]?
     let blk ← m.blocks b
     return .ptr b 0 (Mem.fullSubObj blk)
   | .addrOfFn sym r ps va => some (.fnPtr sym (.fnPtr r ps va))
@@ -113,7 +135,7 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
     match v1, v2 with
     | .ptr _ _ _, .ptr _ _ _ | .ptr _ _ _, .null | .null, .ptr _ _ _
     | .null, .null | .fnPtr _ _, .fnPtr _ _ | .fnPtr _ _, .null | .null, .fnPtr _ _ =>
-      evalPtrCmpWith (fun b => (m.blocks b).isSome) op v1 v2
+      evalPtrCmpWith (fun b => (m.blocks b).map fun blk => (blk.baseAddr, blk.size)) op v1 v2
     | .flt a, .flt b => evalFloatBinary op a b
     | _, _ => evalIntBinary op v1 v2
   | .ptrAdd base elemTy idx => do
@@ -146,9 +168,19 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
     let fsz := sizeofTy prog.tags fl.ty
     guard (0 ≤ off.toInt)
     let newLo := off.toInt.toNat + fl.offset
-    let newHi := newLo + fsz
-    guard (sub.lo ≤ newLo && newHi ≤ sub.hi && sub.hi ≤ blk.size)
-    return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo fsz⟩
+    if isFlexField prog.tags tag fld fl off.toInt.toNat sub.hi then
+      if hle : newLo ≤ sub.hi then
+        guard (sub.lo ≤ newLo && sub.hi ≤ blk.size)
+        return .ptr b (Int64.ofInt newLo) ⟨newLo, sub.hi, hle⟩
+      else none
+    else
+      let unionSz : Nat :=
+        match lookupRecord? prog.tags tag with
+        | some r => if r.isUnion && fsz ≤ r.size && newLo + r.size ≤ sub.hi then r.size else fsz
+        | none => fsz
+      let newHi := newLo + unionSz
+      guard (sub.lo ≤ newLo && newHi ≤ sub.hi && sub.hi ≤ blk.size)
+      return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo unionSz⟩
   | .cast target (.cast (.int k) inner) => do
     let v ← evalExpr prog locals addrLocals globals m inner
     match target.unqual, k.bits == 64, v with
@@ -181,16 +213,28 @@ def coerceArgs (paramTys : List CTy) (variadic : Bool) (args : List Val) : Optio
     else none
   else if args.length == paramTys.length then (paramTys.zip args).mapM fun (t, v) => coerceArg t v else none
 
+def localEnvOfList (ps : List (String × Val)) : LocalEnv :=
+  ps.foldl (fun m p => m.insertIfNew p.1 p.2) {}
+
+def localTyEnvOfList (ps : List (String × CTy)) : LocalTyEnv :=
+  ps.foldl (fun m p => m.insertIfNew p.1 p.2) {}
+
+def clearScopeLocals (names : List String) (loc : LocalEnv) : LocalEnv :=
+  names.foldl (fun m n => m.erase n) loc
+
+def pushLocalTys (decls : List LocalDecl) (tys : LocalTyEnv) : LocalTyEnv :=
+  decls.foldr (fun d m => m.insert d.name d.ty) tys
+
 /-- Assign local with strict declared-type cast (enforces narrow-type truncation). -/
 def setLocalTyped (localTys : LocalTyEnv) (locals : LocalEnv) (name : String) (v : Val) :
     Option LocalEnv :=
-  match localTys.lookup name with
-  | some ty => (evalCast ty v).map fun v' => (name, v') :: locals
+  match localTys[name]? with
+  | some ty => (evalCast ty v).map fun v' => locals.insert name v'
   | none => none
 
 /-- Restore outer shadowed local bindings on block-scope exit while preserving updates to outer locals. -/
 def restoreScopeLocals (scopeNames : List String) (prev cur : LocalEnv) : LocalEnv :=
-  cur.filter (fun p => !(scopeNames.contains p.1)) ++ prev.filter (fun p => scopeNames.contains p.1)
+  scopeNames.foldl (fun m n => match prev[n]? with | some v => m.insert n v | none => m.erase n) cur
 
 def unwindBreak : List ContItem → LocalEnv → LocalAddrEnv → LocalTyEnv →
     Option (List ContItem × List BlockId × LocalEnv × LocalAddrEnv × LocalTyEnv)
@@ -256,6 +300,10 @@ def spliceBits (dst : List MemByte) (off bs bw rawVal : Nat) : List MemByte :=
       .byte (UInt8.ofNat ((oldB &&& (0xFF - ((mask >>> (8 * j)) &&& 0xFF))) ||| ((shifted >>> (8 * j)) &&& 0xFF)))
     else dst[i]?.getD .undef
 
+private def bracedStrLit? : GlobalInit → GlobalInit → Option (List UInt8)
+  | .expr (.strLit bs), .nil => some bs
+  | _, _ => none
+
 mutual
 def evalGlobalInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (ty : CTy) : GlobalInit → Option (List MemByte)
   | .zero | .nil => some (List.replicate (sizeofTy prog.tags ty.unqual) (.byte 0))
@@ -264,14 +312,20 @@ def evalGlobalInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (ty : CT
     | .array e n =>
       if e.unqual == .int .i8 || e.unqual == .int .u8 then some ((List.range n).map fun i => .byte (bs.getD i 0))
       else none
-    | _ => do let v ← evalExpr prog [] [] globals m (.strLit bs); Mem.encodeVal ty (← evalCast ty v)
-  | .expr e => do let v ← evalExpr prog [] [] globals m e; Mem.encodeVal ty (← evalCast ty v)
+    | _ => do let v ← evalExpr prog {} {} globals m (.strLit bs); Mem.encodeVal ty (← evalCast ty v)
+  | .expr e => do let v ← evalExpr prog {} {} globals m e; Mem.encodeVal ty (← evalCast ty v)
   | .unionField fname gi => do
     let .unionTy tag := ty.unqual | none
     let rec_ ← lookupRecord? prog.tags tag; let fl ← rec_.fields.find? (·.name == fname)
     return spliceBytes (List.replicate rec_.size (.byte 0)) 0 (← evalGlobalInit prog globals m fl.ty gi)
   | .cons h t => match ty.unqual with
-    | .array elemTy n => evalArrayInit prog globals m elemTy n (.cons h t)
+    | .array elemTy n =>
+      match bracedStrLit? h t with
+      | some bs =>
+        if elemTy.unqual == .int .i8 || elemTy.unqual == .int .u8 then
+          some ((List.range n).map fun i => .byte (bs.getD i 0))
+        else evalArrayInit prog globals m elemTy n (.cons h t)
+      | none => evalArrayInit prog globals m elemTy n (.cons h t)
     | .structTy tag => do let rec_ ← lookupRecord? prog.tags tag; evalStructInit prog globals m rec_.fields (.cons h t) (List.replicate rec_.size (.byte 0))
     | .unionTy tag => do
       let rec_ ← lookupRecord? prog.tags tag
@@ -293,7 +347,7 @@ def evalStructInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List F
     match fl.bitOffset? with
     | some (bs, bw) => do
       let rv : Nat ← match g with
-        | .expr e => do match (← evalCast fl.ty (← evalExpr prog [] [] globals m e)) with
+        | .expr e => do match (← evalCast fl.ty (← evalExpr prog {} {} globals m e)) with
           | .bool x => some (if x then 1 else 0) | .int _ bv => some bv.toNat | _ => none
         | _ => none
       evalStructInit prog globals m fs gs (spliceBits acc fl.offset bs bw rv)
@@ -304,7 +358,7 @@ end
 /-- ELF `.data`/`.bss` + C99 `<stdio.h>` global initialization invariant at program entry. -/
 def GlobalObjOk (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (g : GlobalDef)
     (b : BlockId) (isStdio : Bool) : Prop :=
-  globals.lookup g.sym = some (b, g.ty) ∧
+  globals[g.sym]? = some (b, g.ty) ∧
   ∃ blk, m.blocks b = some blk ∧
     blk.domain = .global ∧
     blk.perm = (if g.isConst then .ro else .rw) ∧
@@ -342,7 +396,7 @@ def allocStackLocals (tags : TypeEnv) (m : Mem) (base : Nat → UInt64) (idx : N
       let ba := base idx
       if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
         let (bid, m1) := m.alloc sz al .rw .stack ba (fun _ => .undef) hsz hal hba
-        allocStackLocals tags m1 base (idx + 1) rest ((d.name, bid, d.ty) :: env) (bid :: blks)
+        allocStackLocals tags m1 base (idx + 1) rest (env.insert d.name (bid, d.ty)) (bid :: blks)
       else none else none else none
 
 /-- Stack blocks for `decls` at the oracle's base addresses. A misaligned proposal falls back to
@@ -357,6 +411,85 @@ def allocStack (tags : TypeEnv) (m : Mem) (o : Oracle) (decls : List LocalDecl) 
 def returnVal? (ev : Expr → Option Val) (retTy : CTy) : Option Expr → Option Val
   | none => if retTy.isVoid then some .void else none
   | some e => (ev e).bind (Eval.evalCast retTy)
+
+def isVaBuiltin (name : String) : Bool :=
+  name == "__builtin_va_start" || name == "__builtin_va_copy" || name == "__builtin_va_end"
+
+def setVaList (vs : List (BlockId × Int64 × List Val)) (k : BlockId × Int64) (args : List Val) :
+    List (BlockId × Int64 × List Val) :=
+  (k.1, k.2, args) :: vs.filter (fun e => !(e.1 == k.1 && e.2.1 == k.2))
+
+def dropVaList (vs : List (BlockId × Int64 × List Val)) (k : BlockId × Int64) :
+    List (BlockId × Int64 × List Val) :=
+  vs.filter (fun e => !(e.1 == k.1 && e.2.1 == k.2))
+
+def getVaList (vs : List (BlockId × Int64 × List Val)) (k : BlockId × Int64) : Option (List Val) :=
+  (vs.find? (fun e => e.1 == k.1 && e.2.1 == k.2)).map (·.2.2)
+
+/-- C17 §7.16.1.1p2 `va_arg` type compatibility check (signed/unsigned same-width, pointer/void*). -/
+def vaArgMatch (tags : TypeEnv) (ty : CTy) (v : Val) : Option Val :=
+  match ty.unqual, v with
+  | .int k, .int k' bv =>
+    if k == k' then some v
+    else if k.bits == k'.bits then
+      if k.signed then if k.inRange (bv.toNat : Int) then some (.int k (BitVec.ofInt k.bits (bv.toNat : Int))) else none
+      else if 0 ≤ bv.toInt then some (.int k (BitVec.ofInt k.bits bv.toInt)) else none
+    else none
+  | .flt k, .flt f => if f.kind == k then some v else none
+  | .ptr _, .null => some .null
+  | .ptr _, .ptr b o s => some (.ptr b o s)
+  | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
+  | .fnPtr _ _ _, .null => some .null
+  | .fnPtr r ps va, .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+  | .structTy _, .agg bs | .unionTy _, .agg bs => if bs.length == sizeofTy tags ty.unqual then some (.agg bs) else none
+  | _, _ => none
+
+def stepVaBuiltin (name : String) (args : List Val) (vaArgs? : Option (List Val)) (m : Mem) (os : OSState) :
+    Option OSState :=
+  match name, args, vaArgs? with
+  | "__builtin_va_start", .ptr b off _ :: _, some va =>
+    if (m.blocks b).isSome then some { os with vaLists := setVaList os.vaLists (b, off) va } else none
+  | "__builtin_va_copy", [.ptr db doff _, .ptr sb soff _], _ =>
+    if (m.blocks db).isSome && (m.blocks sb).isSome then
+      (getVaList os.vaLists (sb, soff)).map fun va => { os with vaLists := setVaList os.vaLists (db, doff) va }
+    else none
+  | "__builtin_va_end", [.ptr b off _], _ =>
+    if (m.blocks b).isSome && (getVaList os.vaLists (b, off)).isSome then
+      some { os with vaLists := dropVaList os.vaLists (b, off) }
+    else none
+  | _, _, _ => none
+
+def applyExtOutcome (prog : Program) (o : Oracle) (dst? : Option String) (fr : Frame)
+    (rest : List Frame) (globals : GlobalAddrEnv) : ExtOutcome → RunState
+  | .ub => .ub
+  | .exit c m' os' => .exited c m' os'
+  | .ok rv m' os' =>
+    match dst? with
+    | none => .running .skip (fr :: rest) globals m' os'
+    | some d =>
+      match Eval.setLocalTyped fr.localTys fr.locals d rv with
+      | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os'
+      | none => .ub
+  | .callFn (.fnPtr sym sig) cbArgs m' os' resume =>
+    match prog.findFn? sym with
+    | some fn =>
+      if sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic then
+        match Eval.coerceArgs (fn.params.map (·.2)) fn.variadic cbArgs, m'.pushFrame with
+        | some coerced, some m1 =>
+          match allocStack prog.tags m1 o fn.locals {} with
+          | some (addrLocs, sBlks, m2) =>
+            .running fn.body ({
+              fnSym := fn.sym, retTy := fn.retTy
+              localTys := Eval.localTyEnvOfList (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
+              locals := Eval.localEnvOfList ((fn.params.map (·.1)).zip (coerced.take fn.params.length))
+              addrLocals := addrLocs, stackBlks := sBlks, retDst? := none, rest := []
+              vaArgs := if fn.variadic then some (coerced.drop fn.params.length) else none
+              retCb? := some (dst?, resume) } :: fr :: rest) globals m2 os'
+          | none => .ub
+        | _, _ => .ub
+      else .ub
+    | none => .ub
+  | .callFn _ _ _ _ _ => .ub
 
 /-- One step of statement `stmt` in top frame `fr`. Total: a violated side condition yields `.ub`. -/
 def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Frame)
@@ -375,18 +508,32 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
       unwound .skip items blks (Eval.restoreScopeLocals names prevLoc fr.locals) prevAddr prevTys
     | [] =>
       let m' := (m.freeStack fr.stackBlks).popFrame
-      match rest with
-      | [] =>
+      match rest, fr.retCb? with
+      | [], _ =>
         if fr.retTy.isVoid then .returned .void m' os
         else if fr.fnSym = ⟨none, "main"⟩ ∧ fr.retTy = .int .i32 then .returned (.int .i32 0) m' os
         else .ub
-      | caller :: rs => if fr.retTy.isVoid ∧ fr.retDst? = none then .running .skip (caller :: rs) globals m' os else .ub
+      | caller :: rs, some (origDst?, resume) =>
+        if fr.retTy.isVoid then applyExtOutcome prog o origDst? caller rs globals (resume .void m' os) else .ub
+      | caller :: rs, none => if fr.retTy.isVoid ∧ fr.retDst? = none then .running .skip (caller :: rs) globals m' os else .ub
   | .seq s1 s2 => .running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os
   | .scope decls body =>
     match allocStack prog.tags m o decls fr.addrLocals with
     | some (addr', newBlks, m') =>
-      .running body ({ fr with locals := fr.locals.filter (fun p => !((decls.map (·.name)).contains p.1)), localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os
+      .running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os
     | none => .ub
+  | .setLocal name (.vaArg apExpr ty) =>
+    match ev apExpr with
+    | some (.ptr b off _) =>
+      if (m.blocks b).isSome then
+        match getVaList os.vaLists (b, off) with
+        | some (v :: vs) =>
+          match (vaArgMatch prog.tags ty v).bind (Eval.setLocalTyped fr.localTys fr.locals name) with
+          | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m { os with vaLists := setVaList os.vaLists (b, off) vs }
+          | none => .ub
+        | _ => .ub
+      else .ub
+    | _ => .ub
   | .setLocal name rhs =>
     match (ev rhs).bind (Eval.setLocalTyped fr.localTys fr.locals name) with
     | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m os
@@ -456,10 +603,11 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
         if sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic then
           match Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals, m.pushFrame with
           | some coerced, some m1 =>
-            match allocStack prog.tags m1 o fn.locals [] with
+            match allocStack prog.tags m1 o fn.locals {} with
             | some (addrLocs, sBlks, m2) =>
-              .running fn.body (Frame.mk fn.sym fn.retTy (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
-                ((fn.params.map (·.1)).zip (coerced.take fn.params.length)) addrLocs sBlks dst? [] :: fr :: rest) globals m2 os
+              .running fn.body (Frame.mk fn.sym fn.retTy (Eval.localTyEnvOfList (fn.params ++ fn.locals.map (fun d => (d.name, d.ty))))
+                (Eval.localEnvOfList ((fn.params.map (·.1)).zip (coerced.take fn.params.length))) addrLocs sBlks dst? []
+                (if fn.variadic then some (coerced.drop fn.params.length) else none) none :: fr :: rest) globals m2 os
             | none => .ub
           | _, _ => .ub
         else .ub
@@ -468,24 +616,21 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
         | .fnPtr _ ptys va =>
           match Eval.coerceArgs ptys va argVals with
           | some coerced =>
-            match ext o sym.name coerced m os with
-            | .ub => .ub
-            | .exit c => .exited c
-            | .ok rv m' os' =>
-              match dst? with
-              | none => .running .skip (fr :: rest) globals m' os'
-              | some d =>
-                match Eval.setLocalTyped fr.localTys fr.locals d rv with
-                | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os'
-                | none => .ub
+            if isVaBuiltin sym.name then
+              match dst?, stepVaBuiltin sym.name coerced fr.vaArgs m os with
+              | none, some os' => .running .skip (fr :: rest) globals m os'
+              | _, _ => .ub
+            else applyExtOutcome prog o dst? fr rest globals (ext o sym.name coerced m os)
           | none => .ub
         | _ => .ub
     | _, _ => .ub
   | .returnStmt val? =>
-    match returnVal? ev fr.retTy val?, rest with
-    | none, _ => .ub
-    | some rv, [] => .returned rv (m.freeStack fr.stackBlks).popFrame os
-    | some rv, caller :: rs =>
+    match returnVal? ev fr.retTy val?, rest, fr.retCb? with
+    | none, _, _ => .ub
+    | some rv, [], _ => .returned rv (m.freeStack fr.stackBlks).popFrame os
+    | some rv, caller :: rs, some (origDst?, resume) =>
+      applyExtOutcome prog o origDst? caller rs globals (resume rv (m.freeStack fr.stackBlks).popFrame os)
+    | some rv, caller :: rs, none =>
       match fr.retDst? with
       | none => .running .skip (caller :: rs) globals (m.freeStack fr.stackBlks).popFrame os
       | some d =>
@@ -532,10 +677,10 @@ def entryState (prog : Program) (fn : FnDef) (globals : GlobalAddrEnv)
     (m : Mem) (os : OSState) (args : List Val) : Option RunState := do
   let m1 ← m.pushFrame; guard (args.length == fn.params.length)
   let baseFn (i : Nat) : UInt64 := UInt64.ofNat ((m1.nextBlock + i + 1) * 4096)
-  let (addrLocs, sBlks, m2) ← allocStackLocals prog.tags m1 baseFn 0 fn.locals [] []
+  let (addrLocs, sBlks, m2) ← allocStackLocals prog.tags m1 baseFn 0 fn.locals {} []
   let fr : Frame := {
-    fnSym := fn.sym, retTy := fn.retTy, localTys := fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
-    locals := (fn.params.map (·.1)).zip args, addrLocals := addrLocs, stackBlks := sBlks, retDst? := none, rest := [] }
+    fnSym := fn.sym, retTy := fn.retTy, localTys := Eval.localTyEnvOfList (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
+    locals := Eval.localEnvOfList ((fn.params.map (·.1)).zip args), addrLocals := addrLocs, stackBlks := sBlks, retDst? := none, rest := [] }
   return .running fn.body [fr] globals m2 os
 
 /-- Mathematical integer evaluation of DSL `SpecTerm` (unbounded `Int`, no silent spec wraparound). -/

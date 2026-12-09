@@ -15,7 +15,7 @@ open Core Semantics
 def atomicInit (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.ptr b off sub, .int .u32 v] =>
-    match m.writeTyped [] b off sub (.int .u32) (.int .u32 v) with
+    match m.writeTyped {} b off sub (.int .u32) (.int .u32 v) with
     | some m' => .ok .void m' os
     | none => .ub
   | _ => .ub
@@ -23,7 +23,7 @@ def atomicInit (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
 def atomicLoad (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.ptr b off sub, .int .i32 _] =>
-    match m.readTyped [] b off sub (.int .u32) with
+    match m.readTyped {} b off sub (.int .u32) with
     | some (.int .u32 v) => .ok (.int .u32 v) m os
     | _ => .ub
   | _ => .ub
@@ -32,9 +32,9 @@ def atomicLoad (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
 def atomicFetch (f : BitVec 32 → BitVec 32 → BitVec 32) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.ptr b off sub, .int .u32 dv, .int .i32 _] =>
-    match m.readTyped [] b off sub (.int .u32) with
+    match m.readTyped {} b off sub (.int .u32) with
     | some (.int .u32 old) =>
-      match m.writeTyped [] b off sub (.int .u32) (.int .u32 (f old dv)) with
+      match m.writeTyped {} b off sub (.int .u32) (.int .u32 (f old dv)) with
       | some m' => .ok (.int .u32 old) m' os
       | none => .ub
     | _ => .ub
@@ -64,7 +64,7 @@ def arithOverflow (fn : String) (args : List Val) (m : Mem) (os : OSState) : Ext
   match args with
   | [.int k a, .int k2 b, .ptr blk off sub] =>
     if h : k2 = k then
-      match m.writeTyped [] blk off sub (.int k) (.int k (BitVec.ofInt k.bits (arithOvfRes fn k a (h ▸ b)))) with
+      match m.writeTyped {} blk off sub (.int k) (.int k (BitVec.ofInt k.bits (arithOvfRes fn k a (h ▸ b)))) with
       | some m' => .ok (.bool (!k.inRange (arithOvfRes fn k a (h ▸ b)))) m' os
       | none => .ub
     else .ub

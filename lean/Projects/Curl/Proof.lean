@@ -4,6 +4,7 @@ import Curl.Math
 import Curl.Proof.ToolMain
 import Curl.Proof.CurlxTimediff
 import Curl.Proof.ToolStderr
+import Curl.Proof.CurlxStrcopy
 
 /-!
 # Opaque-Barrier Proofs for `Curl` (`Curl.Proof`)
@@ -12,6 +13,7 @@ Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
 Verifies real upstream `curl` + `libcurl` Profile 0 units linked in `Curl.Code.tus`:
 - `src/tool_main.c`: `main_checkfds` + `main(int argc, char **argv)` public contract
 - `lib/curlx/timediff.c`: `curlx_mstotv` + `curlx_tvtoms` (with pure-math model `Curl.Math.Timediff`)
+- `lib/curlx/strcopy.c`: `curlx_strcopy` (verified across all 3 truncation/copy paths)
 - `src/tool_stderr.c`: `tool_init_stderr` (discharged directly into `main` from `L.InitialGlobals`)
 
 To keep modular verification genuinely non-vacuous before all Profile 0 units are linked,
@@ -24,7 +26,7 @@ inhabited for a concrete linked continuation `[stubExtraTU]`.
 namespace Curl.Proof
 
 open Core Logic.Interface Logic.Interface.VCGen Logic.Interface.Libc Curl.Code
-open Curl.Proof.ToolMain Curl.Proof.CurlxTimediff Curl.Proof.ToolStderr
+open Curl.Proof.ToolMain Curl.Proof.CurlxTimediff Curl.Proof.ToolStderr Curl.Proof.CurlxStrcopy
 
 /-- Linked `lib/curlx/timediff.c:curlx_mstotv` summary theorem in `Curl.Code.tus`. -/
 theorem curl_mstotv_valid (L : CProgramLogic) :
@@ -44,10 +46,21 @@ theorem curl_tool_init_stderr_valid (L : CProgramLogic) :
     L.FnValid prog (Curl.Code.ToolStderr.tu.fns[0]!).sym (toolInitStderrGlobalSummary L prog.tags) :=
   tool_init_stderr_valid L (linkTUs tus) rfl
 
+/-- Linked `lib/curlx/strcopy.c:curlx_strcopy` summary theorem in `Curl.Code.tus`. -/
+theorem curl_strcopy_valid (L : CProgramLogic)
+    (bd bs dsz ssz : Nat) (doff soff : Int)
+    (dstOld srcBs : List (Option UInt8)) (M : IProp L.Heap)
+    (hMem : MemStrAxioms L)
+    (hM : ∀ h, M h → L.WritableBlock bd dsz h ∧ L.ReadableBlock bs ssz h) :
+    let prog := linkTUs tus
+    L.FnValid prog (Curl.Code.CurlxStrcopy.tu.fns[0]!).sym
+      (strcopySummary L bd bs dsz ssz doff soff dstOld srcBs M) :=
+  curlx_strcopy_valid L (linkTUs tus) bd bs dsz ssz doff soff dstOld srcBs M rfl rfl hMem hM
+
 private theorem findFn?_append_left (base extra : List TranslationUnit) (sym : SymRef) (fn : FnDef)
     (h : (linkTUs base).findFn? sym = some fn) :
     (linkTUs (base ++ extra)).findFn? sym = some fn := by
-  simp only [linkTUs, Program.findFn?, List.flatMap_append] at h ⊢
+  simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?, List.flatMap_append] at h ⊢
   rw [List.find?_append, h]
   rfl
 
@@ -55,7 +68,7 @@ private theorem findFn?_append_none (base extra : List TranslationUnit) (sym : S
     (h1 : (linkTUs base).findFn? sym = none)
     (h2 : (linkTUs extra).findFn? sym = none) :
     (linkTUs (base ++ extra)).findFn? sym = none := by
-  simp only [linkTUs, Program.findFn?, List.flatMap_append] at h1 h2 ⊢
+  simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?, List.flatMap_append] at h1 h2 ⊢
   rw [List.find?_append, h1, h2]
   rfl
 

@@ -11,17 +11,24 @@ magic constants.
 
 namespace Semantics
 
-/-- Minimal abstract OS state threaded through external calls. -/
+/-- Minimal abstract OS state threaded through external calls and C11 variadics. -/
 structure OSState where
   errnoBlk : BlockId
   openFds : List Int32 := [0, 1, 2]
+  vaLists : List (BlockId × Int64 × List Val) := []
+  stdoutBuf : List UInt8 := []
+  stderrBuf : List UInt8 := []
+  extVals : List (String × List Val) := []
+  extBytes : List (String × List UInt8) := []
   deriving DecidableEq, Repr, Inhabited
 
 /-- Outcome of an external function call. -/
 inductive ExtOutcome where
   | ok (ret : Val) (m' : Mem) (os' : OSState)
   | ub
-  | exit (code : Int) -- the call ends the program with this status (`exit`, `abort`)
+  | exit (code : Int) (m' : Mem) (os' : OSState) -- the call ends the program with this status (`exit`, `abort`)
+  | callFn (fn : Val) (args : List Val) (m' : Mem) (os' : OSState)
+      (resume : Val → Mem → OSState → ExtOutcome)
 
 /-- Resolution of the nondeterminism of one step: everything C leaves to the implementation or the
 environment. `Safe` quantifies over every oracle; an executor fixes one per step. -/
@@ -32,8 +39,12 @@ structure Oracle where
   fail : Bool := false
   /-- Integer chosen by the environment (descriptor, byte count, sign of a comparison). -/
   num : Int := 0
-  /-- Bytes produced by the environment (`read`, formatted output). -/
+  /-- Secondary integers chosen by the environment (errno, clock fields, stat fields). -/
+  nums : List Int := []
+  /-- Bytes produced by the environment (`read`, formatted output, `getenv`, `recv`). -/
   bytes : List UInt8 := []
+  /-- Additional byte buffers produced by the environment (e.g. `getaddrinfo`, `readdir`). -/
+  bytesList : List (List UInt8) := []
   /-- Function symbol chosen by the environment (previous signal handler). -/
   sym : Core.SymRef := ⟨none, ""⟩
 

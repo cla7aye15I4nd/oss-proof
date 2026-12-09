@@ -106,6 +106,17 @@ fn collect_nested_typedefs(root: &JsonValue, typedefs: &mut HashMap<String, CTy>
     }
 }
 
+fn is_tu_source_file(orig_real: Option<&str>, source_real: &str) -> bool {
+    match orig_real {
+        Some(p) => {
+            p == source_real
+                || (!is_system_header(p)
+                    && (p.ends_with(".c") || p.ends_with(".inc") || p.ends_with(".inl")))
+        }
+        None => false,
+    }
+}
+
 /// Translate a Clang JSON AST directly into a Lean 4 `Core.TranslationUnit` file.
 pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<String, String> {
     let source_real = realpath_string(&cfg.source_name);
@@ -165,7 +176,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         fn_sigs.insert(name.to_string(), sig);
                     }
                     let orig_real = origin.as_deref().map(realpath_string);
-                    if orig_real.as_deref() == Some(source_real.as_str()) {
+                    if is_tu_source_file(orig_real.as_deref(), source_real.as_str()) {
                         main_decls.push(decl);
                         if decl.get_str("storageClass") == Some("static") {
                             static_fns.insert(name.to_string());
@@ -183,7 +194,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
             }
             "VarDecl" => {
                 let orig_real = origin.as_deref().map(realpath_string);
-                if orig_real.as_deref() == Some(source_real.as_str()) {
+                if is_tu_source_file(orig_real.as_deref(), source_real.as_str()) {
                     main_decls.push(decl);
                     if decl.get_str("storageClass") == Some("static") {
                         if let Some(name) = decl.get_str("name") {
@@ -234,7 +245,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     let mut emitted_header_vars: HashSet<String> = HashSet::new();
 
     for (decl, origin) in declarations_with_sources(ast) {
-        let in_source = origin.as_deref().map(realpath_string).as_deref() == Some(source_real.as_str());
+        let orig_real = origin.as_deref().map(realpath_string);
+        let in_source = is_tu_source_file(orig_real.as_deref(), source_real.as_str());
         let kind = decl.get_str("kind").unwrap_or("");
         if !in_source {
             let name = decl.get_str("name").unwrap_or("");
@@ -300,6 +312,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             locals: Vec::new(),
                             tmp_idx: 0,
                             opaque_vals: Vec::new(),
+                            temp_scopes: Vec::new(),
                         };
                         Some(gctx.lower_global_init_node(&ty, init_node)?)
                     } else {
@@ -341,7 +354,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
                 let is_static = decl.get_str("storageClass") == Some("static")
                     || static_fns.contains(&name);
-                let (ret_ty, _, variadic) = fn_sig_from_type(decl, &typedefs)?;
+                let (ret_ty, sig_params, variadic) = fn_sig_from_type(decl, &typedefs)?;
                 let mut params = Vec::new();
                 let mut local_set = HashSet::new();
                 let mut block_decls = HashSet::new();
@@ -381,6 +394,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     locals: Vec::new(),
                     tmp_idx: 0,
                     opaque_vals: Vec::new(),
+                    temp_scopes: Vec::new(),
                 };
                 // A struct or union parameter is an object like every other aggregate local:
                 // it lives in a stack block and each use goes through its address.
@@ -397,27 +411,62 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         loc.is_address_taken = true;
                     }
                 }
-                // Spill address-taken parameters to stack locals (`__param_x` -> `&x`)
+                // Handle K&R promoted parameters (where ABI signature type differs from declared
+                // ParmVarDecl type, e.g. `f(c) unsigned char c;`) and spill address-taken
+                // parameters to stack locals (`__param_x` / `__knr_x` -> `x`).
                 let mut spill_stmts = Vec::new();
-                for (pname, pty) in &mut params {
-                    if ctx.addr_taken.contains(pname.as_str()) {
+                let mut extra_locals = Vec::new();
+                for (idx, (pname, pty)) in params.iter_mut().enumerate() {
+                    let is_at = ctx.addr_taken.contains(pname.as_str());
+                    let sig_ty_opt = sig_params.get(idx).filter(|st| *st != pty).cloned();
+                    if let Some(sig_ty) = sig_ty_opt {
+                        collect_tags_in_ty(&sig_ty, ctx.used_tags);
+                        let orig_name = pname.clone();
+                        let decl_ty = pty.clone();
+                        let reg_name = format!("__knr_{orig_name}");
+                        *pname = reg_name.clone();
+                        *pty = sig_ty.clone();
+                        extra_locals.push(LocalDecl {
+                            name: orig_name.clone(),
+                            ty: decl_ty.clone(),
+                            is_address_taken: is_at,
+                        });
+                        let init_val = if sig_ty.unqual() == decl_ty.unqual() {
+                            Expr::Var(reg_name, sig_ty)
+                        } else {
+                            Expr::Cast(
+                                decl_ty.unqual().clone(),
+                                Box::new(Expr::Var(reg_name, sig_ty)),
+                            )
+                        };
+                        if is_at {
+                            spill_stmts.push(Stmt::Store(
+                                Expr::AddrOfLocal(orig_name, decl_ty.clone()),
+                                decl_ty.unqual().clone(),
+                                init_val,
+                            ));
+                        } else {
+                            spill_stmts.push(Stmt::SetLocal(orig_name, init_val));
+                        }
+                    } else if is_at {
                         let orig_name = pname.clone();
                         let reg_name = format!("__param_{orig_name}");
                         *pname = reg_name.clone();
-                        ctx.locals.insert(
-                            0,
-                            LocalDecl {
-                                name: orig_name.clone(),
-                                ty: pty.clone(),
-                                is_address_taken: true,
-                            },
-                        );
+                        extra_locals.push(LocalDecl {
+                            name: orig_name.clone(),
+                            ty: pty.clone(),
+                            is_address_taken: true,
+                        });
                         spill_stmts.push(Stmt::Store(
                             Expr::AddrOfLocal(orig_name, pty.clone()),
                             pty.unqual().clone(),
                             Expr::Var(reg_name, pty.clone()),
                         ));
                     }
+                }
+                if !extra_locals.is_empty() {
+                    extra_locals.append(&mut ctx.locals);
+                    ctx.locals = extra_locals;
                 }
                 if !spill_stmts.is_empty() {
                     spill_stmts.push(body);

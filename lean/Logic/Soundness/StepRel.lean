@@ -21,6 +21,12 @@ abbrev ExtHandler := String → List Val → Mem → OSState → ExtOutcome → 
 /-- The outcomes an executable handler produces under some oracle. -/
 def extRel (ext : ExtFn) : ExtHandler := fun fn args m os out => ∃ o, ext o fn args m os = out
 
+def vaBuiltinNext (dst? : Option String) (fr : Frame) (rest : List Frame)
+    (globals : GlobalAddrEnv) (m : Mem) (os? : Option OSState) : RunState :=
+  match dst?, os? with
+  | none, some os' => .running .skip (fr :: rest) globals m os'
+  | _, _ => .ub
+
 /-- Relational presentation of `Semantics.step`, one rule per defined transition and one `_ub`
 rule per violated side condition. -/
 inductive StepRel (prog : Program) (ext : ExtHandler) :
@@ -39,9 +45,14 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
   | skip_return_top {fr rv globals m os} (hrest : fr.rest = [])
       (hret : (fr.retTy.isVoid = true ∧ rv = .void) ∨ (fr.fnSym = ⟨none, "main"⟩ ∧ fr.retTy = .int .i32 ∧ rv = .int .i32 0)) :
       StepRel prog ext (.running .skip [fr] globals m os) (.returned rv (m.freeStack fr.stackBlks).popFrame os)
-  | skip_return_nested {fr caller rest globals m os} (hrest : fr.rest = []) (hvoid : fr.retTy.isVoid = true) (hndst : fr.retDst? = none) :
+  | skip_return_nested {fr caller rest globals m os} (hrest : fr.rest = []) (hvoid : fr.retTy.isVoid = true) (hndst : fr.retDst? = none) (hncb : fr.retCb? = none) :
       StepRel prog ext (.running .skip (fr :: caller :: rest) globals m os) (.running .skip (caller :: rest) globals (m.freeStack fr.stackBlks).popFrame os)
+  | skip_cb {fr caller rest origDst? resume globals m os o} (hrest : fr.rest = [])
+      (hcb : fr.retCb? = some (origDst?, resume)) :
+      StepRel prog ext (.running .skip (fr :: caller :: rest) globals m os)
+        (if fr.retTy.isVoid then applyExtOutcome prog o origDst? caller rest globals (resume .void (m.freeStack fr.stackBlks).popFrame os) else .ub)
   | skip_ub {fr rest globals m os} (hrest : fr.rest = [])
+      (hncb : rest = [] ∨ fr.retCb? = none)
       (hbad : (fr.retTy.isVoid = false ∧ !(rest.isEmpty && fr.fnSym == ⟨none, "main"⟩ && fr.retTy == .int .i32)) ∨ (rest ≠ [] ∧ fr.retDst?.isSome = true)) :
       StepRel prog ext (.running .skip (fr :: rest) globals m os) .ub
   | seq {s1 s2 fr rest globals m os} :
@@ -49,17 +60,22 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
   | scope_enter {decls body base addr' newBlks m' fr rest globals m os}
       (hloc : allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
       StepRel prog ext (.running (.scope decls body) (fr :: rest) globals m os)
-        (.running body ({ fr with locals := fr.locals.filter (fun p => !((decls.map (·.name)).contains p.1)), localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os)
+        (.running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os)
   | scope_ub {decls body fr rest globals m os}
       (hbad : ¬ ∃ base addr' newBlks m', allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
       StepRel prog ext (.running (.scope decls body) (fr :: rest) globals m os) .ub
   | setLocal_ok {name rhs v locals' fr rest globals m os}
+      (hnotva : ∀ a t, rhs ≠ .vaArg a t)
       (he : Eval.evalExpr prog fr.locals fr.addrLocals globals m rhs = some v)
       (hset : Eval.setLocalTyped fr.localTys fr.locals name v = some locals') :
       StepRel prog ext (.running (.setLocal name rhs) (fr :: rest) globals m os) (.running .skip ({ fr with locals := locals' } :: rest) globals m os)
   | setLocal_ub {name rhs fr rest globals m os}
+      (hnotva : ∀ a t, rhs ≠ .vaArg a t)
       (hbad : (Eval.evalExpr prog fr.locals fr.addrLocals globals m rhs).bind (Eval.setLocalTyped fr.localTys fr.locals name) = none) :
       StepRel prog ext (.running (.setLocal name rhs) (fr :: rest) globals m os) .ub
+  | setLocal_vaArg {name ap ty fr rest globals m os o} :
+      StepRel prog ext (.running (.setLocal name (.vaArg ap ty)) (fr :: rest) globals m os)
+        (stepStmt prog (fun _ _ _ _ _ => .ub) o (.setLocal name (.vaArg ap ty)) fr rest globals m os)
   | load_ok {dst addr ty b off sub v locals' fr rest globals m os}
       (ha : Eval.evalExpr prog fr.locals fr.addrLocals globals m addr = some (.ptr b off sub))
       (hrd : m.readTyped prog.tags b off sub ty = some v) (hset : Eval.setLocalTyped fr.localTys fr.locals dst v = some locals') :
@@ -149,23 +165,45 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
       (hsig : sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
       (hco : Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced)
       (hpush : m.pushFrame = some m1)
-      (hloc : allocStackLocals prog.tags m1 base 0 fn.locals [] [] = some (addrLocs, sBlks, m2)) :
+      (hloc : allocStackLocals prog.tags m1 base 0 fn.locals {} [] = some (addrLocs, sBlks, m2)) :
       StepRel prog ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
-        (.running fn.body (Frame.mk fn.sym fn.retTy (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
-            ((fn.params.map (·.1)).zip (coerced.take fn.params.length)) addrLocs sBlks dst? [] :: fr :: rest) globals m2 os)
+        (.running fn.body (Frame.mk fn.sym fn.retTy (Eval.localTyEnvOfList (fn.params ++ fn.locals.map (fun d => (d.name, d.ty))))
+            (Eval.localEnvOfList ((fn.params.map (·.1)).zip (coerced.take fn.params.length))) addrLocs sBlks dst? []
+            (if fn.variadic then some (coerced.drop fn.params.length) else none) none :: fr :: rest) globals m2 os)
   | call_ext {dst? callee argExprs sym sig rty ptys va argVals coerced out fr rest globals m os}
       (hcal : Eval.evalExpr prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
       (hargs : Eval.evalExprList prog fr.locals fr.addrLocals globals m argExprs = some argVals)
       (hnfn : prog.findFn? sym = none) (hsig : sig.unqual = .fnPtr rty ptys va)
-      (hco : Eval.coerceArgs ptys va argVals = some coerced) (hext : ext sym.name coerced m os out) :
+      (hco : Eval.coerceArgs ptys va argVals = some coerced)
+      (hnva : isVaBuiltin sym.name = false)
+      (hncf : ∀ f a m1 os1 r, out ≠ .callFn f a m1 os1 r)
+      (hext : ext sym.name coerced m os out) :
       StepRel prog ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
         (match out with
          | .ub => .ub
-         | .exit c => .exited c
+         | .exit c m' os' => .exited c m' os'
          | .ok rv m' os' => match dst? with
            | none => .running .skip (fr :: rest) globals m' os'
            | some d => match Eval.setLocalTyped fr.localTys fr.locals d rv with
-             | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os' | none => .ub)
+             | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os' | none => .ub
+         | .callFn .. => .ub)
+  | call_ext_cb {dst? callee argExprs sym sig rty ptys va argVals coerced f a m1 os1 r fr rest globals m os o}
+      (hcal : Eval.evalExpr prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
+      (hargs : Eval.evalExprList prog fr.locals fr.addrLocals globals m argExprs = some argVals)
+      (hnfn : prog.findFn? sym = none) (hsig : sig.unqual = .fnPtr rty ptys va)
+      (hco : Eval.coerceArgs ptys va argVals = some coerced)
+      (hnva : isVaBuiltin sym.name = false)
+      (hext : ext sym.name coerced m os (.callFn f a m1 os1 r)) :
+      StepRel prog ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
+        (applyExtOutcome prog o dst? fr rest globals (.callFn f a m1 os1 r))
+  | call_va {dst? callee argExprs sym sig rty ptys va argVals coerced fr rest globals m os}
+      (hcal : Eval.evalExpr prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
+      (hargs : Eval.evalExprList prog fr.locals fr.addrLocals globals m argExprs = some argVals)
+      (hnfn : prog.findFn? sym = none) (hsig : sig.unqual = .fnPtr rty ptys va)
+      (hco : Eval.coerceArgs ptys va argVals = some coerced)
+      (hva : isVaBuiltin sym.name = true) :
+      StepRel prog ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
+        (vaBuiltinNext dst? fr rest globals m (stepVaBuiltin sym.name coerced fr.vaArgs m os))
   | call_ub {dst? callee argExprs fr rest globals m os}
       (hbad : ¬ ∃ sym sig argVals,
         Eval.evalExpr prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig) ∧
@@ -174,7 +212,7 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
           sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic ∧
           Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced ∧
           m.pushFrame = some m1 ∧
-          allocStackLocals prog.tags m1 base 0 fn.locals [] [] = some (addrLocs, sBlks, m2)) ∨
+          allocStackLocals prog.tags m1 base 0 fn.locals {} [] = some (addrLocs, sBlks, m2)) ∨
          (∃ rty ptys va coerced, prog.findFn? sym = none ∧
           sig.unqual = .fnPtr rty ptys va ∧
           Eval.coerceArgs ptys va argVals = some coerced))) :
@@ -187,6 +225,7 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
       StepRel prog ext (.running (.returnStmt val?) [fr] globals m os)
         (.returned rv (m.freeStack fr.stackBlks).popFrame os)
   | return_nested_ok {val? rv locals' fr caller rest globals m os}
+      (hncb : fr.retCb? = none)
       (hret : match val? with
         | none => fr.retTy.isVoid = true ∧ rv = .void
         | some e => ∃ v, Eval.evalExpr prog fr.locals fr.addrLocals globals m e = some v ∧
@@ -197,15 +236,23 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
       StepRel prog ext (.running (.returnStmt val?) (fr :: caller :: rest) globals m os)
         (.running .skip ({ caller with locals := locals' } :: rest) globals
           (m.freeStack fr.stackBlks).popFrame os)
+  | return_cb {val? rv origDst? resume fr caller rest globals m os o}
+      (hcb : fr.retCb? = some (origDst?, resume))
+      (hret : match val? with
+        | none => fr.retTy.isVoid = true ∧ rv = .void
+        | some e => ∃ v, Eval.evalExpr prog fr.locals fr.addrLocals globals m e = some v ∧
+          Eval.evalCast fr.retTy v = some rv) :
+      StepRel prog ext (.running (.returnStmt val?) (fr :: caller :: rest) globals m os)
+        (applyExtOutcome prog o origDst? caller rest globals (resume rv (m.freeStack fr.stackBlks).popFrame os))
   | return_ub {val? fr rest globals m os}
       (hbad : ¬ ∃ rv,
         (match val? with
          | none => fr.retTy.isVoid = true ∧ rv = .void
          | some e => ∃ v, Eval.evalExpr prog fr.locals fr.addrLocals globals m e = some v ∧
            Eval.evalCast fr.retTy v = some rv) ∧
-        (match rest, fr.retDst? with
-         | caller :: _, some d => (Eval.setLocalTyped caller.localTys caller.locals d rv).isSome = true
-         | _, _ => True)) :
+        (match rest, fr.retCb?, fr.retDst? with
+         | caller :: _, none, some d => (Eval.setLocalTyped caller.localTys caller.locals d rv).isSome = true
+         | _, _, _ => True)) :
       StepRel prog ext (.running (.returnStmt val?) (fr :: rest) globals m os) .ub
 
 /-- Relational safety: no reachable state is `.ub` and every non-returned reachable state can step. -/
@@ -312,7 +359,7 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
           split
           next hm => exact .skip_return_top h (Or.inr ⟨hm.1, hm.2, rfl⟩)
           next hm =>
-            refine .skip_ub h (Or.inl ⟨by simpa using hv, ?_⟩)
+            refine .skip_ub h (Or.inl rfl) (Or.inl ⟨by simpa using hv, ?_⟩)
             by_cases hs : fr.fnSym = ⟨none, "main"⟩
             · have ht : fr.retTy ≠ .int .i32 := fun ht => hm ⟨hs, ht⟩
               simp [ht]
@@ -321,11 +368,13 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
                 · rfl
                 · exact absurd ((symRef_beq_iff _ _).mp hb) hs
               simp [hb]
-      next caller rs =>
+      next caller rs origDst? resume hcb =>
+        exact .skip_cb h hcb
+      next caller rs hncb =>
         split
-        next hv => exact .skip_return_nested h hv.1 hv.2
+        next hv => exact .skip_return_nested h hv.1 hv.2 hncb
         next hv =>
-          refine .skip_ub h ?_
+          refine .skip_ub h (Or.inr hncb) ?_
           by_cases hvoid : fr.retTy.isVoid = true
           · refine Or.inr ⟨by simp, ?_⟩
             cases hd : fr.retDst? with
@@ -341,12 +390,19 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
       exact .scope_enter hloc
     next h => exact .scope_ub (by rintro ⟨base, a, n, m', hloc⟩; rw [allocStack_none h base] at hloc; cases hloc)
   | setLocal name rhs =>
-    simp only [stepStmt]
-    split
-    next loc' h =>
-      obtain ⟨v, he, hset⟩ := Option.bind_eq_some_iff.mp h
-      exact .setLocal_ok he hset
-    next h => exact .setLocal_ub h
+    by_cases hva : ∃ a t, rhs = .vaArg a t
+    · rcases hva with ⟨ap, ty, rfl⟩
+      exact .setLocal_vaArg (o := o)
+    · have hnotva : ∀ a t, rhs ≠ .vaArg a t := fun a t h => hva ⟨a, t, h⟩
+      cases rhs with
+      | vaArg _ _ => exact False.elim (hnotva _ _ rfl)
+      | _ =>
+        simp only [stepStmt]
+        split
+        next loc' h =>
+          obtain ⟨v, he, hset⟩ := Option.bind_eq_some_iff.mp h
+          exact .setLocal_ok hnotva he hset
+        next h => exact .setLocal_ub hnotva h
   | load dst addr ty =>
     simp only [stepStmt]
     split
@@ -507,18 +563,31 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
         next rty ptys va hsig =>
           split
           next coerced hco =>
-            cases hout : ext o sym.name coerced m os with
-            | ub =>
-              exact .call_ext (out := .ub) hcal hargs hnfn hsig hco
-                (show extRel ext sym.name coerced m os .ub from ⟨o, hout⟩)
-            | exit c =>
-              exact .call_ext (out := .exit c) hcal hargs hnfn hsig hco
-                (show extRel ext sym.name coerced m os (.exit c) from ⟨o, hout⟩)
-            | ok rv m' os' =>
-              have hrel : extRel ext sym.name coerced m os (.ok rv m' os') := ⟨o, hout⟩
-              cases dst? with
-              | none => exact .call_ext (out := .ok rv m' os') (dst? := none) hcal hargs hnfn hsig hco hrel
-              | some d => exact .call_ext (out := .ok rv m' os') (dst? := some d) hcal hargs hnfn hsig hco hrel
+            by_cases hva : isVaBuiltin sym.name = true
+            · simp only [hva, ↓reduceIte]
+              exact .call_va hcal hargs hnfn hsig hco hva
+            · have hnva : isVaBuiltin sym.name = false := by
+                cases hv : isVaBuiltin sym.name <;> simp_all
+              simp only [hnva, Bool.false_eq_true, ↓reduceIte]
+              cases hout : ext o sym.name coerced m os with
+              | ub =>
+                exact .call_ext (out := .ub) hcal hargs hnfn hsig hco hnva
+                  (fun _ _ _ _ _ h => by cases h)
+                  (show extRel ext sym.name coerced m os .ub from ⟨o, hout⟩)
+              | exit c m' os' =>
+                exact .call_ext (out := .exit c m' os') hcal hargs hnfn hsig hco hnva
+                  (fun _ _ _ _ _ h => by cases h)
+                  (show extRel ext sym.name coerced m os (.exit c m' os') from ⟨o, hout⟩)
+              | ok rv m' os' =>
+                have hrel : extRel ext sym.name coerced m os (.ok rv m' os') := ⟨o, hout⟩
+                have hncf : ∀ f a m1 os1 r, ExtOutcome.ok rv m' os' ≠ .callFn f a m1 os1 r :=
+                  fun _ _ _ _ _ h => by cases h
+                cases dst? with
+                | none => exact .call_ext (out := .ok rv m' os') (dst? := none) hcal hargs hnfn hsig hco hnva hncf hrel
+                | some d => exact .call_ext (out := .ok rv m' os') (dst? := some d) hcal hargs hnfn hsig hco hnva hncf hrel
+              | callFn f a m1 os1 r =>
+                exact .call_ext_cb hcal hargs hnfn hsig hco hnva
+                  (show extRel ext sym.name coerced m os (.callFn f a m1 os1 r) from ⟨o, hout⟩)
           next hco =>
             exact .call_ub (by
               rintro ⟨sym', sig', argVals', hcal', hargs', hcase⟩
@@ -551,18 +620,20 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
       refine .return_top_ok ?_
       have h := returnVal?_iff.mp hrv
       cases val? <;> exact h
-    next rv caller rs hrv =>
+    next rv caller rs origDst? resume hrv hcb =>
+      exact .return_cb hcb (returnVal?_iff.mp hrv)
+    next rv caller rs hrv hncb =>
       split
-      next hd => exact .return_nested_ok (locals' := caller.locals) (returnVal?_iff.mp hrv) (by simp [hd])
+      next hd => exact .return_nested_ok (locals' := caller.locals) hncb (returnVal?_iff.mp hrv) (by simp [hd])
       next d hd =>
         split
-        next loc' hs => exact .return_nested_ok (returnVal?_iff.mp hrv) (by simpa [hd] using hs)
+        next loc' hs => exact .return_nested_ok hncb (returnVal?_iff.mp hrv) (by simpa [hd] using hs)
         next hs =>
           exact .return_ub (by
             rintro ⟨rv', hret, hb⟩
             have hrv' := returnVal?_iff.mpr hret
             rw [hrv] at hrv'; cases hrv'
-            simp [hd, hs] at hb)
+            simp [hncb, hd, hs] at hb)
 
 /-- A step of the trusted function either leaves a finished state in place or is a `StepRel` step. -/
 theorem stepRel_of_step (prog : Program) (ext : ExtFn) (o : Oracle) (s : RunState) :
@@ -570,7 +641,7 @@ theorem stepRel_of_step (prog : Program) (ext : ExtFn) (o : Oracle) (s : RunStat
   cases s with
   | ub => exact Or.inl rfl
   | returned v m os => exact Or.inl rfl
-  | exited c => exact Or.inl rfl
+  | exited _ _ _ => exact Or.inl rfl
   | running stmt frs globals m os =>
     cases frs with
     | nil => exact Or.inr .empty_frames_ub

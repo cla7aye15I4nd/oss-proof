@@ -29,18 +29,28 @@ def memcpy (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
 
 def memmove (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] =>
-    match (m.readBytes bs os_ ss n.toNat).bind (m.writeBytes bd od sd) with
-    | some m' => .ok (.ptr bd od sd) m' os
-    | none => .ub
+  | [dst, src, .int .u64 n] =>
+    if n = 0 ∧ liveOrNull m dst = true ∧ liveOrNull m src = true then .ok dst m os
+    else
+      match dst, src with
+      | .ptr bd od sd, .ptr bs os_ ss =>
+        match (m.readBytes bs os_ ss n.toNat).bind (m.writeBytes bd od sd) with
+        | some m' => .ok (.ptr bd od sd) m' os
+        | none => .ub
+      | _, _ => .ub
   | _ => .ub
 
 def memset (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | [.ptr bd od sd, .int .i32 c, .int .u64 n] =>
-    match m.writeBytes bd od sd (List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))) with
-    | some m' => .ok (.ptr bd od sd) m' os
-    | none => .ub
+  | [dst, .int .i32 c, .int .u64 n] =>
+    if n = 0 ∧ liveOrNull m dst = true then .ok dst m os
+    else
+      match dst with
+      | .ptr bd od sd =>
+        match m.writeBytes bd od sd (List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))) with
+        | some m' => .ok (.ptr bd od sd) m' os
+        | none => .ub
+      | _ => .ub
   | _ => .ub
 
 def memcmp (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
@@ -125,14 +135,14 @@ def writeOutput (o : Oracle) (dst : Val) (maxSz : Nat) (m : Mem) : Option (Nat �
     else none
   | _ => none
 
-/-- `snprintf` with a format free of `%n`. The formatted text and the return value come from the
-oracle; variadic arguments are not inspected (docs/UB-STANDARD.md, gap G1). -/
+/-- `snprintf` with full C17/C2y format and variadic argument validation (rejecting `%n`,
+invalid directives, mismatched types, and out-of-bounds `%s` / `%.*s` reads). -/
 def snprintf (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | dst :: .int .u64 maxSz :: .ptr bf of_ sf :: _ =>
+  | dst :: .int .u64 maxSz :: .ptr bf of_ sf :: vargs =>
     match cstrBytes m bf of_ sf false with
     | some fmtBs =>
-      if hasPctN fmtBs then .ub
+      if !checkPrintfArgs m fmtBs vargs then .ub
       else if maxSz = 0 then
         if liveOrNull m dst then .ok (.int .i32 (BitVec.ofInt 32 o.num)) m os else .ub
       else

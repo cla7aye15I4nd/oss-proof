@@ -169,9 +169,9 @@ fn test_emit_core_lean_and_json_end_to_end() {
     )
     .unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
-    let ast = super::clang_ast::load_ast("/usr/bin/clang", &[], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &[], &path_str);
-    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &[], &path_str, &ast);
+    let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
+    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
+    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
 
     let lean_out = emit_core::translate_to_core_lean(
         &ast,
@@ -234,9 +234,9 @@ fn test_attribute_noreturn_tentative_global_and_scoped_enum() {
     )
     .unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
-    let ast = super::clang_ast::load_ast("/usr/bin/clang", &[], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &[], &path_str);
-    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &[], &path_str, &ast);
+    let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
+    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
+    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
     let json_out = emit_core::translate_to_core_lean(
         &ast,
         &CoreConfig {
@@ -279,9 +279,9 @@ fn core_json_of(tag: &str, src: &str) -> Option<String> {
     let tmp = std::env::temp_dir().join(format!("c2lean_{tag}_{}.c", std::process::id()));
     std::fs::write(&tmp, src).unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
-    let ast = super::clang_ast::load_ast("/usr/bin/clang", &[], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &[], &path_str);
-    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &[], &path_str, &ast);
+    let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
+    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
+    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
     let out = emit_core::translate_to_core_lean(
         &ast,
         &CoreConfig {
@@ -409,4 +409,209 @@ fn test_struct_rvalues_are_values_not_pointers() {
     assert!(cond.contains(&format!(r#"["setLocal","__t2",["var","__t0",{p}]]"#)), "{cond}");
     assert!(cond.contains(&format!(r#"["setLocal","__t2",["var","__t1",{p}]]"#)), "{cond}");
     assert!(cond.contains(&format!(r#"["return",["var","__t2",{p}]]"#)), "{cond}");
+}
+
+#[test]
+fn test_anon_nested_record_tags_match_between_layout_and_fields() {
+    let Some(json1) = core_json_of(
+        "anon_nested_20100708",
+        "struct S {\n\
+           double for_alignment;\n\
+           struct { int x, y, z; } a[16];\n\
+         };\n\
+         void f(struct S *s) { s->a[0].x = 1; s->a[1].y = 2; }\n\
+         int main(void) { struct S s; f(&s); return 0; }\n",
+    ) else {
+        return;
+    };
+    let parsed1 = parse_str(&json1).expect("valid json");
+    let tags1 = parsed1.get_array("tags").unwrap();
+    let tag_names1: Vec<&str> = tags1.iter().filter_map(|t| t.get_str("tag")).collect();
+    assert!(tag_names1.contains(&"S"), "tags1={tag_names1:?}");
+    let inner_tag1 = tag_names1
+        .iter()
+        .copied()
+        .find(|t| t.starts_with("__anon_"))
+        .unwrap_or_else(|| panic!("missing inner anon struct tag in {tag_names1:?}"));
+    // Field `a` in `S` and `fieldAddr` in `f` must both reference the exact emitted tag.
+    assert!(json1.contains(&format!(r#"["struct","{inner_tag1}"]"#)), "{json1}");
+    assert!(
+        fn_json(&json1, "f").contains(&format!(r#""{inner_tag1}","x""#)),
+        "{}",
+        fn_json(&json1, "f")
+    );
+
+    let Some(json2) = core_json_of(
+        "anon_nested_931102",
+        "typedef union {\n\
+           struct {\n\
+             char h, l;\n\
+           } b;\n\
+         } T;\n\
+         int main(void) { T reg; reg.b.l = 2; return reg.b.l; }\n",
+    ) else {
+        return;
+    };
+    let parsed2 = parse_str(&json2).expect("valid json");
+    let tags2 = parsed2.get_array("tags").unwrap();
+    let tag_names2: Vec<&str> = tags2.iter().filter_map(|t| t.get_str("tag")).collect();
+    assert!(tag_names2.contains(&"T"), "tags2={tag_names2:?}");
+    let inner_tag2 = tag_names2
+        .iter()
+        .copied()
+        .find(|t| t.starts_with("__anon_"))
+        .unwrap_or_else(|| panic!("missing inner anon struct tag in {tag_names2:?}"));
+    assert!(
+        fn_json(&json2, "main").contains(&format!(r#""{inner_tag2}","l""#)),
+        "{}",
+        fn_json(&json2, "main")
+    );
+}
+
+#[test]
+fn test_block_scope_extern_unmasks_outer_local_and_restores_on_exit() {
+    let Some(json) = core_json_of(
+        "scope_extern",
+        "int v = 3;\n\
+         int f(void) {\n\
+           int v = 4;\n\
+           int r = 0;\n\
+           {\n\
+             extern int v;\n\
+             r = v;\n\
+           }\n\
+           {\n\
+             extern int v;\n\
+             (void)&v;\n\
+           }\n\
+           return r * 10 + v;\n\
+         }\n\
+         int main(void) { return f(); }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    // Inside the block, `v` must resolve to global `v` via `addrOfGlobal`, NOT a new local `v`.
+    assert!(f.contains(r#"["addrOfGlobal",[null,"v"],["int","i32"]]"#), "{f}");
+    assert!(!f.contains(r#"["scope",[["v""#), "{f}");
+    // After leaving the second block (which added no locals), `v` must still resolve to local `v`.
+    assert!(
+        f.contains(r#"["load","__t2",["addrOfLocal","v",["int","i32"]],["int","i32"]]"#),
+        "{f}"
+    );
+}
+
+#[test]
+fn test_wide_string_literals_array_init_and_rvalue_hoist() {
+    let Some(json) = core_json_of(
+        "wide_str",
+        "#include <stddef.h>\n\
+         const wchar_t gws[] = L\"foo\";\n\
+         int main(void) {\n\
+           wchar_t lws[] = L\"foo\";\n\
+           int a = (L\"a\" \"b\"[1] == L'b');\n\
+           return a + (gws[0] == lws[0]);\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let parsed = parse_str(&json).expect("valid json");
+    let globals = parsed.get_array("globals").unwrap();
+    // Global `gws` must use `list` of `i32` intLits [102, 111, 111, 0], NOT `strLit`.
+    assert!(
+        json.contains(
+            r#"["list",[["expr",["intLit","i32","102"]],["expr",["intLit","i32","111"]],["expr",["intLit","i32","111"]],["expr",["intLit","i32","0"]]]]"#
+        ),
+        "{json}"
+    );
+    assert!(!json.contains(r#"["strLit""#), "{json}");
+    // Rvalue `L"a" "b"[1]` must hoist a `static const` global array `[const i32; 3]` with [97, 98, 0]
+    // and reference it via `addrOfGlobal`.
+    assert!(
+        globals.len() >= 2,
+        "expected hoisted wide string global alongside gws: {json}"
+    );
+    assert!(
+        json.contains(r#""__wstr_main_0""#)
+            && json.contains(
+                r#"["list",[["expr",["intLit","i32","97"]],["expr",["intLit","i32","98"]],["expr",["intLit","i32","0"]]]]"#
+            ),
+        "{json}"
+    );
+    let main_fn = fn_json(&json, "main");
+    assert!(main_fn.contains(r#"["addrOfGlobal",["wide_str.c","__wstr_main_0"]"#), "{main_fn}");
+    // Local `lws` must initialize via memset + elementwise `i32` stores.
+    assert!(main_fn.contains(r#"["store",["ptrAdd",["addrOfLocal","lws""#), "{main_fn}");
+}
+
+#[test]
+fn test_void_pointer_dereference_emits_no_void_load() {
+    let Some(json) = core_json_of(
+        "void_indir",
+        "int side = 0;\n\
+         void *bump(void *p) { side = 1; return p; }\n\
+         int main(void) {\n\
+           int i = 0;\n\
+           int *pi = &i;\n\
+           * ((void *) pi);\n\
+           * bump((void *) pi);\n\
+           return side;\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let main_fn = fn_json(&json, "main");
+    // No `load` may have `["void"]` element type; only the `i32` load of `side` should exist.
+    assert!(!main_fn.contains(r#"["load","__t0""#), "{main_fn}");
+    assert!(!main_fn.contains(r#"["load","__t1""#), "{main_fn}");
+    assert!(
+        main_fn.contains(r#"["load","__t2",["addrOfGlobal",[null,"side"],["int","i32"]],["int","i32"]]"#),
+        "{main_fn}"
+    );
+    assert!(main_fn.contains(r#""bump""#), "side effect must be kept: {main_fn}");
+}
+
+#[test]
+fn test_knr_narrow_param_promotion_register_and_addr_taken() {
+    let Some(json) = core_json_of(
+        "knr_narrow",
+        "int f(c)\n\
+           unsigned char c;\n\
+         {\n\
+           return c == 0xFF;\n\
+         }\n\
+         int g(a, b)\n\
+           unsigned char a;\n\
+           unsigned long b;\n\
+         {\n\
+           unsigned char *pa = &a;\n\
+           return (int)(*pa + b);\n\
+         }\n\
+         int main(void) {\n\
+           return f(-1) + g(-1, 2UL);\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    // Formal param must use promoted ABI type `i32` (`__knr_c`) and cast into local `c : u8`.
+    assert!(f.contains(r#""params":[["__knr_c",["int","i32"]]]"#), "{f}");
+    assert!(f.contains(r#"["c",["int","u8"],false]"#), "{f}");
+    assert!(
+        f.contains(r#"["setLocal","c",["cast",["int","u8"],["var","__knr_c",["int","i32"]]]]"#),
+        "{f}"
+    );
+    let g = fn_json(&json, "g");
+    // Address-taken K&R narrow param `a` must be cast and stored into stack local `&a : u8`.
+    assert!(
+        g.contains(r#""params":[["__knr_a",["int","i32"]],["b",["int","u64"]]]"#),
+        "{g}"
+    );
+    assert!(g.contains(r#"["a",["int","u8"],true]"#), "{g}");
+    assert!(
+        g.contains(
+            r#"["store",["addrOfLocal","a",["int","u8"]],["int","u8"],["cast",["int","u8"],["var","__knr_a",["int","i32"]]]]"#
+        ),
+        "{g}"
+    );
 }

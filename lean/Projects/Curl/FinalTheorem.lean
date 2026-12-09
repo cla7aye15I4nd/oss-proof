@@ -58,7 +58,8 @@ private def zeroPtrBlk (dom : AllocDomain) (ba : UInt64) (hba : ba.toNat % 8 = 0
   perm := .rw
   domain := dom
   baseAddr := ba
-  bytes := fun _ => .byte 0
+  byteArr := Array.ofFn (n := 8) (fun _ => .byte 0)
+  bytesLen := Array.size_ofFn
   sizeLt := by decide
   alignPos := by decide
   baseAligned := hba
@@ -69,7 +70,8 @@ private def roStrBlk (bs : List UInt8) (ba : UInt64) (hlt : bs.length + 1 < ptrD
   perm := .ro
   domain := .global
   baseAddr := ba
-  bytes := fun i => if h : i < bs.length then .byte (bs[i]'h) else .byte 0
+  byteArr := Array.ofFn (n := bs.length + 1) (fun i => if h : i.val < bs.length then .byte (bs[i.val]'h) else .byte 0)
+  bytesLen := Array.size_ofFn
   sizeLt := hlt
   alignPos := by decide
   baseAligned := Nat.mod_one _
@@ -82,7 +84,8 @@ private def argv0Blk : Block where
   perm := .rw
   domain := .stack
   baseAddr := 0x6000
-  bytes := fun i => if h : i < argv0Bytes.length then .byte (argv0Bytes[i]'h) else .byte 0
+  byteArr := Array.ofFn (n := 5) (fun i => if h : i.val < argv0Bytes.length then .byte (argv0Bytes[i.val]'h) else .byte 0)
+  bytesLen := Array.size_ofFn
   sizeLt := by decide
   alignPos := by decide
   baseAligned := Nat.mod_one _
@@ -93,12 +96,35 @@ private def argvArrayBlk : Block where
   perm := .rw
   domain := .stack
   baseAddr := 0x5000
-  bytes := fun i =>
-    if i < 8 then (Mem.encodePtr 5 0 ⟨0, 5, by decide⟩).getD i (.byte 0)
-    else .byte 0
+  byteArr := Array.ofFn (n := 16) (fun i =>
+    if i.val < 8 then (Mem.encodePtr 5 0 ⟨0, 5, by decide⟩).getD i.val (.byte 0)
+    else .byte 0)
+  bytesLen := Array.size_ofFn
   sizeLt := by decide
   alignPos := by decide
   baseAligned := by decide
+
+private theorem strPool_foldr_zipIdx (xs : List (List UInt8)) :
+    ∀ (base : Nat) (bs : List UInt8), bs ∈ xs →
+      ∃ idx, idx < xs.length ∧ xs[idx]? = some bs ∧
+        ((xs.zipIdx base).foldr (fun p mp => mp.insert p.1 p.2) ({} : Std.TreeMap (List UInt8) BlockId))[bs]? = some (base + idx) := by
+  induction xs with
+  | nil => intro _ _ h; cases h
+  | cons x rest ih =>
+    intro base bs h
+    simp only [List.zipIdx_cons, List.foldr_cons, Std.TreeMap.getElem?_insert]
+    by_cases hxb : x = bs
+    · subst hxb
+      refine ⟨0, Nat.zero_lt_succ _, rfl, ?_⟩
+      simp [Std.ReflCmp.compare_self]
+    · have hne : compare x bs ≠ .eq := fun he => hxb (Std.LawfulEqCmp.eq_of_compare he)
+      simp only [hne, ↓reduceIte]
+      have hmem : bs ∈ rest := by
+        simp only [List.mem_cons] at h
+        exact h.resolve_left (Ne.symm hxb)
+      obtain ⟨idx, hlt, hget, hmp⟩ := ih (base + 1) bs hmem
+      refine ⟨idx + 1, Nat.succ_lt_succ hlt, hget, ?_⟩
+      simpa [Nat.add_assoc, Nat.add_comm 1 idx] using hmp
 
 /-- Non-vacuity witness for entry preconditions: there exist realistic concrete memory `m`
 (distinct non-zero aligned base addresses), OS state, global environment, and
@@ -129,62 +155,63 @@ theorem contract_pre_satisfiable :
       simp only [UInt64.toNat, UInt64.ofNat, BitVec.toNat_ofNat]
       omega)
   let m : Mem := {
-    blocks := fun b =>
+    blockArr := Array.ofFn (n := 10 + strs.length) fun idx =>
+      let b := idx.val
       if b < 4 then some (gBlk b)
       else if b == 4 then some argvArrayBlk
       else if b == 5 then some argv0Blk
       else if h : 10 ≤ b ∧ b - 10 < strs.length then
         some (roStrBlk (strs[b - 10]'h.2) (UInt64.ofNat ((b + 1) * 0x1000)) (hStrLt (b - 10) h.2))
       else none
-    nextBlock := 10 + strs.length
-    fresh := by
-      intro (b : Nat) hb
-      change 10 + strs.length ≤ b at hb
-      have h1 : ¬ (b < 4) := by omega
-      have h2 : (b == 4) = false := beq_false_of_ne (by omega)
-      have h3 : (b == 5) = false := beq_false_of_ne (by omega)
-      have h4 : ¬ (10 ≤ b ∧ b - 10 < strs.length) := by omega
-      simp [h1, h2, h3, h4]
     stackDepth := 0
     maxStackDepth := 1024
-    strPool := fun bs => (strs.findIdx? (· == bs)).map (10 + ·)
+    strPoolMap := (strs.zipIdx 10).foldr (fun p mp => mp.insert p.1 p.2) {}
   }
+  have hmBlocks : ∀ b (hb : b < 10 + strs.length),
+      m.blocks b =
+        if b < 4 then some (gBlk b)
+        else if b == 4 then some argvArrayBlk
+        else if b == 5 then some argv0Blk
+        else if h : 10 ≤ b ∧ b - 10 < strs.length then
+          some (roStrBlk (strs[b - 10]'h.2) (UInt64.ofNat ((b + 1) * 0x1000)) (hStrLt (b - 10) h.2))
+        else none := by
+    intro b hb
+    simp [m, Mem.blocks, Array.getD, hb, Array.getElem_ofFn]
   let filePtrTy : CTy := .ptr (.structTy "_IO_FILE")
   let globals : GlobalAddrEnv :=
-    [ (⟨none, "tool_stderr"⟩, 0, filePtrTy)
-    , (⟨none, "stdin"⟩, 1, filePtrTy)
-    , (⟨none, "stdout"⟩, 2, filePtrTy)
-    , (⟨none, "stderr"⟩, 3, filePtrTy) ]
+    ((({} : GlobalAddrEnv).insert ⟨none, "tool_stderr"⟩ (0, filePtrTy)).insert
+      ⟨none, "stdin"⟩ (1, filePtrTy)).insert ⟨none, "stdout"⟩ (2, filePtrTy) |>.insert
+      ⟨none, "stderr"⟩ (3, filePtrTy)
   let argvVal : Val := .ptr 4 0 ⟨0, 16, by decide⟩
   let args : List Val := [.int .i32 (BitVec.ofInt 32 1), argvVal]
   refine ⟨globals, m, { errnoBlk := 0 }, args, by simp [m], ?_, ?_, rfl, ?_, ?_⟩
   · -- `StaticInitOk`
     intro bs hbs
-    cases hfi : strs.findIdx? (· == bs) with
-    | none =>
-      have := List.findIdx?_eq_none_iff.mp hfi bs hbs
-      simp at this
-    | some idx =>
-      have hlt : idx < strs.length := (List.findIdx?_eq_some_iff_findIdx_eq.mp hfi).1
-      have heq : strs[idx]'hlt = bs := eq_of_beq (List.findIdx?_eq_some_iff_getElem.mp hfi).2.1
-      let ba := UInt64.ofNat ((10 + idx + 1) * 0x1000)
-      refine ⟨10 + idx, by simp [m, hfi], roStrBlk bs ba (heq ▸ hStrLt idx hlt), ?_, rfl, rfl, rfl, ?_, ?_⟩
-      · have h1 : ¬ (10 + idx < 4) := by omega
-        have h2 : (10 + idx == 4) = false := beq_false_of_ne (by omega)
-        have h3 : (10 + idx == 5) = false := beq_false_of_ne (by omega)
-        have h4 : 10 ≤ 10 + idx ∧ (10 + idx) - 10 < strs.length := ⟨by omega, by omega⟩
-        simp only [m, h1, ↓reduceIte, h2, Bool.false_eq_true, h3, h4]
-        have hsub : (10 + idx) - 10 = idx := by omega
-        congr 1
-        simp [roStrBlk, ba, hsub, heq]
-      · intro i hi
-        simp [roStrBlk, hi]
-      · simp [roStrBlk]
+    obtain ⟨idx, hlt, hget, hmp⟩ := strPool_foldr_zipIdx strs 10 bs hbs
+    have heq : strs[idx]'hlt = bs := by rw [List.getElem?_eq_getElem hlt] at hget; exact Option.some.inj hget
+    let ba := UInt64.ofNat ((10 + idx + 1) * 0x1000)
+    refine ⟨10 + idx, hmp, roStrBlk bs ba (heq ▸ hStrLt idx hlt), ?_, rfl, rfl, rfl, ?_, ?_⟩
+    · rw [hmBlocks (10 + idx) (by omega)]
+      have h1 : ¬ (10 + idx < 4) := by omega
+      have h2 : (10 + idx == 4) = false := beq_false_of_ne (by omega)
+      have h3 : (10 + idx == 5) = false := beq_false_of_ne (by omega)
+      have h4 : 10 ≤ 10 + idx ∧ (10 + idx) - 10 < strs.length := ⟨by omega, by omega⟩
+      simp only [h1, ↓reduceIte, h2, Bool.false_eq_true, h3, h4]
+      have hsub : (10 + idx) - 10 = idx := by omega
+      have hro : ∀ (s1 s2 : List UInt8) (hp1 : s1.length + 1 < ptrDiffLimit)
+          (hp2 : s2.length + 1 < ptrDiffLimit), s1 = s2 → roStrBlk s1 ba hp1 = roStrBlk s2 ba hp2 := by
+        intro s1 s2 hp1 hp2 hs; subst hs; rfl
+      exact congrArg some (hro _ _ _ _ (by simp [hsub, heq]))
+    · intro i hi
+      simp [roStrBlk, Block.bytes, Array.getD, (by omega : i < bs.length + 1), Array.getElem_ofFn, hi]
+    · simp [roStrBlk, Block.bytes, Array.getD, Array.getElem_ofFn]
   · -- `GlobalInitOk`
     have hReadNull : ∀ b (hbLt : b < 4),
         m.readTyped prog.tags b 0 (Mem.fullSubObj (gBlk b)) filePtrTy = some .null := by
       intro b hbLt
-      have hb : m.blocks b = some (gBlk b) := by simp [m, hbLt]
+      have hb : m.blocks b = some (gBlk b) := by
+        rw [hmBlocks b (Nat.lt_of_lt_of_le hbLt (by omega))]
+        simp [hbLt]
       have hal : Mem.isAligned (gBlk b) 0 (alignofTy prog.tags filePtrTy.unqual) = true := by
         simp only [Mem.isAligned, gBlk, zeroPtrBlk, filePtrTy, CTy.unqual, alignofTy,
           Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
@@ -196,22 +223,22 @@ theorem contract_pre_satisfiable :
       unfold Mem.readTyped Mem.readBytes
       simp only [hb, bind, Option.bind, pure, Pure.pure, filePtrTy, CTy.unqual, sizeofTy] at hal ⊢
       rw [hal]
-      simp [Mem.inSubBounds, Mem.fullSubObj, gBlk, zeroPtrBlk]
+      simp [Mem.inSubBounds, Mem.fullSubObj, gBlk, zeroPtrBlk, Block.bytes, Array.getD, Array.getElem_ofFn]
       rfl
     refine ⟨[0, 1, 2, 3], rfl, by decide, ?_⟩
     intro i hi
     match i with
     | 0 =>
-      refine ⟨rfl, gBlk 0, by simp [m], rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk], ?_⟩
-      intro j _; rfl
+      refine ⟨rfl, gBlk 0, by show m.blocks 0 = some (gBlk 0); rw [hmBlocks 0 (by omega)]; rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk], ?_⟩
+      intro j hj; simp [gBlk, zeroPtrBlk, Block.bytes, Array.getD, Array.getElem_ofFn]; exact hj
     | 1 =>
-      exact ⟨rfl, gBlk 1, by simp [m], rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
+      exact ⟨rfl, gBlk 1, by show m.blocks 1 = some (gBlk 1); rw [hmBlocks 1 (by omega)]; rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 1 (by omega)⟩
     | 2 =>
-      exact ⟨rfl, gBlk 2, by simp [m], rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
+      exact ⟨rfl, gBlk 2, by show m.blocks 2 = some (gBlk 2); rw [hmBlocks 2 (by omega)]; rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 2 (by omega)⟩
     | 3 =>
-      exact ⟨rfl, gBlk 3, by simp [m], rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
+      exact ⟨rfl, gBlk 3, by show m.blocks 3 = some (gBlk 3); rw [hmBlocks 3 (by omega)]; rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 3 (by omega)⟩
   · -- `ValHasCTy`
     intro ty v hm
@@ -219,25 +246,24 @@ theorem contract_pre_satisfiable :
       List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
     rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> trivial
   · -- `interpSpecProp m args none (argc >= 0 && posix_argv(argc, argv))`
+    have hblk4 : m.blocks 4 = some argvArrayBlk := by rw [hmBlocks 4 (by omega)]; rfl
+    have hblk5 : m.blocks 5 = some argv0Blk := by rw [hmBlocks 5 (by omega)]; rfl
     refine ⟨⟨1, 0, rfl, rfl, by omega⟩, ?_⟩
-    refine ⟨1, 4, 0, ⟨0, 16, by decide⟩, argvArrayBlk, rfl, by omega, rfl, by simp [m], rfl, ?_, ?_⟩
+    refine ⟨1, 4, 0, ⟨0, 16, by decide⟩, argvArrayBlk, rfl, by omega, rfl, hblk4, rfl, ?_, ?_⟩
     · intro j hj
       have hj0 : j = 0 := by omega
       subst hj0
-      refine ⟨Mem.encodePtr 5 0 ⟨0, 5, by decide⟩, 5, 0, ⟨0, 5, by decide⟩, 4, argv0Blk, ?_, ?_, by simp [m], rfl, ?_⟩
-      · have hblk4 : m.blocks 4 = some argvArrayBlk := by simp [m]
-        unfold Mem.readBytes
-        simp [hblk4, Mem.inSubBounds, argvArrayBlk, Mem.encodePtr]
+      refine ⟨Mem.encodePtr 5 0 ⟨0, 5, by decide⟩, 5, 0, ⟨0, 5, by decide⟩, 4, argv0Blk, ?_, ?_, hblk5, rfl, ?_⟩
+      · unfold Mem.readBytes
+        simp [hblk4, Mem.inSubBounds, argvArrayBlk, Block.bytes, Array.getD, Array.getElem_ofFn, Mem.encodePtr]
         rfl
       · rfl
-      · have hblk5 : m.blocks 5 = some argv0Blk := by simp [m]
-        unfold Mem.strlenAt
-        simp [hblk5, argv0Blk, argv0Bytes, Mem.strlenAt.go]
+      · unfold Mem.strlenAt
+        simp [hblk5, argv0Blk, argv0Bytes, Mem.strlenAt.go, Block.bytes, Array.getD, Array.getElem_ofFn]
         decide
     · refine ⟨Mem.encodeNull, ?_, rfl⟩
-      have hblk4 : m.blocks 4 = some argvArrayBlk := by simp [m]
       unfold Mem.readBytes
-      simp [hblk4, Mem.inSubBounds, argvArrayBlk, Mem.encodeNull]
+      simp [hblk4, Mem.inSubBounds, argvArrayBlk, Block.bytes, Array.getD, Array.getElem_ofFn, Mem.encodeNull]
       rfl
 
 end Curl.Final

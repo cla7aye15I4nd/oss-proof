@@ -1,5 +1,6 @@
 import Semantics.Step
 import Logic.Interface.WPRules
+import Logic.Interface.CoreLemmas
 
 /-!
 # Soundness of Pure Expression Evaluation (`Logic.Soundness.ExprSound`)
@@ -27,11 +28,11 @@ def toAbsVal : Semantics.Val → Option AbsVal
 
 /-- Abstract local environment agrees with concrete `Semantics.LocalEnv` (and `LocalAddrEnv`). -/
 def EnvAgree (absEnv : AbsEnv) (locals : LocalEnv) : Prop :=
-  ∀ x av, absEnv.vals x = some av → ∃ sv, locals.lookup x = some sv ∧ toAbsVal sv = some av
+  ∀ x av, absEnv.vals x = some av → ∃ sv, locals[x]? = some sv ∧ toAbsVal sv = some av
 
 /-- Address-taken local environment agreement (`absEnv.addrs` agrees with `fr.addrLocals`). -/
 def AddrEnvAgree (absEnv : AbsEnv) (addrLocals : LocalAddrEnv) : Prop :=
-  ∀ x b sz, absEnv.addrs x = some (b, sz) → ∃ ty, addrLocals.lookup x = some (b, ty)
+  ∀ x b sz, absEnv.addrs x = some (b, sz) → ∃ ty, addrLocals[x]? = some (b, ty)
 
 theorem addrEnvAgree_ofFn (f : String → Option AbsVal) (addrLocals : LocalAddrEnv) :
     AddrEnvAgree (AbsEnv.ofFn f) addrLocals :=
@@ -48,38 +49,46 @@ theorem addrEnvAgree_clearVals {absEnv : AbsEnv} {addrLocals : LocalAddrEnv} (na
 theorem addrEnvAgree_updateAddr {absEnv : AbsEnv} {addrLocals : LocalAddrEnv}
     {x : String} {b sz : Nat} {ty : CTy}
     (hag : AddrEnvAgree absEnv addrLocals) :
-    AddrEnvAgree (absEnv.updateAddr x b sz) ((x, b, ty) :: addrLocals) := by
+    AddrEnvAgree (absEnv.updateAddr x b sz) (addrLocals.insert x (b, ty)) := by
   intro y by_ sz_ hy
   simp only [AbsEnv.updateAddr] at hy
-  by_cases hyx : y == x
-  · simp only [hyx, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hy
+  by_cases hyx : y = x
+  · subst hyx
+    simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hy
     rcases hy with ⟨rfl, rfl⟩
-    exact ⟨ty, by simp [List.lookup, hyx]⟩
-  · simp only [hyx, Bool.false_eq_true, ↓reduceIte] at hy
-    have hbf : (y == x) = false := by cases h : (y == x) <;> simp_all
+    exact ⟨ty, by simp⟩
+  · have hbf : (y == x) = false := beq_false_of_ne hyx
+    have hnc : compare x y ≠ .eq := fun h => hyx (Std.LawfulEqCmp.eq_of_compare h).symm
+    simp only [hbf, Bool.false_eq_true, ↓reduceIte] at hy
     obtain ⟨ty', hlk⟩ := hag y by_ sz_ hy
-    exact ⟨ty', by simp [List.lookup, hbf, hlk]⟩
+    exact ⟨ty', by rw [Std.TreeMap.getElem?_insert]; simp [hnc, hlk]⟩
 
 theorem envAgree_update {absEnv : AbsEnv} {locals : LocalEnv} {x : String} {av : AbsVal} {sv : Val}
     (hag : EnvAgree absEnv locals) (hval : toAbsVal sv = some av) :
-    EnvAgree (absEnv.update x av) ((x, sv) :: locals) := by
+    EnvAgree (absEnv.update x av) (locals.insert x sv) := by
   intro y ay hy
   simp only [AbsEnv.update] at hy
-  by_cases hxy : y == x
-  · simp only [hxy, ↓reduceIte, Option.some.injEq] at hy
+  by_cases hxy : y = x
+  · subst hxy
+    simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq] at hy
     subst hy
-    exact ⟨sv, by simp [List.lookup, hxy], hval⟩
-  · simp only [hxy, Bool.false_eq_true, ↓reduceIte] at hy
-    have hbf : (y == x) = false := by cases h : (y == x) <;> simp_all
+    exact ⟨sv, by simp, hval⟩
+  · have hbf : (y == x) = false := beq_false_of_ne hxy
+    have hnc : compare x y ≠ .eq := fun h => hxy (Std.LawfulEqCmp.eq_of_compare h).symm
+    simp only [hbf, Bool.false_eq_true, ↓reduceIte] at hy
     obtain ⟨sv', hlk, hv'⟩ := hag y ay hy
-    exact ⟨sv', by simp [List.lookup, hbf, hlk], hv'⟩
+    exact ⟨sv', by rw [Std.TreeMap.getElem?_insert]; simp [hnc, hlk], hv'⟩
 
 theorem envAgree_zip {names : List String} {sargs : List Val} {aargs : List AbsVal}
     (hlen : names.length = sargs.length)
     (hmap : sargs.mapM toAbsVal = some aargs) :
-    EnvAgree (AbsEnv.ofFn (fun name => (names.zip aargs).lookup name)) (names.zip sargs) := by
+    EnvAgree (AbsEnv.ofFn (fun name => (names.zip aargs).lookup name))
+      (Eval.localEnvOfList (names.zip sargs)) := by
+  intro x av hx
+  unfold Eval.localEnvOfList
+  rw [foldl_insertIfNew_getElem?]; simp only [Option.or]; change ∃ sv, (names.zip sargs).lookup x = some sv ∧ toAbsVal sv = some av
   induction names generalizing sargs aargs with
-  | nil => intro x av hx; simp [AbsEnv.ofFn] at hx
+  | nil => simp [AbsEnv.ofFn] at hx
   | cons n ns ih =>
     cases sargs with
     | nil => cases hlen
@@ -94,7 +103,6 @@ theorem envAgree_zip {names : List String} {sargs : List Val} {aargs : List AbsV
         | some as =>
           simp only [hss, Option.some.injEq] at hmap
           subst hmap
-          intro x av hx
           simp only [AbsEnv.ofFn, List.zip_cons_cons, List.lookup_cons] at hx ⊢
           cases hxn : (x == n) with
           | true =>
@@ -103,7 +111,7 @@ theorem envAgree_zip {names : List String} {sargs : List Val} {aargs : List AbsV
             exact ⟨s, rfl, hs⟩
           | false =>
             simp only [hxn] at hx
-            exact ih (Nat.succ.inj hlen) hss x av hx
+            exact ih (Nat.succ.inj hlen) hss hx
 
 private theorem toAbsVal_int_norm {k : IntKind} {v : Int} :
     toAbsVal (.int k (BitVec.ofInt k.bits v)) = some (.int k (PureEval.normInt k v)) := by
@@ -290,10 +298,8 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
           exact ⟨.null, rfl, rfl⟩
         | fnPtr sym sig =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval
-          dsimp only at hc ⊢
-          split at hc
-          · rename_i hsig; cases hc; exact ⟨.fnPtr sym sig, by simp [hsig], rfl⟩
-          · cases hc
+          cases hc
+          exact ⟨.fnPtr sym (if sig.unqual == .fnPtr r ps va then sig else .fnPtr r ps va), rfl, rfl⟩
         | int k bv =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval
           dsimp only at hc ⊢
@@ -344,14 +350,15 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
 
-theorem castLocal_sound {localTys : LocalTyEnv} {locals : LocalEnv} {name : String}
+theorem castLocal_sound {localTys : LocalTyEnv} {localTysL : List (String × CTy)} {locals : LocalEnv} {name : String}
     {sv : Val} {av av' : AbsVal}
+    (htys : ∀ x, localTys[x]? = localTysL.lookup x)
     (hval : toAbsVal sv = some av)
-    (hc : castLocal localTys name av = some av') :
-    ∃ sv', Eval.setLocalTyped localTys locals name sv = some ((name, sv') :: locals) ∧
+    (hc : castLocal localTysL name av = some av') :
+    ∃ sv', Eval.setLocalTyped localTys locals name sv = some (locals.insert name sv') ∧
       toAbsVal sv' = some av' := by
-  simp only [castLocal, Eval.setLocalTyped] at hc ⊢
-  cases hlk : localTys.lookup name with
+  simp only [castLocal, Eval.setLocalTyped, htys] at hc ⊢
+  cases hlk : localTysL.lookup name with
   | none =>
     simp only [hlk] at hc; cases hc
   | some ty =>

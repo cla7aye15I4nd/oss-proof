@@ -132,6 +132,55 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> Result<CT
                     let p = CTy::Ptr(Box::new(inner_ty));
                     return Ok(if outer_const { CTy::Const(Box::new(p)) } else { p });
                 }
+            } else if mid.starts_with('(')
+                && mid.ends_with(')')
+                && find_matching_close_paren(mid, 0) == Some(mid.len() - 1)
+                && rest_single_paren
+            {
+                // Function returning a function pointer: `RET (*(OUTER_PARAMS))(INNER_PARAMS)`
+                let outer_inner = &mid[1..mid.len() - 1];
+                let (outer_params, outer_va) = parse_param_list(outer_inner, typedefs)?;
+                let inner_inner = &rest[1..rest.len() - 1];
+                let (inner_params, inner_va) = parse_param_list(inner_inner, typedefs)?;
+                let ret_fn = CTy::FnPtr {
+                    ret: Box::new(parse_ctype_with(ret_str, typedefs)?),
+                    params: inner_params,
+                    variadic: inner_va,
+                };
+                return Ok(CTy::FnPtr {
+                    ret: Box::new(ret_fn),
+                    params: outer_params,
+                    variadic: outer_va,
+                });
+            } else if (mid.starts_with("(*)") || mid.starts_with("(*const)"))
+                && mid.ends_with(')')
+                && rest_single_paren
+            {
+                // Pointer to function returning a function pointer: `RET (*(*)(OUTER_PARAMS))(INNER_PARAMS)`
+                let after_star = if let Some(r) = mid.strip_prefix("(*)") {
+                    r.trim()
+                } else {
+                    mid.strip_prefix("(*const)").unwrap_or("").trim()
+                };
+                if after_star.starts_with('(')
+                    && after_star.ends_with(')')
+                    && find_matching_close_paren(after_star, 0) == Some(after_star.len() - 1)
+                {
+                    let (outer_params, outer_va) =
+                        parse_param_list(&after_star[1..after_star.len() - 1], typedefs)?;
+                    let (inner_params, inner_va) =
+                        parse_param_list(&rest[1..rest.len() - 1], typedefs)?;
+                    let ret_fn = CTy::FnPtr {
+                        ret: Box::new(parse_ctype_with(ret_str, typedefs)?),
+                        params: inner_params,
+                        variadic: inner_va,
+                    };
+                    return Ok(CTy::FnPtr {
+                        ret: Box::new(ret_fn),
+                        params: outer_params,
+                        variadic: outer_va,
+                    });
+                }
             } else {
                 let (arr_const, mid_arr) = if let Some(r) = mid.strip_prefix("const") {
                     (true, r.trim())
@@ -164,13 +213,30 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> Result<CT
         }
     }
 
-    // Function type `RET (PARAMS)` — skip anonymous record tags `(unnamed at ...)` / `(anonymous at ...)`!
+    // Function type `RET (PARAMS)` — skip anonymous record tags `(unnamed at ...)` / `(anonymous at ...)`,
+    // and unwrap redundant Clang parenthesized fn-ptr declarators such as `void ((*)(int))` or
+    // `void (*(*)(size_t, void **))`.
     if s.ends_with(')') {
         if let Some(pidx) = find_top_open_paren(s) {
             let ret_str = s[..pidx].trim();
-            let inner = &s[pidx + 1..s.len() - 1];
+            let inner = s[pidx + 1..s.len() - 1].trim();
             let is_anon_rec = inner.starts_with("unnamed ") || inner.starts_with("anonymous ");
             if !ret_str.is_empty() && !is_anon_rec && ret_str != "_Atomic" {
+                let inner_no_stars = inner.trim_start_matches(['*', ' ']);
+                let is_wrapped_paren = inner_no_stars.starts_with('(')
+                    && inner_no_stars.ends_with(')')
+                    && find_matching_close_paren(inner_no_stars, 0) == Some(inner_no_stars.len() - 1);
+                let is_wrapped_ptr = inner.starts_with('*')
+                    && inner
+                        .split_whitespace()
+                        .all(|tok| matches!(tok.trim_start_matches('*'), "" | "const"));
+                if inner_no_stars.starts_with("(*")
+                    || inner.starts_with("const (*")
+                    || is_wrapped_paren
+                    || is_wrapped_ptr
+                {
+                    return parse_ctype_with(&format!("{ret_str} {inner}"), typedefs);
+                }
                 let (params, variadic) = parse_param_list(inner, typedefs)?;
                 return Ok(CTy::FnPtr {
                     ret: Box::new(parse_ctype_with(ret_str, typedefs)?),
@@ -503,6 +569,34 @@ mod tests {
         assert_eq!(
             parse_ctype_with("signed long long", &td).unwrap(),
             CTy::Int("i64")
+        );
+        assert!(matches!(
+            parse_ctype_with("void ((*)(void *, void **))", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+        assert!(matches!(
+            parse_ctype_with("void (*(*)(unsigned long, void **))", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+        assert!(matches!(
+            parse_ctype_with("int (*(int))(char *, int)", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+        assert!(matches!(
+            parse_ctype_with("void (*(unsigned long, void **))", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+        assert!(matches!(
+            parse_ctype_with("void ((void *, void **))", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+        assert_eq!(
+            parse_ctype_with("void (*)", &td).unwrap(),
+            CTy::Ptr(Box::new(CTy::Void))
+        );
+        assert_eq!(
+            parse_ctype_with("void (*const)", &td).unwrap(),
+            CTy::Const(Box::new(CTy::Ptr(Box::new(CTy::Void))))
         );
     }
 }

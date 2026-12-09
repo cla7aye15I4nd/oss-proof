@@ -9,7 +9,7 @@ structure TranslationUnit where
   tuId : TUId
   cFile : String
   includes : List String := []
-  tags : TypeEnv := []
+  tags : List RecordLayout := []
   globals : List GlobalDef := []
   fns : List FnDef := []
   extProtos : List FnProto := []
@@ -17,10 +17,12 @@ structure TranslationUnit where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Link a list of translation units into a whole `Program`. -/
-def linkTUs (tus : List TranslationUnit) : Program where
-  tags := tus.flatMap (·.tags)
-  globals := tus.flatMap (·.globals)
-  fns := tus.flatMap (·.fns)
-  extProtos := tus.flatMap (·.extProtos)
+def linkTUs (tus : List TranslationUnit) : Program :=
+  let fns := tus.flatMap (·.fns)
+  { tags := tus.foldl (fun m tu => tu.tags.foldl (fun m' r => m'.insertIfNew r.tag r) m) {}
+    globals := tus.flatMap (·.globals)
+    fns := fns
+    fnIndex := buildFnIndex fns
+    extProtos := tus.flatMap (·.extProtos) }
 
 end Core

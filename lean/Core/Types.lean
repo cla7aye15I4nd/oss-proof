@@ -1,3 +1,5 @@
+import Std.Data.TreeMap
+
 /-!
 # Core LP64 Types, Layout, and Allocator Domains (`Core.Types`)
 
@@ -87,6 +89,13 @@ structure SymRef where
   name : String
   deriving DecidableEq, Repr, Inhabited, BEq
 
+def SymRef.cmp (a b : SymRef) : Ordering :=
+  (compare a.name b.name).then <|
+    match a.tu?, b.tu? with
+    | none, none => .eq | none, some _ => .lt | some _, none => .gt | some x, some y => compare x y
+
+instance : Ord SymRef := ⟨SymRef.cmp⟩
+
 /-- Core C types on LP64. -/
 inductive CTy where
   | void
@@ -173,11 +182,14 @@ structure RecordLayout where
   fields : List FieldLayout
   deriving DecidableEq, Repr, Inhabited
 
-/-- Program-wide type layout environment. -/
-abbrev TypeEnv := List RecordLayout
+/-- Program-wide type layout environment (`Std.TreeMap` for O(log N) lookup + kernel `rfl`). -/
+abbrev TypeEnv := Std.TreeMap String RecordLayout
+
+def TypeEnv.ofList (rs : List RecordLayout) : TypeEnv :=
+  rs.foldl (fun m r => m.insertIfNew r.tag r) {}
 
 def lookupRecord? (tags : TypeEnv) (tag : String) : Option RecordLayout :=
-  tags.find? (·.tag == tag)
+  tags[tag]?
 
 def fieldLayout? (tags : TypeEnv) (tag fld : String) : Option FieldLayout := do
   let recLayout ← lookupRecord? tags tag

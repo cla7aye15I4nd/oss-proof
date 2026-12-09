@@ -68,38 +68,59 @@ pub fn extract_record_layouts(
 }
 
 /// Sanitize Clang anonymous/unnamed record tags into deterministic Lean-safe identifiers.
-/// Example: `Outer::(unnamed at include/state.h:105:3)` -> `Outer__anon_105_3`.
+///
+/// Clang formats anonymous/unnamed record tags inconsistently with or without an enclosing
+/// `Outer::` scope prefix (`struct S::(unnamed at f.c:7:3)` vs
+/// `struct (unnamed struct at f.c:7:3)`). Canonicalize purely by source location
+/// (sanitized file basename + line + col) so layout headers and field references always
+/// match while anonymous records at the same line:col in different headers stay distinct.
+/// Example: `Outer::(unnamed at include/state.h:105:3)` -> `__anon_state_h_105_3`.
 pub fn sanitize_record_tag(raw: &str) -> String {
     let trimmed = raw.trim();
     if !trimmed.contains('(') && !trimmed.contains(':') && !trimmed.contains(' ') {
         return trimmed.to_string();
     }
-    let prefix = if let Some((p, _)) = trimmed.split_once("::(") {
-        p.chars()
-            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect::<String>()
-    } else {
-        String::new()
-    };
-    // Extract trailing `:LINE:COL)` numbers
-    let inside = trimmed
-        .rsplit_once('(')
-        .map(|(_, r)| r.trim_end_matches(')'))
-        .unwrap_or(trimmed);
-    let mut parts = inside.rsplit(':');
-    let col = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
-    let line = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
-    match (prefix.is_empty(), line, col) {
-        (false, Some(l), Some(c)) => format!("{prefix}__anon_{l}_{c}"),
-        (true, Some(l), Some(c)) => format!("__anon_{l}_{c}"),
-        _ => {
-            let clean: String = trimmed
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
-                .collect();
-            format!("__anon_{clean}")
+    // Extract trailing `(... at FILE:LINE:COL)` or `(...:LINE:COL)` numbers, dropping any
+    // inconsistent `Outer::` prefix.
+    if let Some((_, paren_rest)) = trimmed.rsplit_once('(') {
+        let inside = paren_rest.trim_end_matches(')');
+        let mut parts = inside.rsplit(':');
+        let col = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
+        let line = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
+        if let (Some(l), Some(c)) = (line, col) {
+            let file_stem = inside
+                .split_once(" at ")
+                .map(|(_, loc)| {
+                    let path_part = loc
+                        .rsplit_once(':')
+                        .and_then(|(rest, _)| rest.rsplit_once(':'))
+                        .map(|(p, _)| p)
+                        .unwrap_or("");
+                    let base = path_part.rsplit(['/', '\\']).next().unwrap_or("").trim();
+                    let clean: String = base
+                        .chars()
+                        .map(|ch| {
+                            if ch.is_ascii_alphanumeric() || ch == '_' {
+                                ch
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect();
+                    clean.trim_matches('_').to_string()
+                })
+                .unwrap_or_default();
+            if file_stem.is_empty() {
+                return format!("__anon_{l}_{c}");
+            }
+            return format!("__anon_{file_stem}_{l}_{c}");
         }
     }
+    let clean: String = trimmed
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    format!("__anon_{clean}")
 }
 
 pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
@@ -267,7 +288,12 @@ pub(super) fn split_field_decl(s: &str) -> Option<(String, String)> {
         let start = pidx + 2;
         let end = s[start..].find(')')? + start;
         let inside = s[start..end].trim();
-        if !inside.is_empty() && inside != "const" {
+        let is_ident = !inside.is_empty()
+            && inside != "const"
+            && inside
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if is_ident {
             let name = inside.to_string();
             let ty = format!("{}(*){}", &s[..pidx], &s[end + 1..]);
             return Some((ty, name));

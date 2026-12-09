@@ -90,6 +90,9 @@ impl<'a> FnLowerCtx<'a> {
         self.block_decls = saved_block_decls;
         self.local_static_map = saved_local_static;
         if is_root || self.locals.len() == saved_locals_len {
+            if !is_root {
+                self.local_set = saved_local_set;
+            }
             Ok(body)
         } else {
             let added = self.locals.split_off(saved_locals_len);
@@ -176,6 +179,19 @@ impl<'a> FnLowerCtx<'a> {
         let kind = node.get_str("kind").unwrap_or("");
         match kind {
             "NullStmt" => Ok(Stmt::Skip),
+            "GCCAsmStmt" => {
+                // Zero-operand asm hints such as `__asm__("nop")`, `__asm__(".p2align 6")`,
+                // or compiler barriers `__asm__("")` have no data operands and act as no-ops.
+                let has_operands = node
+                    .get_array("inner")
+                    .map(|v| !v.is_empty())
+                    .unwrap_or(false);
+                if has_operands {
+                    Err("inline GCCAsmStmt with operands is not supported".to_string())
+                } else {
+                    Ok(Stmt::Skip)
+                }
+            }
             "AttributedStmt" => {
                 if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
                     self.lower_stmt(last)
@@ -193,6 +209,13 @@ impl<'a> FnLowerCtx<'a> {
                     let name = d.get_str("name").ok_or("VarDecl missing name")?.to_string();
                     let ty = type_from_node(d, self.typedefs)?;
                     collect_tags_in_ty(&ty, self.used_tags);
+                    // Block-scope `extern` declaration re-exposes the file-scope symbol,
+                    // unmasking any outer local or function-local `static` of the same name.
+                    if d.get_str("storageClass") == Some("extern") {
+                        self.local_set.remove(&name);
+                        self.local_static_map.remove(&name);
+                        continue;
+                    }
                     // Function-local `static` variable: hoist to TU-scoped static global
                     if d.get_str("storageClass") == Some("static") {
                         let idx = self.hoisted_globals.len();

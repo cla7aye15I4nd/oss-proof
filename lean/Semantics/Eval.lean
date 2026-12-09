@@ -118,7 +118,7 @@ def evalCast (target : CTy) (v : Val) : Option Val :=
         else none
       else none
     | .fnPtr r ps va, .fnPtr sym sig =>
-      if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+      some (.fnPtr sym (if sig.unqual == .fnPtr r ps va then sig else .fnPtr r ps va))
     | .structTy _, .agg bs | .unionTy _, .agg bs => some (.agg bs)
     | _, _ => none
 
@@ -144,8 +144,8 @@ def evalPtrAddWith (blockSize? : BlockId → Option Nat)
       return .ptr b (Int64.ofInt newOff) sub
     | _ => none
 
-/-- Pointer and function-pointer comparison, parameterized by block liveness. -/
-def evalPtrCmpWith (isLive : BlockId → Bool) (op : BinOp) (v1 v2 : Val) : Option Val :=
+/-- Pointer and function-pointer comparison, parameterized by live block `(baseAddr, size)`. -/
+def evalPtrCmpWith (blockInfo : BlockId → Option (UInt64 × Nat)) (op : BinOp) (v1 v2 : Val) : Option Val :=
   let eqVal (b : Bool) : Option Val := match op with
     | .eq => some (.int .i32 (if b then 1 else 0))
     | .ne => some (.int .i32 (if b then 0 else 1))
@@ -156,9 +156,15 @@ def evalPtrCmpWith (isLive : BlockId → Bool) (op : BinOp) (v1 v2 : Val) : Opti
   | .fnPtr _ _, .null | .null, .fnPtr _ _ => eqVal false
   | .ptr b1 o1 _, .ptr b2 o2 _ =>
     do
-      guard (isLive b1 && isLive b2)
+      let (ba1, sz1) ← blockInfo b1
+      let (ba2, sz2) ← blockInfo b2
       match op with
-      | .eq | .ne => eqVal (b1 == b2 && o1 == o2)
+      | .eq | .ne =>
+        if b1 == b2 then eqVal (o1 == o2)
+        else if (o1.toInt == (sz1 : Int) && o2.toInt == 0) ||
+                (o2.toInt == (sz2 : Int) && o1.toInt == 0) then
+          eqVal ((ba1.toNat : Int) + o1.toInt == (ba2.toNat : Int) + o2.toInt)
+        else eqVal false
       | .lt | .le | .gt | .ge => do
         guard (b1 == b2)
         let b := match op with
@@ -167,7 +173,7 @@ def evalPtrCmpWith (isLive : BlockId → Bool) (op : BinOp) (v1 v2 : Val) : Opti
         return .int .i32 (if b then 1 else 0)
       | _ => none
   | .ptr b _ _, .null | .null, .ptr b _ _ =>
-    if !isLive b then none
+    if (blockInfo b).isNone then none
     else eqVal false
   | _, _ => none
 

@@ -1,0 +1,154 @@
+From ba416e2398b7b31a4ac878baa4c6855395dd81bf Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:19:50 -0800
+Subject: [PATCH] libldap/filter: limit filter nesting depth in
+ ldap_pvt_put_filter
+
+ldap_pvt_put_filter(), put_complex_filter(), and put_filter_list() recurse
+mutually on nested boolean LDAP filters without enforcing any nesting depth
+limit (unlike slapd, which caps filter depth at 1000). A deeply nested
+filter expression in an ldap:// or ldaps:// URL exhausts the stack.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl -K - (with url = "ldap://127.0.0.1:<port>/dc=a??sub?" +
+             "(!" * 50000 + "(a=b)" + ")" * 50000 against an LDAP server
+             replying BindResponse success)
+
+Sanitizer output:
+  #215 in put_complex_filter filter.c
+  #216 in ldap_pvt_put_filter
+  SUMMARY: AddressSanitizer: stack-overflow in __asan_memmove
+
+Track recursion depth across ldap_pvt_put_filter()/put_complex_filter()/
+put_filter_list() and fail cleanly when depth exceeds
+LDAP_PVT_MAX_FILTER_DEPTH (1000).
+---
+ libraries/libldap/filter.c | 38 +++++++++++++++++++++++++++++---------
+ 1 file changed, 29 insertions(+), 9 deletions(-)
+
+diff --git a/libraries/libldap/filter.c b/libraries/libldap/filter.c
+index e53dc61..d03f1db 100644
+--- a/libraries/libldap/filter.c
++++ b/libraries/libldap/filter.c
+@@ -37,11 +37,19 @@ static int put_vrFilter_list LDAP_P((
+ 	BerElement *ber,
+ 	char *str ));
+ 
++#define LDAP_PVT_MAX_FILTER_DEPTH 1000
++
++static int put_filter_depth LDAP_P((
++	BerElement *ber,
++	const char *str_in,
++	int depth ));
++
+ static char *put_complex_filter LDAP_P((
+ 	BerElement *ber,
+ 	char *str,
+ 	ber_tag_t tag,
+-	int not ));
++	int not,
++	int depth ));
+ 
+ static int put_simple_filter LDAP_P((
+ 	BerElement *ber,
+@@ -56,7 +64,8 @@ static int put_substring_filter LDAP_P((
+ static int put_filter_list LDAP_P((
+ 	BerElement *ber,
+ 	char *str,
+-	ber_tag_t tag ));
++	ber_tag_t tag,
++	int depth ));
+ 
+ static int ldap_is_oid ( const char *str )
+ {
+@@ -313,7 +322,8 @@ ldap_pvt_filter_value_unescape( char *fval )
+ }
+ 
+ static char *
+-put_complex_filter( BerElement *ber, char *str, ber_tag_t tag, int not )
++put_complex_filter( BerElement *ber, char *str, ber_tag_t tag, int not,
++	int depth )
+ {
+ 	char	*next;
+ 
+@@ -324,6 +334,10 @@ put_complex_filter( BerElement *ber, char *str, ber_tag_t tag, int not )
+ 	 * filters by calling put_filter_list().
+ 	 */
+ 
++	if ( depth >= LDAP_PVT_MAX_FILTER_DEPTH ) {
++		return NULL;
++	}
++
+ 	/* put explicit tag */
+ 	if ( ber_printf( ber, "t{" /*"}"*/, tag ) == -1 ) {
+ 		return NULL;
+@@ -335,7 +349,7 @@ put_complex_filter( BerElement *ber, char *str, ber_tag_t tag, int not )
+ 	}
+ 
+ 	*next = '\0';
+-	if ( put_filter_list( ber, str, tag ) == -1 ) {
++	if ( put_filter_list( ber, str, tag, depth + 1 ) == -1 ) {
+ 		return NULL;
+ 	}
+ 
+@@ -352,6 +366,12 @@ put_complex_filter( BerElement *ber, char *str, ber_tag_t tag, int not )
+ 
+ int
+ ldap_pvt_put_filter( BerElement *ber, const char *str_in )
++{
++	return put_filter_depth( ber, str_in, 0 );
++}
++
++static int
++put_filter_depth( BerElement *ber, const char *str_in, int depth )
+ {
+ 	int rc;
+ 	char	*freeme;
+@@ -413,7 +433,7 @@ ldap_pvt_put_filter( BerElement *ber, const char *str_in )
+ 				Debug0( LDAP_DEBUG_TRACE, "put_filter: AND\n" );
+ 
+ 				str = put_complex_filter( ber, str,
+-				    LDAP_FILTER_AND, 0 );
++				    LDAP_FILTER_AND, 0, depth );
+ 				if( str == NULL ) {
+ 					rc = -1;
+ 					goto done;
+@@ -426,7 +446,7 @@ ldap_pvt_put_filter( BerElement *ber, const char *str_in )
+ 				Debug0( LDAP_DEBUG_TRACE, "put_filter: OR\n" );
+ 
+ 				str = put_complex_filter( ber, str,
+-				    LDAP_FILTER_OR, 0 );
++				    LDAP_FILTER_OR, 0, depth );
+ 				if( str == NULL ) {
+ 					rc = -1;
+ 					goto done;
+@@ -439,7 +459,7 @@ ldap_pvt_put_filter( BerElement *ber, const char *str_in )
+ 				Debug0( LDAP_DEBUG_TRACE, "put_filter: NOT\n" );
+ 
+ 				str = put_complex_filter( ber, str,
+-				    LDAP_FILTER_NOT, 0 );
++				    LDAP_FILTER_NOT, 0, depth );
+ 				if( str == NULL ) {
+ 					rc = -1;
+ 					goto done;
+@@ -537,7 +557,7 @@ done:
+  */
+ 
+ static int
+-put_filter_list( BerElement *ber, char *str, ber_tag_t tag )
++put_filter_list( BerElement *ber, char *str, ber_tag_t tag, int depth )
+ {
+ 	char	*next = NULL;
+ 	char	save;
+@@ -558,7 +578,7 @@ put_filter_list( BerElement *ber, char *str, ber_tag_t tag )
+ 
+ 		/* now we have "(filter)" with str pointing to it */
+ 		*next = '\0';
+-		if ( ldap_pvt_put_filter( ber, str ) == -1 ) return -1;
++		if ( put_filter_depth( ber, str, depth ) == -1 ) return -1;
+ 		*next = save;
+ 		str = next;
+ 
+-- 
+2.53.0
+

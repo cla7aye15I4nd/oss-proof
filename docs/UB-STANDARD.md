@@ -61,7 +61,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 |---|---|---|---|---|---|
 | PTR-1 | Dereferencing a null pointer | 6.5.3.2p4 | `load`/`store` need a `.ptr` value | `enforced` | `ub_20` |
 | PTR-2 | Load or store outside the bounds of the object | 6.5.6p8 | `Mem.inSubBounds` | `enforced` | `ub_07` |
-| PTR-3 | Access through `&s->f` outside member `f` | 6.5.6p8 | `fieldAddr` narrows the pointer to the member | `stricter` | — |
+| PTR-3 | Access through `&s->f` outside member `f` (except flexible/trailing array & over-allocated struct trailing members, and union members preserving union size per 6.7.2.1p16) | 6.5.6p8, 6.7.2.1p16 | `fieldAddr` narrows the pointer to the member (`Eval.isFlexField`, union size) | `stricter` | `42` |
 | PTR-4 | Pointer arithmetic leaving `[start, one-past-end]` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
 | PTR-5 | `NULL + 0`, `NULL - 0` yield null; `NULL - NULL` yields 0 | N3322 | `Eval.evalPtrAddWith`, `ptrDiff` | `enforced` | — |
 | PTR-6 | `NULL + n` with `n != 0` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
@@ -73,30 +73,30 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | PTR-12 | Forming a misaligned pointer without accessing through it | 6.3.2.3p7 | not checked | `relaxed` | — |
 | PTR-13 | Store to a `const` object or a string literal | 6.7.3p6, 6.4.5p7 | read-only blocks; `writeTyped` | `enforced` | `ub_14` |
 | PTR-14 | Reading an uninitialized automatic object whose address is never taken | 6.3.2.1p2 | unset local has no value | `enforced` | — |
-| PTR-15 | Load of uninitialized memory at a scalar type, character types included | 6.2.6.1p5 | `Mem.readTyped` rejects `.undef` | `stricter` | — |
+| PTR-15 | Load of uninitialized memory at a scalar type, character types and adjacent uninitialized bit-fields included | 6.2.6.1p5 | `Mem.readTyped` rejects `.undef`/`.bits`; `Mem.readBitfield`/`writeBitfield` track per-bit init via `MemByte.bits` | `stricter` | `41`, litmus `G5_*` |
 | PTR-16 | Copying uninitialized bytes with `memcpy`/`memmove` | 6.2.6.1 | bytes copied as-is | `defined` | — |
 | PTR-17 | Loading a `_Bool` whose stored byte is neither 0 nor 1 | 6.2.6.1p5 | `Mem.readTyped` | `enforced` | — |
 | PTR-18 | Integer to pointer conversion other than constant 0 or a syntactic `(T *)(intptr_t)p` round trip | 6.3.2.3p5 | `Eval.evalCast` | `stricter` | — |
 | PTR-19 | Pointer to integer conversion into a type narrower than 64 bits, or of a dead pointer | 6.3.2.3p6 | `Eval.evalCastMem` | `enforced` | — |
 | PTR-20 | Reading pointer bytes as an integer, or non-zero integer bytes as a pointer | 6.2.6.1 | `Mem.readTyped`, `Mem.decodePtr` | `stricter` | — |
 | PTR-21 | Effective-type (strict aliasing) violations | 6.5p7 | memory is untyped bytes | `relaxed` | — |
-| PTR-22 | `==` between a one-past-end pointer and a pointer to a different object | 6.5.9p6 | always unequal | `gap` (G4) | — |
+| PTR-22 | `==`/`!=` between a one-past-end pointer and the start of a different live object | 6.5.9p6 | `Eval.evalPtrCmpWith` compares concrete oracle-chosen `baseAddr + off` | `enforced` | litmus `G4_*` |
 | PTR-23 | Loading, storing, passing or returning a struct or union some of whose bytes are uninitialized (padding, or a member never set). The value is the bytes of the object (`Val.agg`), with `.undef` bytes and pointer provenance kept; reading a member that was never set is still PTR-15 | 6.2.6.1p6 | `Mem.readTyped`, `Mem.encodeVal` | `defined` | `35`–`40` |
 | PTR-24 | Storing a struct or union value whose byte count is not the size of the type, converting such a value to or from any other type, or using it as an operand or a condition. `c2lean` never produces these: C rejects them at translation time | outside the standard | `Mem.writeTyped`, `Eval.evalCast` | `stricter` | — (litmus `Agg_*`) |
 | PTR-25 | Load of a struct or union of size 0 (GNU empty struct) | GNU extension | `Mem.readTyped` needs a non-zero size | `stricter` | — |
-| PTR-26 | Modifying an object with temporary lifetime (the struct returned by a call), or using it after the full expression that contains the call | 6.2.4p8 | `c2lean` gives the temporary a stack block that lives until the end of the enclosing block | `gap` (G10) | — |
+| PTR-26 | Modifying an object with temporary lifetime (the struct returned by a call), or using it after the full expression that contains the call | 6.2.4p8 | `c2lean` scopes `MaterializeTemporaryExpr` to `ExprWithCleanups` (`Stmt.scope`) and marks materialized temporaries `const` | `enforced` | `41`, `ub_23` |
 
 ### 3.4 Functions and Control Flow
 
 | ID | Behaviour | C17 ref | Model | Status | Tests |
 |---|---|---|---|---|---|
 | FN-1 | Call through a null or non-function pointer | 6.5.2.2 | `stepStmt`, `.call` arm | `enforced` | — |
-| FN-2 | Call through a function pointer whose type differs from the definition | 6.5.2.2p9 | exact signature match | `stricter` | — |
+| FN-2 | Call through a function pointer whose type differs from the definition (converting a function pointer to another function-pointer type is defined per 6.3.2.3p8; calling through an incompatible type is UB) | 6.3.2.3p8, 6.5.2.2p9 | `Eval.evalCast` allows fnPtr casts; `stepStmt` enforces exact signature match at calls | `enforced` | litmus `M2_*` |
 | FN-3 | Wrong argument count, or an argument that cannot be converted to the parameter type | 6.5.2.2p6 | `Eval.coerceArgs` | `enforced` | — |
 | FN-4 | Reaching the `}` of a non-`void` function other than `main` | 6.9.1p12 | `stepStmt`, `.skip` arm, whether or not the value is used | `stricter` | — |
 | FN-5 | Call depth exceeding `Mem.maxStackDepth` | outside the standard | `Mem.pushFrame` | `stricter` | — |
 | FN-6 | `goto` to a label inside a block that carries its own declarations in `Core.IR` | 6.8.6.1 | `Eval.findLabel` | `stricter` | — |
-| FN-7 | Any `va_arg` | 7.16.1.1 | `vaArg` evaluates to nothing | `gap` (G3) | — |
+| FN-7 | C11 variadic `va_start`/`va_arg`/`va_copy`/`va_end` (reading past available arguments, uninitialized/ended `va_list`, or mismatched type is UB) | 7.16.1.1 | `OSState.vaLists`, `stepStmt` `.vaArg`, `Libc.Builtins` | `enforced` | `42`, litmus `G3_*` |
 
 ### 3.5 Allocation
 
@@ -107,7 +107,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | MEM-3 | `realloc(p, 0)` with `p != NULL` | C23 7.24.3 | no rule | `enforced` | `ub_15` |
 | MEM-4 | Using the old pointer after a successful `realloc` | 7.22.3.5 | old block removed | `enforced` | — |
 | MEM-5 | `malloc`/`calloc`/`realloc` may fail and return null at any call | 7.22.3 | `malloc_null`, `calloc_null`, `realloc_oom` | `defined` | — |
-| MEM-6 | Memory leak | not UB | not tracked | `gap` (G6) | — |
+| MEM-6 | Live `.libcHeap` / `.customHeap` block leaks at program exit | not UB | `Tests.Run.countLiveHeap` reported in `Tests.Run` & `Tests.IoOracle` (`diff-curl` leak gate) | `defined` | litmus `G6_*` |
 
 ### 3.6 Library and Environment
 
@@ -116,21 +116,21 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | LIB-1 | `<string.h>` call with a null, dead, out-of-bounds or read-only-for-write buffer, or a string without a terminating NUL | 7.1.4, 7.24.1p2 | `Libc/MemStr.lean` | `enforced` | — |
 | LIB-2 | `memcpy` on overlapping ranges | 7.24.2.1 | `Libc.disjointRanges` | `enforced` | `ub_19` |
 | LIB-3 | Zero-length `memcpy`, `memcmp` with null pointers is defined | N3322 | `Libc.memcpy`, `Libc.memcmp` | `enforced` | — |
-| LIB-4 | Zero-length `memmove`, `memset` (and the other N3322 functions) with null pointers is defined | N3322 | no rule, so UB | `gap` (G2) | — |
-| LIB-5 | `snprintf` with an invalid directive, a missing argument, or an argument of the wrong type (e.g. `%s` with a non-string) | 7.21.6.1p9 | arguments unconstrained | `gap` (G1) | — |
+| LIB-4 | Zero-length `memmove`, `memset` with null pointers is defined | N3322 | `Libc.memmove`, `Libc.memset` | `enforced` | litmus `G2_*` |
+| LIB-5 | `snprintf`/`printf`/`fprintf`/`sprintf`/`asprintf` family with an invalid directive, a missing argument, or an argument of the wrong type (e.g. `%s` with a non-string or unterminated buffer); real C11 formatting & 4096-byte glibc `stdout` block buffering | 7.21.6.1p9 | `Libc.Format`, `Libc.Stdio`, `Libc.Common` | `enforced` | `41`, `43`, `ub_22`, litmus `G1_*` |
 | LIB-6 | `%n` in a `snprintf` format | 7.21.6.1 | `Libc.hasPctN` | `stricter` | — |
 | LIB-7 | `strftime` with a non-standard conversion, zero size, or a buffer shorter than the size | 7.27.3.5 | `Libc.validStrftimeFmt`, `Libc.strftime` | `enforced` | — |
 | LIB-8 | `__builtin_ctz*`/`__builtin_clz*` of zero | GCC/Clang | `Libc.bitscan` | `enforced` | `ub_06` |
 | LIB-9 | `close`/`read` on a descriptor that is not open; `open` with `O_CREAT`/`O_TMPFILE` and no mode | POSIX | `Libc/PosixFd.lean` | `stricter` | — |
 | LIB-10 | Call to any external function that `lean/Libc/` does not model | — | `Libc.call` yields `.ub` | `stricter` | — |
-| LIB-11 | `exit`, `_exit` and `_Exit` end the program with their `int` argument as status; `abort` ends it with status 134 (128 + `SIGABRT`). The state is then `.exited`: final, not UB, and not a return, so no contract postcondition is owed. Any other argument list is UB. `atexit` handlers and stream flushing are not modelled (`atexit` itself is LIB-10), and no logic summary exists for these four | 7.22.4, POSIX | `Libc.call`, `ExtOutcome.exit`, `RunState.exited` | `defined` | `32`, `33` |
+| LIB-11 | `exit` runs registered `atexit` handlers LIFO via `ExtOutcome.callFn` and flushes `stdout` before `.exited`; `quick_exit` runs `at_quick_exit` handlers LIFO without flushing `stdout` (7.22.4.7); `_exit`/`_Exit` end immediately with status without flushing; `abort` ends with status 134 (`128 + SIGABRT`). `.exited` is final, not UB, and not a return. Any other argument list is UB | 7.22.4, POSIX | `Libc.call`, `Libc.PosixSys`, `ExtOutcome.exit`, `ExtOutcome.callFn`, `RunState.exited` | `defined` | `32`, `33`, litmus `ExtOutcome_callFn_*` |
 
 ## 4. Out of Scope (Assumptions of Every Theorem)
 
 These are not modelled. A theorem says nothing about them.
 
-- **Concurrency**: one thread; no data races (5.1.2.4). The four `__c11_atomic_*` builtins run sequentially.
-- **Signals and non-local jumps**: no handler ever runs; `setjmp`/`longjmp` are unmodelled externals (LIB-10).
+- **Concurrency**: one thread; no data races (5.1.2.4). The four `__c11_atomic_*` builtins run sequentially, single-threaded `pthread_mutex_*`/`pthread_rwlock_*`/`pthread_once` run sequentially, and `pthread_create` returns `EAGAIN`.
+- **Signals and non-local jumps**: no signal handler ever runs; direct-call `setjmp`/`_setjmp`/`__sigsetjmp` validate the 200-byte x86-64 `jmp_buf` and return `0`, while `longjmp`/`_longjmp`/`siglongjmp` and ucontext (`getcontext`/`setcontext`/`makecontext`) are unmodelled externals (LIB-10). System V shared memory (`shmget`/`shmat`/`shmdt`) is likewise out of scope (LIB-10).
 - **Unsequenced side effects** (6.5p2): `c2lean` fixes one evaluation order; conflicts are not detected (`relaxed`).
 - **`restrict`** violations other than LIB-2 (`relaxed`).
 - **Stack size in bytes**: only call depth is bounded (FN-5); a single huge frame is not detected.
@@ -140,55 +140,40 @@ These are not modelled. A theorem says nothing about them.
 
 ## 5. Known Gaps
 
+G1–G7 and G10 are now closed (G1 `snprintf` args, G2 N3322 `memmove`/`memset`, G3 `va_list`/`va_arg`, G4 one-past-end `==`, G5 partial bit-fields, G6 heap leak tracking, G7 `stdout` capture & comparison + upstream `curl` CLI test execution on `Semantics.step`, G10 struct temporary lifetime). Remaining gaps:
+
 | ID | Gap | Effect | Fix |
 |---|---|---|---|
-| G1 | `snprintf` variadic arguments are unconstrained (LIB-5) | **Unsound**: an out-of-bounds read through `%s` is accepted | Parse the format in `Libc.MemStr` and constrain each argument |
-| G2 | Zero-length `memmove`/`memset` with null are UB (LIB-4) | Incomplete against C2y | Add the zero-length case as in `Libc.memcpy` |
-| G3 | Every `va_arg` is UB (FN-7) | Incomplete: no variadic function body can be verified | Model `va_list` in `Semantics.stepStmt` |
-| G4 | One-past-end `==` is always unequal (PTR-22) | **Unsound** corner: in C the result depends on where the two objects are placed, and may be equal | Make that comparison UB or nondeterministic |
-| G5 | A bit-field store treats uninitialized neighbouring bits as 0 (`Mem.writeBitfield`) | **Unsound** for PTR-15 on adjacent bit-fields | Keep the storage unit uninitialized, or reject the store |
-| G6 | Leaks are not tracked (MEM-6) although `AGENTS.md` lists them as a target | Not covered | Add ownership accounting to `Spec.ContractSafety` |
-| G7 | No test compares what a program prints, and no multi-file program is run: `Tests.Run` keeps no output, and `curl` is only translated (section 6) | The tests check the exit status and the UB verdict, nothing else | Model the stdio externals in `Libc/` with the written bytes kept in the state, then compare them with Clang's output and run upstream `curl`'s own test suite |
-| G8 | `Libc.call` does not model `printf`, `__builtin_va_start`, `strcpy` and other common externals (section 6), and `Tests.Run` cannot start a `main` with more than two parameters | Incomplete: 198 corpus programs stop at such a call and cannot run on the semantics | Add them to `Libc/` one rule at a time under section 8 |
-| G9 | On 95 corpus programs `Semantics.step` reports UB where Clang reports none, at a statement that is neither a call to an unmodelled external nor the end of a non-`void` function (22 loads, 19 assignments, 17 stores, 13 calls of a defined function or of `memcpy`, 9 returns, 8 `if` conditions, 5 global initializers, 2 indirect calls) | Not triaged one by one. Those read so far are integer-to-pointer conversions (PTR-18), accesses past a member (PTR-3) and an empty struct (PTR-25); the rest is either strictness missing from section 3 or a bug in `step` | Triage each one into a row of section 3 or a fix |
-| G10 | A temporary of struct or union type is an ordinary stack object of the enclosing block (PTR-26) | **Unsound**: `int *p = f().a; return *p;` runs cleanly here, and Clang's AddressSanitizer reports `stack-use-after-scope`. No corpus program does this. A store into the temporary is accepted too (`ci/0331-modifying-rvalue-temporary-lifetime.undef`), which Clang does not report | End the temporary's lifetime at the end of the full expression, in `c2lean` or with a new `Core.IR` construct |
+| G8 | Some obscure C/GNU/POSIX externals (`alloca`, `strtok`, `sin`, `__builtin_strcpy`, etc.) remain unmodelled in `Libc.call` (416 externals are currently modelled) | Incomplete: a subset of corpus programs stop at such a call | Add remaining standard externals to `Libc/` under section 8 |
+| G9 | Remaining strict/untriaged UB reports on the extended Cerberus/GCC-torture corpus (203 total extra UB reports across 1,599 runnable tests, including G8 + FN-4) | Incomplete only; 0 value mismatches and 0 missed UB | Continue triaging remaining corpus cases into section 3 rows or fixes |
 
 ## 6. How the Model Is Tested
 
 There is one semantics, and the tests run it. `Spec.ContractSafety` is stated about the function
-`Semantics.step` with `Libc.call`, and `Tests.Run.runProgram` iterates that same function, so every
-test executes the definition the theorems are about. `Tests.Run` adds only the initial state and
-one `Oracle` per step. A `main` with parameters starts with `argc = 1` and `argv = {"prog", NULL}`.
+`Semantics.step` with `Libc.call`, and both `Tests.Run.runProgram` and `Tests.IoOracle.runPreparedIO`
+iterate that same function, so every test executes the definition the theorems are about. `Tests.Run`
+and `Tests.IoOracle` add only the initial state and one `Oracle` per step (no semantic rules of their own).
 [SEMANTICS.md](SEMANTICS.md) describes the layout and what is still missing.
 
-Each program is compiled by Clang twice (`-O0` with ASan and UBSan, and `-O2`), translated by
-`c2lean`, and run on `Tests.Run`. The harness compares the exit status and whether UB is reported.
-It does not compare output (G7).
+Each single-file corpus program is compiled by Clang twice (`-O0` with ASan and UBSan, and `-O2`),
+translated by `c2lean`, and run on `Tests.Run`. The harness compares the exit status, captured `stdout`
+(G7), and whether UB is reported. Multi-TU upstream `curl` CLI tests are executed directly via
+`oss-proof diff-curl` (`Tests.IoOracle` + `tools/src/os_bridge.rs` Linux syscall proxy) against
+upstream `curl/tests/runtests.pl`.
 
 | Suite | In the gate | Result on 2026-12-09 |
 |---|---|---|
-| `Tests.SemanticsLitmus` | `lake test` | 57/57 |
-| Local corpus `tests/sem-diff/` (61 programs), where a UB report Clang does not make is a failure | `lake test` | 61/61 |
-| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1587 runnable programs, the local corpus included) | `lake test -- diff` | 1223 agree with Clang, 356 UB reports that Clang does not make, 8 out of fuel |
-| Translation of `curl` Profile 0 (235 translation units; translated, not run) | `lake test -- diff` | 235/235 |
+| `Tests.SemanticsLitmus` | `lake test` | 64/64 |
+| Local corpus `tests/sem-diff/` (66 programs), where any disagreement or extra UB fails | `lake test` | 66/66 (exit status + `stdout` + UB) |
+| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,599 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322), 0 mismatches, 0 missed UB, 203 extra UB, 7 out of fuel (Lean eval: 1.16 s) |
+| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs translated & run live on `Semantics.step` |
 
-On the extended corpus, a value mismatch or a UB that Clang's sanitizers report and the model
-misses fails the gate. There are none. The 1223 agreements are 1096 by exit status, 100 UB for
-both, 26 UB by a `stricter` row, and `ci/0366-memcpy_zero_size_null.undef`: a zero-length `memcpy`
-from a null pointer, which LIB-3 defines and glibc's `nonnull` attribute rejects (O3). The harness
-lists that program by name and requires the model to run it cleanly.
+On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
+and the model misses fails the gate. There are none. The 203 extra UB reports do not fail the gate;
+they combine unmodelled externals (G8), non-`void` fall-through (FN-4, `stricter`), and remaining G9
+strictness items.
 
-The 356 UB reports that Clang does not make do not fail the gate; they measure how much C the
-model cannot run yet:
-
-- 198 stop at an external that `Libc.call` does not model (G8): `printf` 79,
-  `__builtin_va_start` 46, `strcpy` 8, `sprintf` 8, `__builtin_memcmp` 8, `alloca` and
-  `__builtin_alloca` 8, `__builtin_malloc` 4, `__builtin_ffs` 4, `abs` 3, `__builtin_strcmp` 3,
-  and 27 more over 21 names.
-- 63 reach the `}` of a non-`void` function whose value the caller ignores (FN-4, `stricter`).
-- 95 are G9.
-
-Seven programs are excluded by name in `tools/src/diff.rs` (`KNOWN_EXCLUSIONS`), among them
+Six programs are excluded by name in `tools/src/diff.rs` (`KNOWN_EXCLUSIONS`), among them
 `ci/0201-main-return-type.undef`, a `main` that does not return `int`, whose exit status is not
 specified.
 

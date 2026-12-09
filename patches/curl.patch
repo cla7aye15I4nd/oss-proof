@@ -1,0 +1,301 @@
+From 9b7ce57032dbe4319e89350c6efcc96426289d3e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:18:22 -0800
+Subject: [PATCH 1/4] tool_getparam: free previous ech_config on --ech
+ ecl:@file
+
+In parse_ech(), the file-indirection branch (--ech ecl:@<file>) assigned
+config->ech_config = curlx_strdup(tmp) directly without freeing any prior
+allocation stored in config->ech_config (unlike the inline branch, which
+calls getstr()). Repeating --ech ecl:... with a subsequent --ech ecl:@file
+leaks the earlier allocation.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --ech ecl:AA --ech ecl:@/dev/null
+
+Sanitizer output:
+  ERROR: LeakSanitizer: detected memory leaks
+  Direct leak of 7 byte(s) in 1 object(s) allocated from:
+      #0 in strdup
+      #1 in getstr tool_getparam.c
+      #2 in parse_ech tool_getparam.c
+
+Use getstr(&config->ech_config, tmp, DENY_BLANK) so any existing
+config->ech_config is freed before replacement.
+---
+ src/tool_getparam.c | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/src/tool_getparam.c b/src/tool_getparam.c
+index 8a59cff..9b4814e 100644
+--- a/src/tool_getparam.c
++++ b/src/tool_getparam.c
+@@ -1267,10 +1267,8 @@ static ParameterError parse_ech(struct OperationConfig *config,
+         curlx_free(tmpcfg);
+         if(!tmp)
+           return PARAM_NO_MEM;
+-        config->ech_config = curlx_strdup(tmp);
++        err = getstr(&config->ech_config, tmp, DENY_BLANK);
+         curl_free(tmp);
+-        if(!config->ech_config)
+-          return PARAM_NO_MEM;
+       }
+     } /* file done */
+   }
+-- 
+2.53.0
+
+
+From e5c7cf7382aa99253e4493a18cf577fdbb3557fb Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:18:47 -0800
+Subject: [PATCH 2/4] tool_formparse: bound multipart nesting and avoid
+ recursive free/codegen
+
+lib/mime.c caps multipart nesting at MAX_MIME_LEVELS (40) and frees mime
+trees iteratively, but the curl CLI frontend had no matching protection:
+- formparse() accepted arbitrarily deep nested multipart openings (-F "=("),
+  causing unbounded recursion in tool2curlmime()/tool2curlparts(),
+  tool_mime_free(), and libcurl_generate_mime()/libcurl_generate_mime_part().
+- tool_mime_free() used non-tail recursion on both subparts and prev,
+  exhausting the stack on large flat or deeply nested -F lists.
+- libcurl_generate_mime_part() used non-tail recursion on part->prev,
+  exhausting the stack when generating --libcurl code for large -F lists.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  1) yes '-F "=("' | head -n 200000 | curl -K -
+  2) { printf 'url = "http://127.0.0.1:1/"\nlibcurl = "/dev/null"\n'; \
+       yes 'form = "a=b"' | head -n 60000; } | curl --max-time 1 -K -
+
+Sanitizer output:
+  1) SUMMARY: AddressSanitizer: stack-overflow in tool_mime_free
+  2) SUMMARY: AddressSanitizer: stack-overflow tool_setopt.c in
+     libcurl_generate_mime_part
+
+Enforce MAX_TOOL_MIME_LEVELS (40) in formparse(), convert tool_mime_free()
+to an iterative O(1)-stack traversal, and walk siblings iteratively in
+libcurl_generate_mime().
+---
+ src/tool_formparse.c | 39 +++++++++++++++++++++++++++------------
+ src/tool_setopt.c    | 36 ++++++++++++++++++++++++++----------
+ 2 files changed, 53 insertions(+), 22 deletions(-)
+
+diff --git a/src/tool_formparse.c b/src/tool_formparse.c
+index 0366080..f12e8a8 100644
+--- a/src/tool_formparse.c
++++ b/src/tool_formparse.c
+@@ -175,18 +175,24 @@ static struct tool_mime *tool_mime_new_filedata(struct tool_mime *parent,
+ 
+ void tool_mime_free(struct tool_mime *mime)
+ {
+-  if(mime) {
+-    if(mime->subparts)
+-      tool_mime_free(mime->subparts);
+-    if(mime->prev)
+-      tool_mime_free(mime->prev);
+-    curlx_safefree(mime->name);
+-    curlx_safefree(mime->filename);
+-    curlx_safefree(mime->type);
+-    curlx_safefree(mime->encoder);
+-    curlx_safefree(mime->data);
+-    curl_slist_free_all(mime->headers);
+-    curlx_free(mime);
++  while(mime) {
++    struct tool_mime *sub = mime->subparts;
++    if(sub) {
++      mime->subparts = sub->prev;
++      sub->prev = mime;
++      mime = sub;
++    }
++    else {
++      struct tool_mime *prev = mime->prev;
++      curlx_safefree(mime->name);
++      curlx_safefree(mime->filename);
++      curlx_safefree(mime->type);
++      curlx_safefree(mime->encoder);
++      curlx_safefree(mime->data);
++      curl_slist_free_all(mime->headers);
++      curlx_free(mime);
++      mime = prev;
++    }
+   }
+ }
+ 
+@@ -248,6 +254,7 @@ static int tool_mime_stdin_seek(void *instream, curl_off_t offset, int whence)
+ 
+ /* Translate an internal mime tree into a libcurl mime tree. */
+ 
++#define MAX_TOOL_MIME_LEVELS 40 /* matches lib/mime.c MAX_MIME_LEVELS */
+ #define MAX_FORMPARTS 100000 /* arbitrarily picked */
+ 
+ static CURLcode tool2curlparts(CURL *curl, struct tool_mime *m,
+@@ -851,6 +858,14 @@ int formparse(const char *input,
+ 
+     if(*contp == '(' && !literal_value) {
+       /* Starting a multipart. */
++      struct tool_mime *p;
++      size_t depth = 0;
++      for(p = *mimecurrent; p; p = p->parent)
++        depth++;
++      if(depth >= MAX_TOOL_MIME_LEVELS) {
++        warnf("too many nested multipart levels");
++        goto fail;
++      }
+       sep = get_param_part('\0', &contp, &data, &type, NULL, NULL, &headers);
+       if(sep < 0)
+         goto fail;
+diff --git a/src/tool_setopt.c b/src/tool_setopt.c
+index 17340fe..2348b33 100644
+--- a/src/tool_setopt.c
++++ b/src/tool_setopt.c
+@@ -411,14 +411,9 @@ static CURLcode libcurl_generate_mime_part(CURL *curl,
+   const char *filename = part->filename;
+   char *escaped;
+ 
+-  /* Parts are linked in reverse order. */
+-  if(part->prev)
+-    result = libcurl_generate_mime_part(curl, config, part->prev, mimeno);
+-
+   /* Create the part. */
+-  if(!result)
+-    result = easysrc_addf(&easysrc_code, "part%d = curl_mime_addpart(mime%d);",
+-                          mimeno, mimeno);
++  result = easysrc_addf(&easysrc_code, "part%d = curl_mime_addpart(mime%d);",
++                        mimeno, mimeno);
+   if(result)
+     return result;
+ 
+@@ -559,9 +554,30 @@ static CURLcode libcurl_generate_mime(CURL *curl,
+ 
+   if(toolmime->subparts && !result) {
+     result = easysrc_addf(&easysrc_decl, "curl_mimepart *part%d;", *mimeno);
+-    if(!result)
+-      result = libcurl_generate_mime_part(curl, config,
+-                                          toolmime->subparts, *mimeno);
++    if(!result) {
++      struct tool_mime *curr;
++      struct tool_mime **nodes;
++      size_t count = 0;
++      size_t i;
++
++      for(curr = toolmime->subparts; curr; curr = curr->prev)
++        count++;
++      nodes = curlx_malloc(sizeof(struct tool_mime *) * count);
++      if(!nodes)
++        result = CURLE_OUT_OF_MEMORY;
++      else {
++        /* Parts are linked in reverse order. */
++        curr = toolmime->subparts;
++        for(i = count; i > 0; i--) {
++          nodes[i - 1] = curr;
++          curr = curr->prev;
++        }
++        for(i = 0; i < count && !result; i++)
++          result = libcurl_generate_mime_part(curl, config,
++                                              nodes[i], *mimeno);
++        curlx_free(nodes);
++      }
++    }
+   }
+ 
+   return result;
+-- 
+2.53.0
+
+
+From 770f11f1127bbbe2f8fe6a55c492f8ad44b2a596 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:18:56 -0800
+Subject: [PATCH 3/4] vauth/gsasl: clean up prior context before
+ re-initializing
+
+Curl_auth_gsasl_get() caches a single struct gsasldata per connection.
+When SASL authentication cancels a GSASL mechanism (for example
+SCRAM-SHA-256 returning CURLE_BAD_CONTENT_ENCODING -> SASL_CANCEL) and
+falls back to another GSASL mechanism (SCRAM-SHA-1),
+Curl_auth_gsasl_is_supported() overwrote gsasl->ctx and gsasl->client via
+gsasl_init() and gsasl_client_start() without freeing the previous handles,
+leaking the Gsasl context, session, and credential properties.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --sasl-ir -u user:pass smtp://127.0.0.1:<port>/
+  (against an SMTP server advertising AUTH SCRAM-SHA-256 SCRAM-SHA-1,
+   replying "334 eA==" to SCRAM-SHA-256 and "501" to "*")
+
+Sanitizer output:
+  ERROR: LeakSanitizer: detected memory leaks
+  SUMMARY: AddressSanitizer: 4103 byte(s) leaked in 11 allocation(s).
+      #1 in gsasl_property_set_raw
+      #2 in Curl_auth_gsasl_start
+      #3 in Curl_sasl_start
+
+Call Curl_auth_gsasl_cleanup(gsasl) at the start of
+Curl_auth_gsasl_is_supported() before initializing a new context/session.
+---
+ lib/vauth/gsasl.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/lib/vauth/gsasl.c b/lib/vauth/gsasl.c
+index 37adba5..56fa625 100644
+--- a/lib/vauth/gsasl.c
++++ b/lib/vauth/gsasl.c
+@@ -42,6 +42,8 @@ bool Curl_auth_gsasl_is_supported(struct Curl_easy *data,
+ {
+   int res;
+ 
++  Curl_auth_gsasl_cleanup(gsasl);
++
+   res = gsasl_init(&gsasl->ctx);
+   if(res != GSASL_OK) {
+     failf(data, "gsasl init: %s", gsasl_strerror(res));
+-- 
+2.53.0
+
+
+From 826c7601ece8284d0f58f66f6a6d288721ebc2aa Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 02:18:56 -0800
+Subject: [PATCH 4/4] socks_gssapi: always delete gss_context after encryption
+ negotiation
+
+In Curl_SOCKS5_gssapi_negotiate(), gss_context is a stack-local variable
+that is never stored on conn. In socks5_gss_negotiate_enc(),
+Curl_gss_delete_sec_context() was only called when socksreq[0] == 0.
+When the SOCKS5 proxy grants integrity or confidentiality protection
+(socksreq[0] != 0), socks5_gss_negotiate_enc() returned CURLE_OK without
+deleting gss_context, leaking the entire GSS-API/Kerberos security context
+before lib/socks.c reports CURLPX_GSSAPI_PROTECTION.
+
+Reproduce (Release -O2 -DNDEBUG -fsanitize=address,undefined):
+  curl --socks5-gssapi --socks5 localhost:<port> http://example.com/
+  (against a SOCKS5 GSS-API proxy replying with protection level 1)
+
+Sanitizer output:
+  ERROR: LeakSanitizer: detected memory leaks
+  SUMMARY: AddressSanitizer: 2379 byte(s) leaked in 52 allocation(s).
+      #8 in Curl_gss_init_sec_context
+      #9 in Curl_SOCKS5_gssapi_negotiate
+
+Unconditionally delete gss_context in socks5_gss_negotiate_enc() before
+returning.
+---
+ lib/socks_gssapi.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/lib/socks_gssapi.c b/lib/socks_gssapi.c
+index 9ace76b..b3aaa8a 100644
+--- a/lib/socks_gssapi.c
++++ b/lib/socks_gssapi.c
+@@ -558,8 +558,7 @@ static CURLcode socks5_gss_negotiate_enc(struct Curl_cfilter *cf,
+           "with GSS-API confidentiality"));
+ 
+   conn->socks5_gssapi_enctype = socksreq[0];
+-  if(socksreq[0] == 0)
+-    Curl_gss_delete_sec_context(&gss_status, gss_context, NULL);
++  Curl_gss_delete_sec_context(&gss_status, gss_context, NULL);
+ 
+   return CURLE_OK;
+ }
+-- 
+2.53.0
+

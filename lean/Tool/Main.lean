@@ -1,5 +1,6 @@
 import Lean
 import Tests.Run
+import Tests.IoOracle
 import Tests.SemDiff
 import Tests.SemanticsLitmus
 import Tool.CoreJson
@@ -292,11 +293,16 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
         let out := Json.mkObj [("name", Json.str name), ("loadError", Json.str err)]
         IO.println out.compress
       | .ok tu =>
+        let tr := Tests.Run.runProgramFull fuel (Core.linkTUs [tu]) ⟨none, "main"⟩ []
+        let stdoutHex := Tests.IoOracle.encodeHex tr.stdout
         let fields : List (String × Json) :=
-          match Tests.Run.runProgram fuel (Core.linkTUs [tu]) ⟨none, "main"⟩ [] with
-          | .ok (.int .i32 bv) => [("status", Json.str "ok"), ("exit", Json.num bv.toInt)]
-          | .ok _ => [("status", Json.str "ok"), ("exit", Json.num 0)]
-          | .exited code => [("status", Json.str "ok"), ("exit", Json.num code)]
+          match tr.result with
+          | .ok (.int .i32 bv) =>
+            [("status", Json.str "ok"), ("exit", Json.num bv.toInt), ("stdout", Json.str stdoutHex)]
+          | .ok _ =>
+            [("status", Json.str "ok"), ("exit", Json.num 0), ("stdout", Json.str stdoutHex)]
+          | .exited code =>
+            [("status", Json.str "ok"), ("exit", Json.num code), ("stdout", Json.str stdoutHex)]
           | .ub msg => [("status", Json.str "ub"), ("msg", Json.str msg)]
           | .outOfFuel => [("status", Json.str "oof")]
         IO.println (Json.mkObj (("name", Json.str name) :: fields)).compress
@@ -348,6 +354,120 @@ private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
   }
   return ← d.wait
 
+/-- Build `oss-proof` (release) and run upstream `curl` CLI differential tests (`lake test -- diff-curl`). -/
+private def runExternalDiffCurl (extraArgs : List String) : IO UInt32 := do
+  let cargo ← findCargoCmd
+  let b ← IO.Process.spawn {
+    cmd := cargo
+    args := #["build", "--release", "--manifest-path", "tools/Cargo.toml"]
+  }
+  if (← b.wait) != 0 then return 1
+  let d ← IO.Process.spawn {
+    cmd := "tools/target/release/oss-proof"
+    args := (#["diff-curl"] ++ extraArgs.toArray)
+  }
+  return ← d.wait
+
+private partial def collectJsonPaths (path : System.FilePath) : IO (Array System.FilePath) := do
+  if ← path.isDir then
+    let entries ← path.readDir
+    let mut acc : Array System.FilePath := #[]
+    for e in entries do
+      let sub ← collectJsonPaths e.path
+      acc := acc ++ sub
+    return acc
+  else if path.extension == some "json" then
+    return #[path]
+  else
+    return #[]
+
+/-- Load one `.json` TU, a `.txt` manifest (one `.json` path per line), or recursively all
+`.json` files under a directory, linking incrementally into a `Core.Program`. -/
+private def loadProgramFromIrPath (irPath : System.FilePath) : IO (Except String Core.Program) := do
+  let mut jsonPaths : Array System.FilePath := #[]
+  if ← irPath.isDir then
+    jsonPaths ← collectJsonPaths irPath
+    jsonPaths := jsonPaths.qsort (fun a b => a.toString < b.toString)
+  else if irPath.extension == some "json" then
+    jsonPaths := #[irPath]
+  else
+    let txt ← IO.FS.readFile irPath
+    let baseDir := irPath.parent.getD "."
+    for raw in txt.splitOn "\n" do
+      let line := raw.trimAscii.toString
+      if !line.isEmpty && !line.startsWith "#" then
+        let p : System.FilePath := line
+        if p.isAbsolute || (← p.pathExists) then
+          jsonPaths := jsonPaths.push p
+        else
+          jsonPaths := jsonPaths.push (baseDir / p)
+  if jsonPaths.isEmpty then
+    return .error s!"no Core-IR JSON files found under `{irPath}`"
+  let mut tags : Core.TypeEnv := {}
+  let mut globalsMap : Std.TreeMap Core.SymRef Core.GlobalDef := {}
+  let mut fnsArr : Array Core.FnDef := #[]
+  let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
+  let mut extProtosArr : Array Core.FnProto := #[]
+  for jp in jsonPaths do
+    match ← Tool.CoreJson.loadTUFile jp.toString with
+    | .error err => return .error s!"failed to load `{jp}`: {err}"
+    | .ok tu =>
+      for r in tu.tags do
+        tags := tags.insertIfNew r.tag r
+      for g in tu.globals do
+        -- Prefer definitions with explicit initializers over bare tentative declarations.
+        match globalsMap[g.sym]? with
+        | none => globalsMap := globalsMap.insert g.sym g
+        | some prev =>
+          if (g.init?.isSome || g.initBytes?.isSome) &&
+             !(prev.init?.isSome || prev.initBytes?.isSome) then
+            globalsMap := globalsMap.insert g.sym g
+      for f in tu.fns do
+        if !fnIndex.contains f.sym then
+          fnIndex := fnIndex.insert f.sym f
+          fnsArr := fnsArr.push f
+      for ep in tu.extProtos do
+        extProtosArr := extProtosArr.push ep
+  let globalsList := globalsMap.toList.map (·.2)
+  IO.eprintln s!"[run-curl-worker] Loaded {jsonPaths.size} TUs ({fnsArr.size} fns, {globalsList.length} globals)"
+  return .ok {
+    tags := tags
+    globals := globalsList
+    fns := fnsArr.toList
+    fnIndex := fnIndex
+    extProtos := extProtosArr.toList
+  }
+
+/-- Persistent `Semantics.step` worker loop serving `oss-proof diff-curl` / `oss-proof run-curl`. -/
+private def runCurlWorker (args : List String) : IO UInt32 := do
+  let rec parseOpts (ir? : Option String) (maxStack : Nat) : List String → Except String (String × Nat)
+    | [] =>
+      match ir? with
+      | some p => .ok (p, maxStack)
+      | none => .error "missing required --ir <path>"
+    | "--ir" :: p :: rest => parseOpts (some p) maxStack rest
+    | "--max-stack" :: n :: rest =>
+      match n.toNat? with
+      | some v => parseOpts ir? v rest
+      | none => .error s!"invalid --max-stack: {n}"
+    | other :: _ => .error s!"unknown option: {other}"
+  match parseOpts none 256 args with
+  | .error err =>
+    IO.eprintln s!"[run-curl-worker] {err}"
+    return 2
+  | .ok (irStr, maxStack) =>
+    match ← loadProgramFromIrPath irStr with
+    | .error err =>
+      IO.eprintln s!"[run-curl-worker] {err}"
+      return 1
+    | .ok prog =>
+      match Tests.IoOracle.prepareProgram prog ⟨none, "main"⟩ maxStack with
+      | .error err =>
+        IO.eprintln s!"[run-curl-worker] prepareProgram failed: {err}"
+        return 1
+      | .ok pp =>
+        Tests.IoOracle.runWorkerLoop pp
+
 /-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
 Runs Rust unit tests (`-D warnings`), opaque-barrier audit, operational UB Litmus suite,
 4 checked-in Lean-vs-Clang + JSON roundtrip fixtures, all `tests/sem-diff/*.c` tests
@@ -372,6 +492,10 @@ def main (args : List String) : IO UInt32 := do
   | "check" :: "--projects" :: _ :: "diff" :: rest => Tool.runExternalDiff rest
   | "check" :: "diff" :: rest => Tool.runExternalDiff rest
   | "diff" :: rest => Tool.runExternalDiff rest
+  | "check" :: "--projects" :: _ :: "diff-curl" :: rest => Tool.runExternalDiffCurl rest
+  | "check" :: "diff-curl" :: rest => Tool.runExternalDiffCurl rest
+  | "diff-curl" :: rest => Tool.runExternalDiffCurl rest
+  | "run-curl-worker" :: rest => Tool.runCurlWorker rest
   | "check" :: "--projects" :: defCsv :: [] =>
     let projs := (defCsv.splitOn ",").filter (!·.isEmpty)
     Tool.runCheck projs

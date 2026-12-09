@@ -6,8 +6,8 @@ A **Lake-centric** Lean 4 formal memory-safety verification framework for real u
 
 - **`lean/Core/`**: LP64 types (`Types`), explicit side-effect-free `Core.IR` (`IR`), unified `requires`/`ensures` public contract AST (`Contract`), and mechanical translation-unit linking (`Unit`).
 - **`lean/Semantics/`**: Pure C11 TCB operational semantics (`Value`, `Mem`, `Ext` with `ExtFn`/`Oracle`/`OSState`, `Eval` pure arithmetic/pointer evaluators, and `Step`: the executable, total small-step function `Semantics.step`). Safety theorems are stated about this function and tests run it. Contains zero libc definitions.
-- **`lean/Libc/`**: Executable C11/POSIX external-function model (`Common`, `Alloc`, `MemStr`, `PosixFd`, `Builtins`, composed into `Libc.call`), decoupled from the pure C11 kernel and trusted by every theorem that instantiates it.
-- **`lean/Tests/`**: `Tests.Run`, the test driver that iterates `Semantics.step` with `Libc.call` under a fixed oracle (it has no semantic rules of its own, so every test runs the definition the theorems are about; see [docs/SEMANTICS.md](docs/SEMANTICS.md)), the semantic Litmus suite (`Tests.SemanticsLitmus`), and lossless JSON-vs-Lean roundtrip fixtures (`Tests.SemDiff`).
+- **`lean/Libc/`**: Executable C11/POSIX/glibc external-function model (416 symbols across `Common`, `Alloc`, `AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`, `Builtins`, composed into `Libc.call`), decoupled from the pure C11 kernel and trusted by every theorem that instantiates it.
+- **`lean/Tests/`**: `Tests.Run` and `Tests.IoOracle`, test drivers that iterate `Semantics.step` with `Libc.call` under an `Oracle` (fixed `refOracle` for corpus tests; real Linux syscall `Oracle` bridge for `curl` CLI tests; zero semantic rules of their own; see [docs/SEMANTICS.md](docs/SEMANTICS.md)), the semantic Litmus suite (`Tests.SemanticsLitmus`), and lossless JSON-vs-Lean roundtrip fixtures (`Tests.SemDiff`).
 - **`lean/Logic/Interface/`**: Opaque program-logic barrier — separation-algebra axioms (`SepAlg`), structured `WP` rules (`WPRules`), libc/POSIX summaries (`LibcAxioms`), two-stage refinement (`Refine`), and pure-math proof-producing `VCGen`. Never imports `Semantics/`, `Logic/Soundness/`, or `Spec/`.
 - **`lean/Logic/Soundness/`**: Soundness proofs bridging `Semantics/` to `Logic/Interface/` (`HeapPCM`, `ExprSound`, `MemSound`, `LibcSound`) and `Adequacy` into `Spec.ContractSafety`. `StepRel` and `LibcRel` are relational views of `Semantics.step` and `Libc.call`, proved to contain every transition of the functions.
 - **`lean/Spec/`**: Minimal unified `ContractSafety` statement for external public contracts (whole-program `main(argc, argv)` or library APIs).
@@ -16,7 +16,9 @@ A **Lake-centric** Lean 4 formal memory-safety verification framework for real u
   - `Curl/`: `curl` CLI `main(argc, argv)` memory-safety verification starting with Profile 0 (`http1-static-cli`; see [projects/curl/PROFILE0.md](projects/curl/PROFILE0.md)).
 - **`tools/`**: Pure-`std` Rust CLI (`oss-proof`, zero external crates):
   - `oss-proof c2lean`: Clang JSON AST + target record layouts → Lean `Core.TranslationUnit` (`--core`) or compact JSON (`--core-json`).
-  - `oss-proof diff`: Lean-vs-Clang differential runner on `Semantics.step` (local `tests/sem-diff/` + Cerberus/GCC-torture corpus), plus translation of the multi-TU projects configured in `projects/*/project.cfg`.
+  - `oss-proof diff`: Lean-vs-Clang differential runner on `Semantics.step` (local `tests/sem-diff/` + Cerberus/GCC-torture corpus with exit status, `stdout`, and UB comparison), plus translation of the multi-TU projects configured in `projects/*/project.cfg`.
+  - `oss-proof diff-curl` & `oss-proof run-curl`: Native upstream `curl/tests/runtests.pl` differential runner & Linux syscall `Oracle` proxy driving `Semantics.step` + `Libc.call` directly.
+  - `oss-proof watchdog`: Process-tree memory (`VmRSS + VmSwap` + host `MemAvailable` floor) and timeout guard with full process-group `SIGKILL`, replacing `systemd-run --user --scope` on Linux.
 
 ## Commands
 
@@ -32,7 +34,7 @@ lake test -- diff                       # Extended diff suite (local + Cerberus/
 lake clean                              # Clean Lean build artifacts
 ```
 
-On Linux, wrap builds in the built-in kernel cgroup v2 scope (`systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- <cmd>`) for hard OS-level OOM isolation without Docker or wrapper scripts.
+On Linux, build `oss-proof` once (`cargo build --release --manifest-path tools/Cargo.toml -j 2`) and wrap heavy `lake build`/`lake test` commands with `./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- env LEAN_NUM_THREADS=2 <cmd>` (build one target at a time, and use `LEAN_NUM_THREADS=1` after editing core files) so any memory spike is killed immediately before starving the host — without `systemd-run`, Docker, or wrapper scripts.
 
 ### Enabling External Differential Suites (`lake test -- diff`)
 

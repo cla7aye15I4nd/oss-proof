@@ -97,16 +97,20 @@ structure FnProto where
   variadic : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
+def buildFnIndex (fns : List FnDef) : Std.TreeMap SymRef FnDef :=
+  fns.foldl (fun m f => m.insertIfNew f.sym f) {}
+
 /-- Linked multi-TU Core-IR program. -/
 structure Program where
-  tags : TypeEnv := []
+  tags : TypeEnv := {}
   globals : List GlobalDef := []
   fns : List FnDef := []
+  fnIndex : Std.TreeMap SymRef FnDef := {}
   extProtos : List FnProto := []
-  deriving DecidableEq, Repr, Inhabited
+  deriving Inhabited
 
 def Program.findFn? (prog : Program) (sym : SymRef) : Option FnDef :=
-  prog.fns.find? (·.sym == sym)
+  prog.fnIndex[sym]?
 
 def Program.findProto? (prog : Program) (sym : SymRef) : Option (CTy × List CTy × Bool) :=
   match prog.findFn? sym with
