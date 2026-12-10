@@ -45,6 +45,13 @@ enum OnlyMode {
     Projects,
 }
 
+/// Only the corpus suite executes programs through `cproof`; project translation
+/// (`--only projects`) runs `c2lean` alone, so it also works where Lean is not installed
+/// (e.g. inside the `projects/curl/Dockerfile` build image).
+fn needs_cproof(only: OnlyMode) -> bool {
+    matches!(only, OnlyMode::All | OnlyMode::Corpus)
+}
+
 #[derive(Debug)]
 struct DiffArgs {
     only: OnlyMode,
@@ -1749,7 +1756,7 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
 
     let oss_proof = env::current_exe().unwrap_or_else(|_| root.join("tools/target/release/oss-proof"));
     let cproof = root.join(".lake/build/bin/cproof");
-    if !cproof.is_file() {
+    if needs_cproof(args.only) && !cproof.is_file() {
         eprintln!("[diff] Missing {}. Build first via `lake build`.", cproof.display());
         return ExitCode::FAILURE;
     }
@@ -1806,6 +1813,13 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_needs_cproof_only_for_corpus_runs() {
+        assert!(needs_cproof(OnlyMode::All));
+        assert!(needs_cproof(OnlyMode::Corpus));
+        assert!(!needs_cproof(OnlyMode::Projects));
+    }
 
     #[test]
     fn test_shlex_split() {

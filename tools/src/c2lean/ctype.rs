@@ -336,6 +336,10 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> Result<CT
         }
         "__int128" | "signed __int128" | "__int128_t" => Ok(CTy::Int("i128")),
         "unsigned __int128" | "__uint128_t" => Ok(CTy::Int("u128")),
+        // Clang >= 22 predefined sugar types: the type of `sizeof`/`strlen` results and of
+        // pointer subtraction is printed under these names instead of the LP64 base type.
+        "__size_t" => Ok(CTy::Int("u64")),
+        "__signed_size_t" | "__ptrdiff_t" => Ok(CTy::Int("i64")),
         "float" => Ok(CTy::Flt("f32")),
         "double" | "long double" => Ok(CTy::Flt("f64")),
         // Clang AST type string for compiler builtins (e.g. `__builtin_va_start`, `__builtin_expect`).
@@ -566,6 +570,18 @@ pub(super) fn alignof_ctype(ty: &CTy, layouts: &HashMap<String, RecordLayout>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_ctype_clang_predefined_sugar_types() {
+        let td = HashMap::new();
+        assert_eq!(parse_ctype_with("__size_t", &td).unwrap(), CTy::Int("u64"));
+        assert_eq!(parse_ctype_with("__signed_size_t", &td).unwrap(), CTy::Int("i64"));
+        assert_eq!(parse_ctype_with("__ptrdiff_t", &td).unwrap(), CTy::Int("i64"));
+        assert!(matches!(
+            parse_ctype_with("__size_t (*)(const char *)", &td).unwrap(),
+            CTy::FnPtr { .. }
+        ));
+    }
 
     #[test]
     fn test_parse_ctype_rejects_unknown_and_unsupported_types() {

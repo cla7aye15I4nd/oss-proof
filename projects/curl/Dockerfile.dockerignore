@@ -1,0 +1,7 @@
+# Build context for projects/curl/Dockerfile: only what the image copies in.
+*
+!lakefile.toml
+!tools/Cargo.toml
+!tools/src
+!projects/musl/musl-ub.patch
+!projects/curl/curl-core.cfg
