@@ -44,14 +44,22 @@ private def packagePrefixes : List String := ["Iris", "Batteries", "Qq"]
 /-- Module prefixes of the Iris-based program logic. -/
 private def irisLogicPrefixes : List String :=
   ["Logic.Notation", "Logic.Lang", "Logic.Heap", "Logic.WP", "Logic.Adequacy", "Logic.Contract",
-    "Logic.Libc"]
+    "Logic.Libc", "Logic.Auto"]
 
 /-- Root modules of the Iris-based program logic whose import closure must not contain the libc
 model: the rules and the adequacy theorem are proved for every external model. -/
-private def irisLogicRoots : List Name := [`Logic.Contract, `Logic.WP.Ext]
+private def irisLogicRoots : List Name := [`Logic.Contract, `Logic.WP.Ext, `Logic.Auto]
 
-/-- The module of the Iris-based logic that imports all the others, and alone the libc model. -/
-private def irisLogicTop : Name := `Logic.Libc
+/-- Modules of the Iris-based logic that together import all the others: the libc facts (alone
+to import the libc model) and the symbolic executor. -/
+private def irisLogicTops : List Name := [`Logic.Libc, `Logic.Auto]
+
+/-- Projects with proofs on the Iris-based logic, in the modules `<Project>.IrisProof[.*]`. -/
+private def irisProofProjects : List String := ["DemoCli"]
+
+/-- The root module of the proofs of `project` on the Iris-based logic. -/
+private def irisProofMod (project : String) : Name :=
+  Name.mkStr (Name.mkSimple project) "IrisProof"
 
 /-- Collect all transitive non-stdlib `.olean` imports by reading only project `.olean` headers
 (avoids mapping gigabytes of `Init`/`Lean` stdlib environments). A module of a Lean package is
@@ -106,7 +114,8 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
   -- neither the libc model, nor the executors, nor any program.
   for root in irisLogicRoots do
     allErrs := allErrs ++ (← checkForbidden root (["Libc", "Tests", "Tool", "Musl"] ++ projects))
-  allErrs := allErrs ++ (← checkForbidden irisLogicTop (["Tests", "Tool", "Musl"] ++ projects))
+  for top in irisLogicTops do
+    allErrs := allErrs ++ (← checkForbidden top (["Tests", "Tool", "Musl"] ++ projects))
   -- 3. Pure C11 Semantics TCB must never import Libc, Tests, Logic, or Spec.
   allErrs := allErrs ++ (← checkForbidden `Semantics (["Libc", "Tests", "Logic", "Spec"] ++ pkgs))
   -- 3b. The theorem statement sees the IR and the semantics only.
@@ -125,6 +134,9 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
     allErrs := allErrs ++ (← checkForbidden proofMod
       (["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"] ++ irisLogicPrefixes ++ pkgs))
     allErrs := allErrs ++ (← checkForbidden mathMod (["Core", "Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
+    -- Proofs on the Iris-based logic see the logic and the code, never the executors.
+    if irisProofProjects.contains proj then
+      allErrs := allErrs ++ (← checkForbidden (irisProofMod proj) ["Tests", "Tool"])
   if allErrs.isEmpty then
     IO.println s!"[check-arch] OK: All barrier invariants verified ({projects.length} project(s))."
     return 0
@@ -186,29 +198,43 @@ private def checkTheoremAxioms (rootMod thmName : Name) : IO UInt32 := do
       IO.eprintln s!"[check-tcb] FAIL: `{thmName}` depends on non-standard axioms: {bad}"
       return 1
 
-/-- Axiom audit of the Iris-based logic (`cproof _logic`): every declaration of every module of
-the logic, so that a rule is covered whether or not a proof uses it yet. The axiom closure runs
-through `iris-lean`, `batteries` and `Qq`. -/
-private def runCheckLogicAxioms : IO UInt32 := do
+/-- Axiom audit of the Iris-based logic and of the proofs on it (`cproof _logic [Project...]`):
+every declaration of every module of the logic, so that a rule is covered whether or not a proof
+uses it yet, and every declaration of `<Project>.IrisProof[.*]` of the given projects that have
+such proofs. The axiom closure runs through `iris-lean`, `batteries` and `Qq`. -/
+private def runCheckLogicAxioms (projects : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := irisLogicTop }] {}
+  let proofPrefixes := (projects.filter irisProofProjects.contains).map
+    fun p => (irisProofMod p).toString
+  let roots := irisLogicTops ++ proofPrefixes.map String.toName
+  let env ← importModules (roots.map fun m => { module := m }).toArray {}
   let mods := env.header.moduleNames
-  let decls := env.constants.fold (init := (#[] : Array Name)) fun acc c _ =>
-    match env.getModuleIdxFor? c with
-    | some idx =>
-      if irisLogicPrefixes.any (hasPrefix (mods.getD idx.toNat .anonymous) ·) then acc.push c
-      else acc
-    | none => acc
-  if decls.isEmpty then
-    IO.eprintln s!"[check-tcb] FAIL: no declaration of the Iris-based logic found under `{irisLogicTop}`"
+  let declsOf (prefixes : List String) : Array Name :=
+    env.constants.fold (init := (#[] : Array Name)) fun acc c _ =>
+      match env.getModuleIdxFor? c with
+      | some idx =>
+        if prefixes.any (hasPrefix (mods.getD idx.toNat .anonymous) ·) then acc.push c else acc
+      | none => acc
+  let logicDecls := declsOf irisLogicPrefixes
+  if logicDecls.isEmpty then
+    IO.eprintln s!"[check-tcb] FAIL: no declaration of the Iris-based logic found under {irisLogicTops}"
     return 1
-  let bad := (collectAxioms env decls).toList.filter (!allowedAxioms.contains ·)
-  if bad.isEmpty then
-    IO.println s!"[check-tcb] OK: the Iris-based logic ({decls.size} declarations) uses only standard axioms (no sorry)."
-    return 0
-  else
+  let bad := (collectAxioms env logicDecls).toList.filter (!allowedAxioms.contains ·)
+  unless bad.isEmpty do
     IO.eprintln s!"[check-tcb] FAIL: the Iris-based logic depends on non-standard axioms: {bad}"
     return 1
+  IO.println s!"[check-tcb] OK: the Iris-based logic ({logicDecls.size} declarations) uses only standard axioms (no sorry)."
+  for pfx in proofPrefixes do
+    let decls := declsOf [pfx]
+    if decls.isEmpty then
+      IO.eprintln s!"[check-tcb] FAIL: no declaration found under `{pfx}`"
+      return 1
+    let bad := (collectAxioms env decls).toList.filter (!allowedAxioms.contains ·)
+    unless bad.isEmpty do
+      IO.eprintln s!"[check-tcb] FAIL: `{pfx}` depends on non-standard axioms: {bad}"
+      return 1
+    IO.println s!"[check-tcb] OK: `{pfx}` ({decls.size} declarations, proofs on the Iris-based logic) uses only standard axioms (no sorry)."
+  return 0
 
 private def countFileLines (path : System.FilePath) : IO Nat := do
   let content ← IO.FS.readFile path
@@ -559,11 +585,11 @@ private def runCheckTcbIsolated (project : String) : IO UInt32 := do
 
 /-- Run the axiom audit of the Iris-based logic in a fresh child process, like
 `runCheckTcbIsolated`. -/
-private def runCheckLogicAxiomsIsolated : IO UInt32 := do
+private def runCheckLogicAxiomsIsolated (projects : List String) : IO UInt32 := do
   let self ← IO.appPath
   let child ← IO.Process.spawn {
     cmd := self.toString
-    args := #["_logic"]
+    args := ("_logic" :: projects).toArray
   }
   child.wait
 
@@ -708,7 +734,7 @@ private def runCheck (projects : List String) : IO UInt32 := do
     return 1
   for proj in projects do
     if (← runCheckTcbIsolated proj) != 0 then return 1
-  if (← runCheckLogicAxiomsIsolated) != 0 then return 1
+  if (← runCheckLogicAxiomsIsolated projects) != 0 then return 1
   return 0
 
 end Tool
@@ -729,7 +755,7 @@ def main (args : List String) : IO UInt32 := do
   | "check" :: "--projects" :: _ :: explicitProjs => Tool.runCheck explicitProjs
   | "check" :: projects => Tool.runCheck projects
   | ["_tcb", project] => Tool.runCheckTcb project
-  | ["_logic"] => Tool.runCheckLogicAxioms
+  | "_logic" :: projects => Tool.runCheckLogicAxioms projects
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
   | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>

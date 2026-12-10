@@ -33,7 +33,7 @@ Operating manual for everyone who changes this repository — people and coding 
 
 ## 2. Repository Map & Enforced Opaque Barrier (`lake test`)
 
-`lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG. "Packages" in the last column means the three Lean packages of §1 (`Iris`, `Batteries`, `Qq`); "Iris logic" means `Logic.{Notation,Lang,Heap,WP,Adequacy,Contract,Libc}`:
+`lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG. "Packages" in the last column means the three Lean packages of §1 (`Iris`, `Batteries`, `Qq`); "Iris logic" means `Logic.{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}`:
 
 | Layer / Path | Role | Forbidden Transitive Imports |
 |---|---|---|
@@ -44,11 +44,12 @@ Operating manual for everyone who changes this repository — people and coding 
 | `lean/Spec/` | Unified `ContractSafety` definition (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, packages |
 | `lean/Logic/Interface/` | Opaque separation logic, `WPRules`, `LibcAxioms`, pure-math `VCGen` (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
 | `lean/Logic/Soundness/` | Only bridge between `Semantics`/`Libc` and `Logic/Interface` + `Spec` (`StepRel`/`LibcRel` + `Adequacy`) | `Tests`, `Tool`, Iris logic, packages |
-| `lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract}` | The program logic on Iris (0 TCB; replaces the two rows above when it reaches parity, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2): `Semantics.step` as an Iris language, the heaplet camera over `Logic.Soundness.Heaplet`, weakest precondition and rules for every external model, adequacy, assembly into `Spec.ContractSafety`. May import `Core`, `Semantics`, `Spec`, `Logic.Interface`, `Logic.Soundness` (not `LibcSound`) and the packages | `Libc`, `Tests`, `Tool`, `Musl`, projects |
+| `lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Auto}` | The program logic on Iris (0 TCB; replaces the two rows above when it reaches parity, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2): `Semantics.step` as an Iris language, the heaplet camera over `Logic.Soundness.Heaplet`, weakest precondition and rules for every external model, adequacy, assembly into `Spec.ContractSafety`, and the symbolic executor (`Auto`). May import `Core`, `Semantics`, `Spec`, `Logic.Interface`, `Logic.Soundness` (not `LibcSound`) and the packages | `Libc`, `Tests`, `Tool`, `Musl`, projects |
 | `lean/Logic/Libc.lean` | The descriptions of `Libc.call` in the form the external-call rule takes; the only module of the Iris logic that imports `Libc` (through `Logic.Soundness.LibcSound`) | `Tests`, `Tool`, `Musl`, projects |
 | `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
+| `lean/Projects/<P>/IrisProof[/…]` | Proofs on the Iris logic: function specifications (`fnHolds`) and their assembly into `Spec.ContractSafety` (0 TCB; `check-tcb` audits every declaration). Today `DemoCli` | `Tests`, `Tool` |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
 | `lean/Tool/`, `lean/Tests/` | `cproof` CLI, `Tests.Run`, `Tests.IoOracle` (loops over `Semantics.step` + `Libc.call`, 0 semantic rules), Litmus, `SemDiff` | *(Non-TCB)* |
 | `tools/` | Pure-`std` Rust CLI (`tools/src/c2lean/` audited in `[check-tcb]` as **Compiler TCB**) | *(Standalone CLI)* |

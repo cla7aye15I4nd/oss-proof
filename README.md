@@ -98,7 +98,7 @@ Today CI runs the suite on an older configuration (`curl-full`: glibc headers, n
 | `lean/Libc*.lean` | allocator, byte primitives, Linux syscalls — **trusted** |
 | `lean/Musl/All` | compiled musl C (generated) |
 | `lean/Logic/Interface`, `lean/Logic/Soundness` | the first-order program logic and its soundness proof (in use; to be replaced) |
-| `lean/Logic/{Lang,Heap,WP,Adequacy,Contract,Libc}` | the program logic on Iris (being built, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2) |
+| `lean/Logic/{Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` | the program logic on Iris and its symbolic executor (being built, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2; `DemoCli` is proved on it in `DemoCli/IrisProof.lean`) |
 | `lean/Projects/<P>` | generated code, specifications, proofs and final theorem of project `P` |
 | `lean/Tests`, `lean/Tool` | executors, litmus tests, the `cproof` test driver |
 | `tools/` | the `oss-proof` CLI: `c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog` (`tools/src/c2lean` is **trusted**) |

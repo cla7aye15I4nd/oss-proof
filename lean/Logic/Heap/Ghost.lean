@@ -263,6 +263,13 @@ theorem lift_mono {P Q : Heaplet → Prop} (h : ∀ x, P x → Q x) :
   iintro ⟨%x, %hp, Hx⟩
   iexists x; iframe; ipureintro; exact h x hp
 
+/-- A fact that follows from the assertion in every heap fragment. -/
+theorem lift_pure {P : Heaplet → Prop} {φ : Prop} (h : ∀ x, P x → φ) :
+    lift (GF := GF) P ⊢ iprop(⌜φ⌝) := by
+  unfold lift
+  iintro ⟨%x, %hp, -⟩
+  ipureintro; exact h x hp
+
 /-! ## Using the state interpretation -/
 
 /-- What a rule learns about the state `σ` from the owned fragment `h` and its frame `F`. -/

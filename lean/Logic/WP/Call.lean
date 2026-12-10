@@ -193,6 +193,18 @@ local bi (IProp GF)
 /-- The right to push `n` more frames. -/
 def stackFuel (n : Nat) : IProp GF := lift (fun h => h = Heaplet.ofStackFuel n)
 
+/-- Stack budget splits and merges. -/
+theorem stackFuel_split (a b : Nat) :
+    stackFuel (GF := GF) (a + b) ⊣⊢ iprop(stackFuel a ∗ stackFuel b) := by
+  unfold stackFuel
+  have h := lift_sep (GF := GF) (fun h => h = Heaplet.ofStackFuel a)
+    (fun h => h = Heaplet.ofStackFuel b)
+  refine ⟨.trans (lift_mono ?_) h.mp, h.mpr.trans (lift_mono ?_)⟩
+  · rintro x rfl
+    exact ⟨_, _, Heaplet.compat_ofStackFuel a b, Heaplet.stackFuel_split_eq a b, rfl, rfl⟩
+  · rintro x ⟨h1, h2, _, rfl, rfl, rfl⟩
+    exact (Heaplet.stackFuel_split_eq a b).symm
+
 /-- The stack blocks `S` are owned in full, so that they may be freed. Nothing is asked for an
 empty list. -/
 def stackRes (S : List Nat) : IProp GF := iprop(⌜S = []⌝ ∨ lift (stackOwned S))
@@ -261,15 +273,29 @@ def ArgsOk (fn : FnDef) (args : List AbsVal) : Prop :=
   ∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) →
     Interface.PureEval.evalCast t v = some v
 
+/-- The environment that binds exactly the names of `l`, none of them address-taken. -/
+def envOfList (l : List (String × AbsVal)) : AbsEnv :=
+  AbsEnv.ofFn (fun name => l.lookup name)
+
 /-- The abstract environment a call of `fn` with arguments `args` starts in. -/
 def entryEnv (fn : FnDef) (args : List AbsVal) : AbsEnv :=
-  AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name)
+  envOfList ((fn.params.map (·.1)).zip (args.take fn.params.length))
 
 /-- **The body of `fn` satisfies `S`**, in every return context. Persistent. -/
 def fnHolds (prog : Program) (ext : ExtFn) (fn : FnDef) (S : FnSpec GF) : IProp GF :=
   iprop(□ ∀ (args : List AbsVal) (c : Frame),
     ⌜c.fnSym = fn.sym ∧ c.retTy = fn.retTy ∧ ArgsOk fn args⌝ -∗ S.pre args -∗
     wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) [] (fnPost prog c (S.post args)))
+
+/-- `fnHolds` from a proof of the body in every return context. -/
+theorem fnHolds_intro {fn : FnDef} {S : FnSpec GF}
+    (h : ∀ (args : List AbsVal) (c : Frame), c.fnSym = fn.sym → c.retTy = fn.retTy →
+      ArgsOk fn args → S.pre args ⊢ wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) []
+        (fnPost prog c (S.post args))) :
+    ⊢ fnHolds prog ext fn S := by
+  unfold fnHolds
+  iintro !> %args %c %hc Hpre
+  iapply h args c hc.1 hc.2.1 hc.2.2 $$ Hpre
 
 /-- **Recursion.** A function body may use its own specification at every call: the call rule
 asks for it only later. -/
