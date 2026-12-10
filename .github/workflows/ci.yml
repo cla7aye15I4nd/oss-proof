@@ -182,7 +182,7 @@ jobs:
             ./tools/target/release/oss-proof diff-curl \
               --module Curl.Code.All \
               --shard "${{ matrix.shard }}/16" \
-              --fuel 1200000000 \
+              --fuel 3000000000 \
               --timeout 1200 \
               --out-dir "build/curl-diff-s${{ matrix.shard }}" \
               --verbose
