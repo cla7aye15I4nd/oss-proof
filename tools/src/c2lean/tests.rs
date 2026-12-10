@@ -205,7 +205,7 @@ fn test_emit_core_lean_and_json_end_to_end() {
     .unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
     let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
+    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
     let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
 
     let lean_out = emit_core::translate_to_core_lean(
@@ -271,7 +271,7 @@ fn test_attribute_noreturn_tentative_global_and_scoped_enum() {
     .unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
     let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
+    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
     let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
     let json_out = emit_core::translate_to_core_lean(
         &ast,
@@ -307,32 +307,40 @@ fn test_attribute_noreturn_tentative_global_and_scoped_enum() {
     assert!(json_out.contains("\"40\""));
 }
 
-/// Translate C source `src` to compact Core-IR JSON. `None` when Clang is not installed.
-fn core_json_of(tag: &str, src: &str) -> Option<String> {
+/// Translate C source `src` to compact Core-IR JSON, or the translator's error.
+/// `None` when Clang is not installed.
+fn core_json_result(tag: &str, src: &str) -> Option<Result<String, String>> {
     if !std::path::Path::new("/usr/bin/clang").exists() {
         return None;
     }
     let tmp = std::env::temp_dir().join(format!("c2lean_{tag}_{}.c", std::process::id()));
     std::fs::write(&tmp, src).unwrap();
     let path_str = tmp.to_string_lossy().into_owned();
-    let ast = super::clang_ast::load_ast("/usr/bin/clang", &["-Wno-everything".into()], &path_str).unwrap();
-    let layouts = emit_core::extract_record_layouts("/usr/bin/clang", &["-Wno-everything".into()], &path_str);
-    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &["-Wno-everything".into()], &path_str, &ast);
-    let out = emit_core::translate_to_core_lean(
-        &ast,
-        &CoreConfig {
-            source_name: path_str,
-            namespace: "Test.Agg".into(),
-            tu_name: "tu".into(),
-            c_name: format!("{tag}.c"),
-            includes: vec![],
-            layouts,
-            offsetofs,
-            emit_json: true,
-        },
-    );
+    let flags = ["-Wno-everything".to_string()];
+    let ast = super::clang_ast::load_ast("/usr/bin/clang", &flags, &path_str).unwrap();
+    let offsetofs = super::clang_ast::offsetof_args("/usr/bin/clang", &flags, &path_str, &ast);
+    let out = emit_core::extract_record_layouts("/usr/bin/clang", &flags, &path_str).and_then(|layouts| {
+        emit_core::translate_to_core_lean(
+            &ast,
+            &CoreConfig {
+                source_name: path_str,
+                namespace: "Test.Agg".into(),
+                tu_name: "tu".into(),
+                c_name: format!("{tag}.c"),
+                includes: vec![],
+                layouts,
+                offsetofs,
+                emit_json: true,
+            },
+        )
+    });
     let _ = std::fs::remove_file(&tmp);
-    Some(out.unwrap())
+    Some(out)
+}
+
+/// Translate C source `src` to compact Core-IR JSON. `None` when Clang is not installed.
+fn core_json_of(tag: &str, src: &str) -> Option<String> {
+    core_json_result(tag, src).map(|r| r.unwrap())
 }
 
 /// The compact JSON text of the function named `name` in the translation unit `json`.
@@ -658,25 +666,25 @@ fn test_hex_float_parsing_f64_and_f32() {
     use super::lower_expr::parse_c_float_bits;
     assert_eq!(
         parse_c_float_bits("0x1.8p+1", &CTy::Flt("f64")),
-        ("f64", 3.0_f64.to_bits())
+        Ok(("f64", 3.0_f64.to_bits()))
     );
     assert_eq!(
         parse_c_float_bits("0x1p-4", &CTy::Flt("f64")),
-        ("f64", 0.0625_f64.to_bits())
+        Ok(("f64", 0.0625_f64.to_bits()))
     );
     assert_eq!(
         parse_c_float_bits("0x1.fffffffffffffp+1023", &CTy::Flt("f64")),
-        ("f64", f64::MAX.to_bits())
+        Ok(("f64", f64::MAX.to_bits()))
     );
     assert_eq!(
         parse_c_float_bits("0x1p-1074", &CTy::Flt("f64")),
-        ("f64", 1u64)
+        Ok(("f64", 1u64))
     );
     assert_eq!(
         parse_c_float_bits("0x1.8p+1f", &CTy::Flt("f32")),
-        ("f32", 3.0_f32.to_bits() as u64)
+        Ok(("f32", 3.0_f32.to_bits() as u64))
     );
-    assert_eq!(parse_c_float_bits("0x0.0p0", &CTy::Flt("f64")), ("f64", 0u64));
+    assert_eq!(parse_c_float_bits("0x0.0p0", &CTy::Flt("f64")), Ok(("f64", 0u64)));
 }
 
 #[test]
@@ -830,4 +838,339 @@ fn test_float_classify_builtins_lowered_to_libm() {
     assert!(body.contains(r#""__signbit""#), "{body}");
     assert!(!body.contains("__builtin_isnan"), "{body}");
     assert!(!body.contains("__builtin_isinf_sign"), "{body}");
+}
+
+#[test]
+fn test_const_fold_evaluates_each_operator_in_its_c_type() {
+    let Some(json) = core_json_of(
+        "const_fold_typed",
+        "unsigned g1 = (0u - 1) / 2;\n\
+         unsigned long g2 = ~(unsigned long)0 >> 1;\n\
+         unsigned g3 = ~0u >> 4;\n\
+         long g10 = 0x80000000u * 2;\n\
+         unsigned g13 = -1 < 0u;\n\
+         long g14 = (0u - 1) + 0L;\n\
+         int g4 = -7 / 2;\n\
+         long g7 = (long)(float)16777217;\n\
+         int ovf = 2147483647 + 1;\n\
+         int shl = 1 << 40;\n",
+    ) else {
+        return;
+    };
+    let has = |frag: &str| assert!(json.contains(frag), "missing {frag} in {json}");
+    has(r#"[[null,"g1"],["int","u32"],false,["expr",["intLit","u32","2147483647"]]]"#);
+    has(r#"[[null,"g2"],["int","u64"],false,["expr",["intLit","u64","9223372036854775807"]]]"#);
+    has(r#"[[null,"g3"],["int","u32"],false,["expr",["intLit","u32","268435455"]]]"#);
+    has(r#"[[null,"g10"],["int","i64"],false,["expr",["intLit","i64","0"]]]"#);
+    has(r#"[[null,"g13"],["int","u32"],false,["expr",["intLit","u32","0"]]]"#);
+    has(r#"[[null,"g14"],["int","i64"],false,["expr",["intLit","i64","4294967295"]]]"#);
+    has(r#"[[null,"g4"],["int","i32"],false,["expr",["intLit","i32","-3"]]]"#);
+    // Not folded: a conversion through floating point, and undefined arithmetic (signed
+    // overflow, a shift count not below the width) are left to the semantics.
+    has(r#"[[null,"g7"],["int","i64"],false,["expr",["cast""#);
+    has(r#"[[null,"ovf"],["int","i32"],false,["expr",["binary""#);
+    has(r#"[[null,"shl"],["int","i32"],false,["expr",["binary""#);
+}
+
+#[test]
+fn test_init_list_with_array_filler_is_not_a_zero_initialiser() {
+    let Some(json) = core_json_of(
+        "array_filler_init",
+        "struct Map { int id; };\n\
+         struct Loc { const struct Map *cat[6]; };\n\
+         static const struct Map m = {7};\n\
+         const struct Loc g = { .cat[0] = &m };\n\
+         struct T { int id; int a[4]; };\n\
+         struct T t = { 1, {2, 3} };\n\
+         int f(void) { struct T l = { 1, {[2] = 5} }; return l.a[2]; }\n",
+    ) else {
+        return;
+    };
+    assert!(json.contains(r#"["list",[["list",[["expr",["addrOfGlobal",["array_filler_init.c","m"]"#), "{json}");
+    assert!(
+        json.contains(r#"["list",[["expr",["intLit","i32","1"]],["list",[["expr",["intLit","i32","2"]],["expr",["intLit","i32","3"]]]]]]"#),
+        "{json}"
+    );
+    let f = fn_json(&json, "f");
+    assert!(f.contains(r#"["intLit","i32","5"]"#), "{f}");
+}
+
+#[test]
+fn test_enum_underlying_type_follows_values_packing_and_scope() {
+    let Some(json) = core_json_of(
+        "enum_types",
+        "enum Big { BA = 1, BB = 0x100000000 };\n\
+         enum Neg { NA = -1, NB = 5 };\n\
+         enum __attribute__((packed)) Pk { P1, P2 };\n\
+         enum Plain { X, Y };\n\
+         long f(void) {\n\
+           enum Big b = BB; enum Neg n = NA; enum Pk p = P2; enum Plain q = Y;\n\
+           enum { LA = -2 } anon = LA;\n\
+           return (long)b + (long)n + (long)p + (long)q + (long)anon;\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    assert!(f.contains(r#"["b",["int","u64"],false]"#), "{f}");
+    assert!(f.contains(r#"["n",["int","i32"],false]"#), "{f}");
+    assert!(f.contains(r#"["p",["int","u8"],false]"#), "{f}");
+    assert!(f.contains(r#"["q",["int","u32"],false]"#), "{f}");
+    assert!(f.contains(r#"["anon",["int","i32"],false]"#), "{f}");
+}
+
+#[test]
+fn test_literal_parsers_reject_text_that_is_not_a_number() {
+    use super::ir::CTy;
+    use super::lower_expr::{parse_c_float_bits, parse_c_int_literal};
+    assert_eq!(parse_c_float_bits("+Inf", &CTy::Flt("f64")), Ok(("f64", f64::INFINITY.to_bits())));
+    assert_eq!(parse_c_float_bits("+Inf", &CTy::Flt("f32")), Ok(("f32", f32::INFINITY.to_bits() as u64)));
+    assert_eq!(parse_c_float_bits("-Inf", &CTy::Flt("f64")), Ok(("f64", f64::NEG_INFINITY.to_bits())));
+    assert_eq!(parse_c_float_bits("1.5", &CTy::Flt("f64")), Ok(("f64", 1.5_f64.to_bits())));
+    assert!(parse_c_float_bits("nan", &CTy::Flt("f64")).is_err());
+    assert!(parse_c_float_bits("infinity", &CTy::Flt("f64")).is_err());
+    assert!(parse_c_float_bits("", &CTy::Flt("f32")).is_err());
+    assert_eq!(parse_c_int_literal("18446744073709551615"), Ok(u64::MAX as i128));
+    assert_eq!(parse_c_int_literal("0x10"), Ok(16));
+    assert!(parse_c_int_literal("twelve").is_err());
+    assert!(parse_c_int_literal("").is_err());
+}
+
+#[test]
+fn test_scalar_hidden_by_an_aggregate_of_the_same_name_is_a_stack_object() {
+    let Some(json) = core_json_of(
+        "shadow_agg",
+        "int f(int p) {\n\
+           int x = 5;\n\
+           { struct { int a; } x; x.a = 1; }\n\
+           { int p[2] = {1, 2}; (void)p; }\n\
+           return x + p;\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    // One decision per name: both `x` and both `p` are stack objects, read through their address.
+    assert!(!f.contains(r#"["var","x""#), "{f}");
+    assert!(!f.contains(r#"["setLocal","x""#), "{f}");
+    assert!(f.contains(r#"["x",["int","i32"],true]"#), "{f}");
+    assert!(f.contains(r#""__param_p""#), "{f}");
+}
+
+#[test]
+fn test_block_local_labels_of_one_name_get_distinct_names() {
+    let Some(json) = core_json_of(
+        "local_labels",
+        "#define FIND(a, n, v) ({ __label__ out; int r = -1; \\\n\
+           for (int i = 0; i < n; i++) if (a[i] == v) { r = i; goto out; } out: ; r; })\n\
+         int f(int *a) { int x = FIND(a, 4, 3); x += FIND(a, 4, 2); return x; }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    assert_eq!(f.matches(r#"["label","out","#).count(), 1, "{f}");
+    assert_eq!(f.matches(r#"["label","out__1","#).count(), 1, "{f}");
+    assert_eq!(f.matches(r#"["goto","out"]"#).count(), 1, "{f}");
+    assert_eq!(f.matches(r#"["goto","out__1"]"#).count(), 1, "{f}");
+}
+
+#[test]
+fn test_anonymous_struct_in_anonymous_union_static_init() {
+    let Some(json) = core_json_of(
+        "anon_static_init",
+        "struct W { int t; union { struct { short x, y; }; int z; }; };\n\
+         struct W gw = { 1, { { 3, 4 } } };\n",
+    ) else {
+        return;
+    };
+    assert!(
+        json.contains(r#"["list",[["expr",["intLit","i32","1"]],["expr",["intLit","i16","3"]],["expr",["intLit","i16","4"]],["zero"]]]"#),
+        "{json}"
+    );
+    // A named union whose first member is an anonymous struct has no `GlobalInit` form.
+    let err = core_json_result(
+        "anon_union_named",
+        "union U { struct { int a, b; }; long l; };\nunion U gu = { {1, 2} };\n",
+    )
+    .unwrap()
+    .unwrap_err();
+    assert!(err.contains("anonymous member of union `U`"), "{err}");
+}
+
+#[test]
+fn test_extern_object_with_initialiser_is_defined() {
+    let Some(json) = core_json_of(
+        "extern_init",
+        "extern int e = 5;\nextern int only_declared;\nint f(void) { return e + only_declared; }\n",
+    ) else {
+        return;
+    };
+    assert!(json.contains(r#"[[null,"e"],["int","i32"],false,["expr",["intLit","i32","5"]]]"#), "{json}");
+    assert!(!json.contains(r#"[[null,"only_declared"],["int","i32"],false"#), "{json}");
+}
+
+#[test]
+fn test_generated_temporaries_are_a_set_not_a_name_prefix() {
+    let Some(json) = core_json_of(
+        "tmp_names",
+        "long f(void) {\n\
+           long r = 0;\n\
+           { char __tmp = 100; r += __tmp; }\n\
+           { long __tmp = 100000; r += __tmp; }\n\
+           return r + ({ long __tz = 1L << 40; __tz; }) + ({ char __tz = 3; __tz; });\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    // Each block keeps its own `__tmp` / `__tz` with its own type.
+    assert!(f.contains(r#"["scope",[["__tmp",["int","i8"],false]]"#), "{f}");
+    assert!(f.contains(r#"["scope",[["__tmp",["int","i64"],false]]"#), "{f}");
+    assert!(f.contains(r#"["scope",[["__tz",["int","i64"],false]]"#), "{f}");
+    assert!(f.contains(r#"["scope",[["__tz",["int","i8"],false]]"#), "{f}");
+    let err = core_json_result("tmp_clash", "int g(void) { int __t0 = 5; return __t0 > 3 ? __t0 : 0; }\n")
+        .unwrap()
+        .unwrap_err();
+    assert!(err.contains("local `__t0` has the form of a name the translator generates"), "{err}");
+}
+
+#[test]
+fn test_constructs_without_a_faithful_lowering_are_rejected() {
+    let cases: &[(&str, &str, &str)] = &[
+        ("rej_ctor", "__attribute__((constructor)) static void init(void) { }\n", "attribute `Constructor` on function `init`"),
+        ("rej_dtor", "static void fini(void) __attribute__((destructor));\nstatic void fini(void) { }\n", "attribute `Destructor` on function `fini`"),
+        ("rej_cleanup", "static void done(int *p) { (void)p; }\nint f(void) { int x __attribute__((cleanup(done))) = 3; return x; }\n", "attribute `Cleanup` on local `x`"),
+        ("rej_assume", "int f(int x) { __attribute__((assume(x > 0))); return x; }\n", "statement attribute `CXXAssumeAttr`"),
+        ("rej_vector", "typedef int v4 __attribute__((vector_size(16)));\nint f(void) { v4 a = {1, 2, 3, 4}; return a[0]; }\n", "vector_size"),
+        ("rej_alignas", "_Alignas(64) static char buf[3];\nchar *f(void) { return buf; }\n", "object `buf` is aligned above the alignment of its type"),
+        ("rej_aligned_local", "int f(void) { char b[7] __attribute__((aligned(16))); b[0] = 1; return b[0]; }\n", "local `b` is aligned above the alignment of its type"),
+        ("rej_aligned_typedef", "typedef int aint __attribute__((aligned(64)));\ntypedef const aint caint;\nstatic caint v = 1;\nconst int *f(void) { return &v; }\n", "object `v` is aligned above the alignment of its type"),
+        ("rej_to_union", "union U { int i; float f; };\nint f(void) { union U u = (union U)3; return u.i; }\n", "cast kind `ToUnion`"),
+        ("rej_compat", "int f(void) { int c = __builtin_types_compatible_p(int, int); return c; }\n", "type trait"),
+        ("rej_alignof_expr", "int f(void) { int v __attribute__((aligned(4))); v = 0; return (int)__alignof__(v) + v; }\n", "`__alignof__` applied to an expression"),
+        ("rej_tag_scope", "struct S { int a; };\nint f(void) { struct S { char c[100]; } i; i.c[0] = 1; return i.c[0]; }\nstruct S o;\n", "record tag `S` names two records"),
+        ("rej_var_alias", "int target;\nstatic int al __attribute__((alias(\"target\")));\nint f(void) { return al; }\n", "attribute `Alias` on object `al`"),
+        ("rej_label_name", "int f(int x) { if (x) goto __sw0_c1; return 0; __sw0_c1: return 1; }\n", "label `__sw0_c1` has the form"),
+    ];
+    for (tag, src, want) in cases {
+        let Some(res) = core_json_result(tag, src) else {
+            return;
+        };
+        match res {
+            Ok(json) => panic!("{tag}: translated instead of being rejected: {json}"),
+            Err(e) => assert!(e.contains(want), "{tag}: error `{e}` does not mention `{want}`"),
+        }
+    }
+    // The same attributes where they have no effect on the execution are accepted.
+    let ok = core_json_result(
+        "acc_attrs",
+        "_Alignas(4) static int a4;\n\
+         typedef int uint_unaligned __attribute__((aligned(1)));\n\
+         typedef int aint __attribute__((aligned(64)));\n\
+         static uint_unaligned u1; static aint *pa; struct WithAligned { char c; aint v; }; static struct WithAligned wa;\n\
+         __attribute__((noinline, cold, unused)) static int g(int x) { return x; }\n\
+         int f(int x) { switch (x) { case 1: x++; __attribute__((fallthrough)); case 2: x++; } return g(x) + a4; }\n",
+    );
+    assert!(ok.unwrap().is_ok());
+}
+
+#[test]
+fn test_offsetof_from_one_macro_use_pairs_only_when_the_order_is_known() {
+    use super::clang_ast::{match_offsetofs, AstOffsetOf};
+    let node = |id: &str, pos: (u64, u64), in_init_list: bool| AstOffsetOf {
+        id: id.to_string(),
+        file: "a.c".to_string(),
+        line: 7,
+        pos,
+        in_init_list,
+    };
+    let text = |m: &str| ("a.c".to_string(), 7u64, Some(("struct S".to_string(), m.to_string())));
+    let pair = |m: &str| ("struct S".to_string(), m.to_string());
+    // Distinct positions: paired by position, whatever order the AST lists them in.
+    let m = match_offsetofs(&[node("b", (20, 120), true), node("a", (5, 105), true)], &[text("x"), text("y")]);
+    assert_eq!(m.get("a"), Some(&pair("x")));
+    assert_eq!(m.get("b"), Some(&pair("y")));
+    // One macro use, plain expression: evaluation order is text order.
+    let m = match_offsetofs(&[node("a", (5, 105), false), node("b", (5, 105), false)], &[text("x"), text("y")]);
+    assert_eq!(m.get("a"), Some(&pair("x")));
+    assert_eq!(m.get("b"), Some(&pair("y")));
+    // One macro use inside an initialiser list: the dump is in member order, so no pairing ...
+    let m = match_offsetofs(&[node("a", (5, 105), true), node("b", (5, 105), true)], &[text("x"), text("y")]);
+    assert!(m.is_empty(), "{m:?}");
+    // ... unless the texts are the same anyway.
+    let m = match_offsetofs(&[node("a", (5, 105), true), node("b", (5, 105), true)], &[text("x"), text("x")]);
+    assert_eq!(m.len(), 2);
+    // A count mismatch pairs nothing (there is no positional fallback).
+    let m = match_offsetofs(&[node("a", (5, 105), false)], &[text("x"), text("y")]);
+    assert!(m.is_empty());
+    // End to end: the translation unit is rejected, not given a swapped member.
+    let Some(res) = core_json_result(
+        "offsetof_macro_init",
+        "#include <stddef.h>\n\
+         struct S { char a; int x; long y; char z; };\n\
+         struct P { unsigned long a, b, c; };\n\
+         #define OFFS { .c = offsetof(struct S, z), .b = offsetof(struct S, y), .a = offsetof(struct S, x) }\n\
+         struct P p = OFFS;\n",
+    ) else {
+        return;
+    };
+    assert!(res.unwrap_err().contains("OffsetOfExpr missing source metadata"));
+}
+
+#[test]
+fn test_flags_that_change_the_data_model_are_rejected() {
+    let flags = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert!(super::check_data_model_flags(&flags(&["-O2", "-std=gnu17", "-fPIC", "-m64", "-fno-strict-aliasing", "-DX=1"])).is_ok());
+    for bad in ["-m32", "-funsigned-char", "-fshort-enums", "-fshort-wchar", "-fpack-struct=1", "-ffast-math", "-fgnu89-inline", "--target=aarch64-linux-gnu", "-mlong-double-64"] {
+        let err = super::check_data_model_flags(&flags(&["-O2", bad])).unwrap_err();
+        assert!(err.contains(bad), "{err}");
+    }
+}
+
+#[test]
+fn test_declaration_reached_again_by_a_backward_goto_gets_a_scope_of_its_own() {
+    let Some(json) = core_json_of(
+        "goto_decl",
+        "int f(int n) {\n again:;\n int x;\n if (n == 0) { x = 5; n = 1; goto again; }\n return x;\n}\n\
+         int g(int n) {\n int x;\n again:\n if (n == 0) { x = 5; n = 1; goto again; }\n return x;\n}\n\
+         int h(int n) {\n top:;\n int k = n * 2;\n if (--n > 0) goto top;\n return k;\n}\n",
+    ) else {
+        return;
+    };
+    // `x` follows the label: its declaration and the rest of the block are one scope, entered
+    // anew (and `x` made indeterminate, C17 6.2.4p6) each time control falls into it.
+    let f = fn_json(&json, "f");
+    assert!(f.contains(r#"["label","again",["skip"]],["scope",[["x",["int","i32"],false]],"#), "{f}");
+    // Declared before the label, or declared with an initialiser: nothing changes.
+    for name in ["g", "h"] {
+        let other = fn_json(&json, name);
+        assert!(!other.contains(r#"["scope","#), "{other}");
+    }
+}
+
+#[test]
+fn test_local_that_needs_an_address_only_during_lowering_is_a_stack_object_everywhere() {
+    let Some(json) = core_json_of(
+        "late_addr",
+        "int f(void) {\n int x = { 7 };\n _Generic(0, int: x, default: x) = 12;\n return x;\n}\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    assert!(f.contains(r#"["x",["int","i32"],true]"#), "{f}");
+    assert!(!f.contains(r#"["var","x","#) && !f.contains(r#"["setLocal","x","#), "{f}");
+}
+
+#[test]
+fn test_const_fold_of_128_bit_case_labels() {
+    let Some(json) = core_json_of(
+        "case128",
+        "typedef unsigned __int128 u128;\n\
+         int f(u128 x) { switch (x) { case (u128)1 << 64: return 1; case -2: return 2; default: return 0; } }\n",
+    ) else {
+        return;
+    };
+    let f = fn_json(&json, "f");
+    assert!(f.contains("18446744073709551616"), "{f}");
+    assert!(f.contains("340282366920938463463374607431768211454"), "{f}");
 }

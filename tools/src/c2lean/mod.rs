@@ -170,6 +170,33 @@ pub fn parse_flags_make(path: &Path) -> Result<Vec<String>, String> {
     Ok(flags)
 }
 
+/// Reject compiler flags under which the translator's fixed assumptions do not hold: the
+/// x86-64 LP64 data model with signed plain `char`, 32-bit `wchar_t`, enumerations of at least
+/// `int` size and Clang's default record packing (docs/UB-STANDARD.md "Data model"), C99
+/// `inline` (C17 6.7.4), and IEEE-754 arithmetic without value-changing optimisation. Such a
+/// flag is an error, never passed on to Clang unseen.
+pub fn check_data_model_flags(flags: &[String]) -> Result<(), String> {
+    for f in flags {
+        let bad = matches!(
+            f.as_str(),
+            "-m32" | "-mx32" | "-m16" | "-funsigned-char" | "-fno-signed-char" | "-fshort-enums"
+                | "-fshort-wchar" | "-funsigned-bitfields" | "-fgnu89-inline" | "-ffast-math"
+                | "-Ofast" | "-ffinite-math-only" | "-funsafe-math-optimizations"
+                | "-fno-signed-zeros" | "-fassociative-math" | "-freciprocal-math"
+                | "-fms-extensions" | "-fms-compatibility"
+        ) || f.starts_with("-fpack-struct")
+            || f.starts_with("-mlong-double-")
+            || f.starts_with("-fmax-type-align")
+            || (f.starts_with("--target=") && !f.starts_with("--target=x86_64"));
+        if bad {
+            return Err(format!(
+                "compiler flag `{f}` changes the data model or arithmetic the translator assumes"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn run(args: CliArgs) -> Result<(), String> {
     let c_file = args.c_file.unwrap();
     let namespace = args.namespace.unwrap();
@@ -186,11 +213,13 @@ fn run(args: CliArgs) -> Result<(), String> {
         clang_extra.extend(parse_flags_make(fm)?);
     }
     clang_extra.extend(args.extra);
+    check_data_model_flags(&clang_extra)?;
+
 
     let mut ast = load_ast(&args.clang, &clang_extra, &c_file)?;
     erase_noop_asm(&args.clang, &clang_extra, &c_file, &mut ast);
     let includes = emit_core::extract_active_includes(&args.clang, &clang_extra, &c_file)?;
-    let layouts = emit_core::extract_record_layouts(&args.clang, &clang_extra, &c_file);
+    let layouts = emit_core::extract_record_layouts(&args.clang, &clang_extra, &c_file)?;
     let offsetofs = offsetof_args(&args.clang, &clang_extra, &c_file, &ast);
     let text = emit_core::translate_to_core_lean(
         &ast,

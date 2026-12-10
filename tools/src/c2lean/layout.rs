@@ -55,17 +55,19 @@ pub fn extract_record_layouts(
     clang: &str,
     extra: &[String],
     c_file: &str,
-) -> HashMap<String, RecordLayout> {
-    let Ok(out) = Command::new(clang)
+) -> Result<HashMap<String, RecordLayout>, String> {
+    let out = Command::new(clang)
         .args(extra)
         .args(["-Xclang", "-fdump-record-layouts", "-c", c_file, "-o", "/dev/null"])
         .output()
-    else {
-        return HashMap::new();
-    };
+        .map_err(|e| format!("could not run `{clang}` for the record layouts: {e}"))?;
+    // The exit status is not checked: the layouts are printed during semantic analysis, which
+    // `load_ast` has already seen succeed with the same flags, and Clang can still fail later
+    // in code generation (an `alias` whose target another unit defines) with the dump complete.
     let text = String::from_utf8_lossy(&out.stdout);
     parse_record_layouts(&text)
 }
+
 
 /// Sanitize Clang anonymous/unnamed record tags into deterministic Lean-safe identifiers.
 ///
@@ -123,8 +125,13 @@ pub fn sanitize_record_tag(raw: &str) -> String {
     format!("__anon_{clean}")
 }
 
-pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
-    let mut map = HashMap::new();
+/// Parse Clang's `-fdump-record-layouts` output into layouts keyed by record tag.
+///
+/// Layouts are found by tag alone, so one tag must name one record in a translation unit. C
+/// allows a block to declare a different `struct S` that hides the file-scope one (C17 6.2.1p4,
+/// 6.7.2.3p4); two such records with different layouts are an error here, not "the last wins".
+pub fn parse_record_layouts(dump: &str) -> Result<HashMap<String, RecordLayout>, String> {
+    let mut map: HashMap<String, RecordLayout> = HashMap::new();
     let lines: Vec<&str> = dump.lines().collect();
     let mut i = 0;
     while i < lines.len() {
@@ -264,6 +271,26 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
             }
         }
         if size > 0 {
+            if let Some(old) = map.get(&tag) {
+                // The members of a union are found by name, never by position, so two unions
+                // that list the same members in another order are one layout (the type-punning
+                // macros of musl's libm expand to such pairs at one source position).
+                let same = |a: &RecordField, b: &RecordField| {
+                    a.name == b.name && a.offset == b.offset && a.raw_ty == b.raw_ty && a.bit_offset == b.bit_offset
+                };
+                let same_fields = old.fields.len() == fields.len()
+                    && if is_union {
+                        old.fields.iter().all(|a| fields.iter().any(|b| same(a, b)))
+                    } else {
+                        old.fields.iter().zip(&fields).all(|(a, b)| same(a, b))
+                    };
+                if old.is_union != is_union || old.size != size || old.align != align || !same_fields {
+                    return Err(format!(
+                        "record tag `{tag}` names two records with different layouts in one \
+                         translation unit (a block-scope redeclaration): not supported"
+                    ));
+                }
+            }
             map.insert(
                 tag.clone(),
                 RecordLayout {
@@ -277,7 +304,7 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
             );
         }
     }
-    map
+    Ok(map)
 }
 
 pub(super) fn split_field_decl(s: &str) -> Option<(String, String)> {

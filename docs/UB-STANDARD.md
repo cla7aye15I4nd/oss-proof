@@ -97,6 +97,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | FN-5 | Call depth exceeding `Mem.maxStackDepth` | outside the standard | `Mem.pushFrame` | `stricter` | — |
 | FN-6 | Scoped `goto` across block scopes (preserves enclosing scopes containing target label, unwinds inner scopes freeing locals, allocates uninitialized locals on entry into newly crossed scopes; jumping into a non-existent label is UB) | 6.8.6.1 | `Semantics.resolveGoto`, `Semantics.findLabel` | `enforced` | `46`, `ub_26` |
 | FN-7 | C11 variadic `va_start`/`va_arg`/`va_copy`/`va_end` (reading past available arguments, uninitialized/ended `va_list`, or mismatched type is UB) | 7.16.1.1 | `OSState.vaLists`, `stepStmt` `.vaArg`, `Libc.Builtins` | `enforced` | `42`, litmus `G3_*` |
+| FN-8 | Reading an object declared without an initialiser after a backward `goto` in the same block has reached its declaration again: the object is indeterminate each time the declaration is reached. Stricter than C in one respect: a pointer to the object taken before the jump dangles after it (in C the object lives on with an indeterminate value) | 6.2.4p6 | `c2lean` (`lower_block_items`): once a label precedes such a declaration in its block, the declaration and the rest of the block are a `Stmt.scope` of their own, which the jump leaves and control re-enters (FN-6); the read is then PTR-14 / PTR-15 | `stricter` | `90`, `ub_29` |
 
 ### 3.5 Allocation
 
@@ -151,6 +152,12 @@ These are not modelled. A theorem says nothing about them.
 - **Stack size in bytes**: only call depth is bounded (FN-5); a single huge frame is not detected.
 - **Translation-time UB and constraint violations**: Clang accepted the translation unit.
 - **VLAs and `alloca`**: `Core.IR` has no construct for them.
+- **What `c2lean` rejects** (audit of 2026-12-10). A construct without a faithful lowering is a translation error, never dropped: the attributes `constructor`, `destructor`, `cleanup`, `ifunc`, `weakref`, `overloadable`, `alias` on an object, and every declaration, type or statement attribute that is not on the accepted list below (`assume`, `vector_size`, `naked`, `transparent_union`, …); an object, parameter or local aligned above the alignment of its type (`_Alignas`, `aligned`, or a typedef that carries such an alignment); a cast kind outside the integer, floating, pointer and atomic conversions (the GNU cast to a union); `__builtin_types_compatible_p` outside an integer constant expression and `__alignof__` of an expression (Clang's AST dump does not carry their value); a record tag completed twice with different layouts in one unit (block-scope redeclaration; two unions with the same members count as one); a static initialiser for an anonymous member of a named union; an `offsetof` from a macro expanded more than once at one source position inside an initialiser list (its member cannot be told apart); an integer, floating or character constant, or an enumerator, whose value the AST does not carry; an identifier shaped like a generated name (`__t<N>`, `__sw<N>_…`, `__param_…`, `__knr_…`, `__static_…`, `__wstr_…`, `__glit_…`); a compiler flag that changes the data model or the arithmetic (`-m32`, `-mx32`, `-funsigned-char`, `-fshort-enums`, `-fshort-wchar`, `-fpack-struct`, `-fgnu89-inline`, `-ffast-math` and its parts, `-fms-extensions`, `-mlong-double-*`, a target other than x86-64). After lowering, every function is checked: each label is defined once, each `goto` has its label, and no local is used both as a register and through its address. Unit tests: `test_constructs_without_a_faithful_lowering_are_rejected`, `test_flags_that_change_the_data_model_are_rejected`.
+- **What `c2lean` accepts without modelling** (audit of 2026-12-10; the list is the allow-list in `check_decl_attrs`, `type_attr_is_neutral`, `attributed_stmt_inner`):
+  - *no effect on the executions the model defines*: inlining, optimisation, diagnostic and sanitizer attributes (`always_inline`, `noinline`, `cold`, `hot`, `unused`, `used`, `deprecated`, `format`, `warn_unused_result`, `nonstring`, `fallthrough`, loop and branch hints, …), `visibility`, `section`, `weak` (a weak definition is linked like any other and the first definition of a symbol wins; exact while no symbol has both a weak and a strong definition, which holds for curl-core: no symbol with external linkage is defined in two of its 605 units), function `alias` (resolved by the lowering), `may_alias` (the model has no type-based aliasing rule), `register`, an `aligned` attribute or `_Alignas` that does not exceed the type's alignment;
+  - *adds undefined behaviour the model does not check, so the model is the more permissive side* ([PLAN.md](PLAN.md) row E10): `_Noreturn` / `noreturn` on a function that returns (6.7.4p8), `nonnull`, `returns_nonnull`, `malloc`, `alloc_size`, `alloc_align`, `assume_aligned`, `const`, `pure`, `counted_by`; `restrict` (also listed above); a struct or union assignment whose operands overlap partially (6.5.16.1p3) is lowered to `memmove` and is defined in the model;
+  - *dropped qualifiers*: `volatile` (PLAN row E7) and `_Atomic` on an object, which is then an object of the unqualified type; `_Thread_local` / `__thread` objects are one object per program (exact while there is one thread; part of PLAN row S5);
+  - *names*: an assembler label on a declaration (`__asm__("name")`) is ignored and the C name is linked; a non-`static` function or object defined in a header (not in the unit's own file) is not translated and a use of it is a call or access of an undefined symbol, which is UB in the model; a typedef that lowers the alignment (`aligned(1)`) leaves objects and accesses with the alignment of the underlying type, where the model is the stricter side; a pointer to a type with raised alignment is accepted and the raised alignment is not checked on access.
 - **Translator, layout, and `long double`**: `c2lean` (`tools/src/c2lean/*.rs`, audited in `[check-tcb]` as Compiler TCB), Clang's AST/record layouts (cross-checked via `constAsserts` against `sizeofTy`/`alignofTy`/`fieldLayout?`), and `long double` mapped to LP64 IEEE-754 `f64` are trusted. (2-arg `open` failure `errno` heaplet framing is tracked for P1.)
 
 ## 5. Known Gaps
@@ -160,7 +167,7 @@ G1–G7 and G10 are now closed (G1 `snprintf` args, G2 N3322 `memmove`/`memset`,
 | ID | Gap | Effect | Fix |
 |---|---|---|---|
 | G8 | Some obscure C/GNU/POSIX externals (`alloca`, `strtok`, `sin`, `__builtin_strcpy`, etc.) remain unmodelled in `Libc.call` (416 externals are currently modelled) | Incomplete: a subset of corpus programs stop at such a call | Add remaining standard externals to `Libc/` under section 8 |
-| G9 | Remaining strict/untriaged UB reports on the extended Cerberus/GCC-torture corpus (201 total extra UB reports across 1,606 runnable tests, including G8 + FN-4) | Incomplete only; 0 value mismatches and 0 missed UB | Continue triaging remaining corpus cases into section 3 rows or fixes |
+| G9 | Remaining strict/untriaged UB reports on the extended Cerberus/GCC-torture corpus (195 extra UB reports across 1,624 runnable tests on 2026-12-10, including G8 + FN-4) | Incomplete only; 0 value mismatches and 0 missed UB | Continue triaging remaining corpus cases into section 3 rows or fixes |
 
 ## 6. How the Model Is Tested
 
@@ -178,14 +185,14 @@ upstream `curl/tests/runtests.pl`.
 
 | Suite | In the gate | Result on 2026-12-10 |
 |---|---|---|
-| `Tests.SemanticsLitmus` and the linker litmus of `cproof test-sem` | `lake test` | 79/79 |
-| Local corpus `tests/sem-diff/` (81 programs), where any disagreement or extra UB fails | `lake test` | 81/81 (exit status + `stdout` + UB) |
-| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,621 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,414 agree with Clang (1,280 value+`stdout`, 105 UB, 28 stricter, 1 N3322), 0 mismatches, 0 missed UB, 198 extra UB, 9 out of fuel (Lean eval: 26.1 s) |
+| `Tests.SemanticsLitmus` and the two linker litmus cases of `cproof test-sem` | `lake test` | 80/80 |
+| Local corpus `tests/sem-diff/` (93 programs), where any disagreement or extra UB fails | `lake test` | 93/93 (exit status + `stdout` + UB) |
+| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,624 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,420 agree with Clang (1,285 value+`stdout`, 105 UB, 29 stricter, 1 N3322), 0 mismatches, 0 missed UB, 195 extra UB, 9 out of fuel (Lean eval: 27.4 s). 42 programs are not translated (33 before the audit of 2026-12-10: the translator now rejects 7 with an over-aligned object, 1 GNU cast to a union and 1 block-scope redefinition of a record tag; 6 of the 9 agreed with Clang before, 3 were extra UB) |
 | `curl`'s own test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) on curl-core, the pinned reference image | CI `curl-core-build` (`1..19`) & 8-shard `curl-core-diff` matrix | 879 of 894 tests pass locally; the 15 others are listed by cause in [PLAN.md](PLAN.md) Phase 4 and excluded in CI |
 | The same on `curl-full` (upstream head, glibc headers, every protocol) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs linked with the glibc bridge `Musl.Glibc` and `Musl.All` |
 
 On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
-and the model misses fails the gate. There are none. The 199 extra UB reports do not fail the gate;
+and the model misses fails the gate. There are none. The 195 extra UB reports do not fail the gate;
 they combine unmodelled externals (G8), non-`void` fall-through (FN-4, `stricter`), and remaining G9
 strictness items.
 

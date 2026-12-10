@@ -2,11 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::ctype::{int_kind_of, type_from_node};
+use super::ctype::{int_kind_of, parse_ctype_with, type_from_node};
+
 use super::ir::{is_const_ty, CTy, Expr, GlobalDef, LocalDecl, Stmt};
 use super::json::JsonValue;
 use super::lower_expr::normalize_int_for_kind;
-use super::lower_init::FnLowerCtx;
+use super::lower_init::{check_object_attrs, check_user_ident, FnLowerCtx};
+
+
 use super::lower_tu::{collect_tags_in_ty, eval_const_expr, find_var_init};
 
 fn stmt_has_top_continue(node: &JsonValue) -> bool {
@@ -31,7 +34,50 @@ fn has_any_switch_label(node: &JsonValue) -> bool {
     }
 }
 
+/// The statement an `AttributedStmt` wraps, after checking its attributes. Only attributes
+/// without meaning for the execution are accepted (`fallthrough`, branch and loop hints).
+/// `assume` makes a false operand undefined behaviour and is rejected, as is every attribute
+/// not listed: an attribute is never dropped unseen.
+fn attributed_stmt_inner(node: &JsonValue) -> Result<Option<&JsonValue>, String> {
+    let children = node.get_array("inner").unwrap_or(&[]);
+    for c in children {
+        match c.get_str("kind").unwrap_or("") {
+            "FallThroughAttr" | "LikelyAttr" | "UnlikelyAttr" | "LoopHintAttr" | "NoMergeAttr"
+            | "NoInlineAttr" | "AlwaysInlineAttr" => {}
+            k if k.ends_with("Attr") => {
+                return Err(format!("statement attribute `{k}` is not supported"));
+            }
+            _ => {}
+        }
+    }
+    Ok(children.last().filter(|c| !c.get_str("kind").unwrap_or("").ends_with("Attr")))
+}
+
+/// Whether `node` is a declaration statement with an automatic object that has no initialiser.
+fn declares_without_initialiser(node: &JsonValue) -> bool {
+    node.get_str("kind") == Some("DeclStmt")
+        && node.get_array("inner").unwrap_or(&[]).iter().any(|d| {
+            d.get_str("kind") == Some("VarDecl")
+                && !matches!(d.get_str("storageClass"), Some("static" | "extern"))
+                && find_var_init(d).is_none()
+        })
+}
+
+/// Whether a `goto` label is defined anywhere inside `node`.
+fn contains_label(node: &JsonValue) -> bool {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        if n.get_str("kind") == Some("LabelStmt") {
+            return true;
+        }
+        stack.extend(n.get_array("inner").unwrap_or(&[]));
+    }
+    false
+}
+
 fn label_wraps_switch_case(node: &JsonValue) -> bool {
+
+
     let mut cur = node;
     loop {
         match cur.get_str("kind").unwrap_or("") {
@@ -108,11 +154,95 @@ fn switch_needs_general_lowering(body_node: &JsonValue) -> bool {
     }
 }
 
+/// The integer type Clang gives an enumeration on x86-64 (C17 6.7.2.2p4 leaves the choice to the
+/// implementation): a fixed underlying type if one is written; otherwise `unsigned int` when no
+/// enumerator is negative and `int` when one is, widened to (`unsigned`) `long` when a value does
+/// not fit in 32 bits; for a `packed` enumeration the narrowest of the 8-, 16-, 32- and 64-bit types.
+fn enum_underlying_type(
+    decl: &JsonValue,
+    values: &[i128],
+    typedefs: &HashMap<String, CTy>,
+) -> Result<CTy, String> {
+    if let Some(fixed) = decl.get("fixedUnderlyingType") {
+        let qt = fixed
+            .get_str("desugaredQualType")
+            .or_else(|| fixed.get_str("qualType"))
+            .ok_or("enumeration with a fixed underlying type that has no name")?;
+        return match parse_ctype_with(qt, typedefs)? {
+            t @ CTy::Int(_) => Ok(t),
+            other => Err(format!("enumeration with underlying type {other:?} is not supported")),
+        };
+    }
+    let mut packed = false;
+    for c in decl.get_array("inner").unwrap_or(&[]) {
+        match c.get_str("kind").unwrap_or("") {
+            "PackedAttr" => packed = true,
+            "DeprecatedAttr" | "UnavailableAttr" | "UnusedAttr" | "FlagEnumAttr"
+            | "EnumExtensibilityAttr" | "VisibilityAttr" | "AnnotateAttr" => {}
+            k if k.ends_with("Attr") => {
+                return Err(format!("attribute `{k}` on an enumeration is not supported"));
+            }
+            _ => {}
+        }
+    }
+    let min = values.iter().copied().min().unwrap_or(0);
+    let max = values.iter().copied().max().unwrap_or(0);
+    let fits = |lo: i128, hi: i128| lo <= min && max <= hi;
+    let kind = if min < 0 {
+        if packed && fits(i8::MIN as i128, i8::MAX as i128) {
+            "i8"
+        } else if packed && fits(i16::MIN as i128, i16::MAX as i128) {
+            "i16"
+        } else if fits(i32::MIN as i128, i32::MAX as i128) {
+            "i32"
+        } else if fits(i64::MIN as i128, i64::MAX as i128) {
+            "i64"
+        } else {
+            return Err("enumeration whose values fit no 64-bit integer type".to_string());
+        }
+    } else if packed && max <= u8::MAX as i128 {
+        "u8"
+    } else if packed && max <= u16::MAX as i128 {
+        "u16"
+    } else if max <= u32::MAX as i128 {
+        "u32"
+    } else if max <= u64::MAX as i128 {
+        "u64"
+    } else {
+        return Err("enumeration whose values fit no 64-bit integer type".to_string());
+    };
+    Ok(CTy::Int(kind))
+}
+
+/// Record `ty` as the type of the enumeration that type strings name `key`. Two enumerations
+/// with one key and different types make the key ambiguous: a use of it is then an error.
+fn register_enum_type(key: String, ty: &CTy, typedefs: &mut HashMap<String, CTy>) {
+    let conflict = format!("__enum_conflict:{key}");
+    if typedefs.contains_key(&conflict) {
+        return;
+    }
+    match typedefs.get(&key) {
+        Some(old) if old != ty => {
+            typedefs.remove(&key);
+            typedefs.insert(conflict, CTy::Void);
+        }
+        _ => {
+            typedefs.insert(key, ty.clone());
+        }
+    }
+}
+
+/// One walk over the whole AST (file scope, records and function bodies): the ids of bit-field
+/// members, the value of every enumeration constant, and the integer type of every enumeration
+/// (under its declaration id, its tag, and for an untagged one the position Clang names it by).
+/// `enum_pos` is `clang_ast::node_positions(root, "EnumDecl")`.
 pub(super) fn collect_bitfield_and_enum_ids(
     root: &JsonValue,
+    enum_pos: &HashMap<String, (u64, u64)>,
     bitfields: &mut HashSet<String>,
     enum_consts: &mut HashMap<String, i128>,
-) {
+    typedefs: &mut HashMap<String, CTy>,
+) -> Result<(), String> {
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         match node.get_str("kind").unwrap_or("") {
@@ -125,22 +255,40 @@ pub(super) fn collect_bitfield_and_enum_ids(
             }
             "EnumDecl" => {
                 let mut next_val: i128 = 0;
+                let mut values = Vec::new();
                 for c in node.get_array("inner").unwrap_or(&[]) {
                     if c.get_str("kind") == Some("EnumConstantDecl") {
                         if let Some(cname) = c.get_str("name") {
                             if let Some(init) = find_var_init(c) {
-                                let empty_td = HashMap::new();
                                 let empty_lay = HashMap::new();
                                 let empty_off = HashMap::new();
-                                if let Some(v) = eval_const_expr(init, enum_consts, &empty_td, &empty_lay, &empty_off) {
-                                    next_val = v;
-                                }
+                                next_val = eval_const_expr(init, enum_consts, typedefs, &empty_lay, &empty_off)
+                                    .ok_or_else(|| {
+                                        format!("enumeration constant `{cname}`: its value cannot be evaluated")
+                                    })?;
                             }
                             if let Some(cid) = c.get_str("id") {
                                 enum_consts.insert(format!("__id:{cid}"), next_val);
                             }
                             enum_consts.insert(cname.to_string(), next_val);
+                            values.push(next_val);
                             next_val += 1;
+                        }
+                    }
+                }
+                // A declaration without enumerators (`enum E;`, `enum E x;`) defines no type.
+                if !values.is_empty() || node.get("fixedUnderlyingType").is_some() {
+                    let ty = enum_underlying_type(node, &values, typedefs)?;
+                    let id = node.get_str("id").unwrap_or("");
+                    typedefs.insert(format!("__enum_id:{id}"), ty.clone());
+                    match node.get_str("name") {
+                        Some(name) if !name.is_empty() => {
+                            register_enum_type(format!("enum {name}"), &ty, typedefs);
+                        }
+                        _ => {
+                            if let Some((line, col)) = enum_pos.get(id) {
+                                register_enum_type(format!("__enum_at:{line}:{col}"), &ty, typedefs);
+                            }
                         }
                     }
                 }
@@ -153,10 +301,11 @@ pub(super) fn collect_bitfield_and_enum_ids(
             }
         }
     }
+    Ok(())
 }
 
 impl<'a> FnLowerCtx<'a> {
-    fn lower_scoped<F>(&mut self, f: F) -> Result<Stmt, String>
+    pub(super) fn lower_scoped<F>(&mut self, f: F) -> Result<Stmt, String>
     where
         F: FnOnce(&mut Self) -> Result<Stmt, String>,
     {
@@ -177,8 +326,8 @@ impl<'a> FnLowerCtx<'a> {
                 if self.addr_taken.contains(&loc.name) {
                     loc.is_address_taken = true;
                 }
-                // Keep non-address-taken ANF register temporaries (`__t*`) at function level.
-                if !loc.is_address_taken && loc.name.starts_with("__t") {
+                // Keep the generated register temporaries at function level.
+                if !loc.is_address_taken && self.gen_temps.contains(&loc.name) {
                     self.locals.push(loc);
                 } else {
                     block_locals.push(loc);
@@ -212,20 +361,39 @@ impl<'a> FnLowerCtx<'a> {
     }
 
     pub(super) fn lower_compound(&mut self, node: &JsonValue, is_root: bool) -> Result<Stmt, String> {
+        let items = node.get_array("inner").unwrap_or(&[]);
         if is_root {
-            let mut out = Vec::new();
-            for c in node.get_array("inner").unwrap_or(&[]) {
-                out.push(self.lower_stmt(c)?);
-            }
-            return Ok(Stmt::seq_all(out));
+            return self.lower_block_items(items);
         }
-        self.lower_scoped(|this| {
-            let mut out = Vec::new();
-            for c in node.get_array("inner").unwrap_or(&[]) {
-                out.push(this.lower_stmt(c)?);
+        self.lower_scoped(|this| this.lower_block_items(items))
+    }
+
+    /// The statements of one block, in order.
+    ///
+    /// An object declared without an initialiser becomes indeterminate each time its
+    /// declaration is reached (C17 6.2.4p6). A `Core.Stmt.scope` gives its locals a fresh,
+    /// uninitialised state on entry, which covers a declaration reached again by a loop: the
+    /// body is a block entered anew. A backward `goto` to a label earlier in the same block
+    /// reaches the declaration again without leaving the block. So when a label precedes such a
+    /// declaration, the declaration and the rest of the block get a scope of their own: the jump
+    /// leaves it and falls back into it, and the old value is gone. (A pointer to the object
+    /// taken before the jump then dangles, which is stricter than C: the object itself lives on.)
+    fn lower_block_items(&mut self, items: &[JsonValue]) -> Result<Stmt, String> {
+        let mut out = Vec::new();
+        let mut label_seen = false;
+        for (i, c) in items.iter().enumerate() {
+            if label_seen && declares_without_initialiser(c) {
+                out.push(self.lower_scoped(|this| {
+                    let first = this.lower_stmt(c)?;
+                    let rest = this.lower_block_items(&items[i + 1..])?;
+                    Ok(Stmt::seq_all(vec![first, rest]))
+                })?);
+                return Ok(Stmt::seq_all(out));
             }
-            Ok(Stmt::seq_all(out))
-        })
+            out.push(self.lower_stmt(c)?);
+            label_seen = label_seen || contains_label(c);
+        }
+        Ok(Stmt::seq_all(out))
     }
 
     fn collect_switch_cases(
@@ -298,12 +466,10 @@ impl<'a> FnLowerCtx<'a> {
     ) -> Result<(), String> {
         let kind = node.get_str("kind").unwrap_or("");
         match kind {
-            "AttributedStmt" => {
-                if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
-                    return self.lower_switch_item(last, cond_kind, cases);
-                }
-                Ok(())
-            }
+            "AttributedStmt" => match attributed_stmt_inner(node)? {
+                Some(last) => self.lower_switch_item(last, cond_kind, cases),
+                None => Ok(()),
+            },
             "CaseStmt" => {
                 let cs = node.get_array("inner").ok_or("CaseStmt empty")?;
                 if cs.len() < 2 {
@@ -333,7 +499,8 @@ impl<'a> FnLowerCtx<'a> {
                 Ok(())
             }
             "LabelStmt" => {
-                let lbl = node.get_str("name").unwrap_or("L_unknown").to_string();
+                let lbl = self.label_name(node, "declId")?;
+                check_user_ident(&lbl, "label")?;
                 if let Some(sub) = node.get_array("inner").and_then(|v| v.first()) {
                     if label_wraps_switch_case(sub) {
                         let start_idx = cases.len();
@@ -385,13 +552,10 @@ impl<'a> FnLowerCtx<'a> {
                     Ok(Stmt::Skip)
                 }
             }
-            "AttributedStmt" => {
-                if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
-                    self.lower_stmt(last)
-                } else {
-                    Ok(Stmt::Skip)
-                }
-            }
+            "AttributedStmt" => match attributed_stmt_inner(node)? {
+                Some(last) => self.lower_stmt(last),
+                None => Ok(Stmt::Skip),
+            },
             "CompoundStmt" => self.lower_compound(node, false),
             "DeclStmt" => {
                 let mut out = Vec::new();
@@ -400,7 +564,9 @@ impl<'a> FnLowerCtx<'a> {
                         continue;
                     }
                     let name = d.get_str("name").ok_or("VarDecl missing name")?.to_string();
+                    check_user_ident(&name, "local")?;
                     let ty = type_from_node(d, self.typedefs)?;
+                    check_object_attrs(d, &ty, self.layouts, self.typedefs, "local")?;
                     collect_tags_in_ty(&ty, self.used_tags);
                     // Block-scope `extern` declaration re-exposes the file-scope symbol,
                     // unmasking any outer local or function-local `static` of the same name.
@@ -755,23 +921,10 @@ impl<'a> FnLowerCtx<'a> {
             }
             "BreakStmt" => Ok(Stmt::Break),
             "ContinueStmt" => Ok(Stmt::Continue),
-            "GotoStmt" => {
-                let lbl = node
-                    .get_str("name")
-                    .map(|s| s.to_string())
-                    .or_else(|| {
-                        node.get_str("targetLabelDeclId").map(|id| {
-                            self.label_names
-                                .get(id)
-                                .cloned()
-                                .unwrap_or_else(|| id.to_string())
-                        })
-                    })
-                    .unwrap_or_else(|| "L_unknown".to_string());
-                Ok(Stmt::Goto(lbl))
-            }
+            "GotoStmt" => Ok(Stmt::Goto(self.label_name(node, "targetLabelDeclId")?)),
             "LabelStmt" => {
-                let lbl = node.get_str("name").unwrap_or("L_unknown").to_string();
+                let lbl = self.label_name(node, "declId")?;
+                check_user_ident(&lbl, "label")?;
                 let child = node
                     .get_array("inner")
                     .and_then(|v| v.first())

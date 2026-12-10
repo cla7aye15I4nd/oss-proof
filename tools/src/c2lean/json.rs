@@ -273,7 +273,8 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<JsonValue, String> {
     root.ok_or_else(|| "JSON empty input".to_string())
 }
 
-#[allow(dead_code)]
+/// Parse a JSON document held in memory (the differential-test drivers read their batch and
+/// summary files with it; the translator itself streams Clang's output through `parse_bytes`).
 pub fn parse_str(input: &str) -> Result<JsonValue, String> {
     parse_bytes(input.as_bytes())
 }

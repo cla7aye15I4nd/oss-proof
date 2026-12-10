@@ -6,10 +6,25 @@ use super::ir::{CTy, RecordLayout};
 use super::json::JsonValue;
 use super::layout::sanitize_record_tag;
 
+/// Whether a type attribute (the text between `__attribute__((` and `))`) leaves the
+/// representation of the type and the meaning of its values unchanged. `vector_size`,
+/// `address_space`, calling conventions with another `va_list` and every attribute not listed
+/// do not, or are not known to.
+fn type_attr_is_neutral(text: &str) -> bool {
+    let name = text.split(['(', ',', ' ']).next().unwrap_or("").trim();
+    let name = name.strip_prefix("__").and_then(|n| n.strip_suffix("__")).unwrap_or(name);
+    matches!(
+        name,
+        "noreturn" | "cdecl" | "sysv_abi" | "nothrow" | "const" | "pure" | "unused" | "deprecated"
+            | "warn_unused_result" | "format" | "may_alias" | "noescape" | "counted_by"
+    )
+}
+
 /// Remove C qualifiers ignored by Core-IR (`restrict`, `__restrict`, `volatile`)
 /// strictly at identifier token boundaries so `*restrict` is stripped while `struct restrict_t` stays intact.
 /// Note: `_Atomic` is intentionally NOT stripped since it can change size/alignment/semantics.
-fn strip_c_qualifiers(raw: &str) -> String {
+/// A type attribute is removed only if `type_attr_is_neutral`; any other is an error.
+fn strip_c_qualifiers(raw: &str) -> Result<String, String> {
     let bytes = raw.as_bytes();
     let mut out = String::with_capacity(raw.len());
     let mut i = 0;
@@ -29,6 +44,7 @@ fn strip_c_qualifiers(raw: &str) -> String {
                     i += 1;
                 }
                 if i < bytes.len() && bytes[i] == b'(' {
+                    let attr_start = i;
                     let mut depth = 0usize;
                     while i < bytes.len() {
                         match bytes[i] {
@@ -43,6 +59,14 @@ fn strip_c_qualifiers(raw: &str) -> String {
                             _ => {}
                         }
                         i += 1;
+                    }
+                    let whole = &raw[attr_start..i];
+                    let text = whole
+                        .strip_prefix("((")
+                        .and_then(|t| t.strip_suffix("))"))
+                        .unwrap_or(whole);
+                    if !type_attr_is_neutral(text) {
+                        return Err(format!("type attribute `{text}` in `{raw}` is not supported"));
                     }
                 }
                 continue;
@@ -69,13 +93,14 @@ fn strip_c_qualifiers(raw: &str) -> String {
             i += ch.len_utf8();
         }
     }
-    out.trim().to_string()
+    Ok(out.trim().to_string())
 }
 
 /// Parse a Clang C `qualType` string into `Core.CTy`, resolving typedefs when known.
 /// Returns `Err` on any unrecognized or unsupported C type (never silently falls back to `i32`).
 pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> Result<CTy, String> {
-    let stripped = strip_c_qualifiers(raw);
+    let stripped = strip_c_qualifiers(raw)?;
+
     let s = stripped.as_str();
 
     // `_Atomic(T)` wrapper
@@ -304,11 +329,40 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> Result<CT
         return Ok(CTy::Union(sanitize_record_tag(tag)));
     }
     if s.starts_with("enum ") {
-        if let Some(resolved) = typedefs.get(s) {
+        // An untagged enumeration is named by where it is declared: `enum (unnamed at f.c:3:5)`,
+        // inside a record `enum S::(unnamed at f.c:3:5)`.
+        let anon_pos = ["(unnamed at ", "(anonymous at ", "(unnamed enum at "]
+            .iter()
+            .find_map(|m| s.find(m).map(|i| &s[i + m.len()..]))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .and_then(|loc| {
+                let mut it = loc.rsplitn(3, ':');
+                let col = it.next()?.parse::<u64>().ok()?;
+                let line = it.next()?.parse::<u64>().ok()?;
+                Some(format!("__enum_at:{line}:{col}"))
+            });
+        let is_anon = s.contains(" at ") && s.ends_with(')');
+        let key = match (&anon_pos, is_anon) {
+            (Some(k), _) => k.clone(),
+            (None, true) => return Err(format!("cannot tell which enumeration `{s}` names")),
+            (None, false) => s.to_string(),
+        };
+        if typedefs.contains_key(&format!("__enum_conflict:{key}")) {
+            return Err(format!(
+                "enumeration type `{s}` names two enumerations with different underlying types"
+            ));
+        }
+        if let Some(resolved) = typedefs.get(&key) {
             return Ok(resolved.clone());
         }
+        if is_anon {
+            return Err(format!("enumeration type `{s}` has no definition in this translation unit"));
+        }
+        // A tag that is only declared (`enum E;`, a GNU extension): no object of the type can
+        // exist, only pointers to it, and all enumeration pointers have one representation.
         return Ok(CTy::Int("u32"));
     }
+
 
     if let Some(resolved) = typedefs.get(s) {
         return Ok(resolved.clone());

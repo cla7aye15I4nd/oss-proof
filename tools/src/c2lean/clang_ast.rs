@@ -507,6 +507,9 @@ struct OffsetOfLoc {
     line: u64,
     col: u64,
     byte_off: u64,
+    /// Inside an `InitListExpr`: Clang dumps the semantic form of an initialiser list, whose
+    /// elements are in member order, not in the order the designators were written.
+    in_init_list: bool,
 }
 
 fn track_ast_loc(
@@ -514,15 +517,22 @@ fn track_ast_loc(
     kind: &str,
     cur_file: &mut Option<String>,
     cur_line: &mut Option<u64>,
+    init_depth: &mut usize,
     out: &mut Vec<OffsetOfLoc>,
 ) {
     match node {
         JsonValue::Array(items) => {
             for c in items {
-                track_ast_loc(c, kind, cur_file, cur_line, out);
+                track_ast_loc(c, kind, cur_file, cur_line, init_depth, out);
             }
         }
         JsonValue::Object(entries) => {
+            if node.get_str("kind") == Some("InitListExpr") {
+                *init_depth += 1;
+                track_ast_fields(entries, kind, cur_file, cur_line, init_depth, out);
+                *init_depth -= 1;
+                return;
+            }
             let is_offsetof = node.get_str("kind") == Some(kind);
             if is_offsetof {
                 let id = node.get_str("id").unwrap_or("").to_string();
@@ -537,7 +547,7 @@ fn track_ast_loc(
                     if k == "range" {
                         if let Some(rentries) = v.as_object() {
                             for (rk, rv) in rentries {
-                                track_ast_loc(rv, kind, cur_file, cur_line, out);
+                                track_ast_loc(rv, kind, cur_file, cur_line, init_depth, out);
                                 if rk == "begin" {
                                     begin_file = cur_file.clone();
                                     begin_line = *cur_line;
@@ -556,7 +566,7 @@ fn track_ast_loc(
                             *cur_line = Some(l as u64);
                         }
                     } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
-                        track_ast_loc(v, kind, cur_file, cur_line, out);
+                        track_ast_loc(v, kind, cur_file, cur_line, init_depth, out);
                     }
                 }
                 out.push(OffsetOfLoc {
@@ -565,31 +575,54 @@ fn track_ast_loc(
                     line: begin_line.unwrap_or(0),
                     col,
                     byte_off,
+                    in_init_list: *init_depth > 0,
                 });
                 return;
             }
-            for (k, v) in entries {
-                if k == "includedFrom" {
-                    continue;
-                }
-                if k == "file" {
-                    if let Some(s) = v.as_str() {
-                        *cur_file = Some(s.to_string());
-                    }
-                } else if k == "line" {
-                    if let Some(l) = v.as_i64() {
-                        *cur_line = Some(l as u64);
-                    }
-                } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
-                    track_ast_loc(v, kind, cur_file, cur_line, out);
-                }
-            }
+            track_ast_fields(entries, kind, cur_file, cur_line, init_depth, out);
         }
         _ => {}
     }
 }
 
+/// The fields of one AST object that is not itself of the tracked kind: follow the current file
+/// and line, and descend.
+fn track_ast_fields(
+    entries: &[(String, JsonValue)],
+    kind: &str,
+    cur_file: &mut Option<String>,
+    cur_line: &mut Option<u64>,
+    init_depth: &mut usize,
+    out: &mut Vec<OffsetOfLoc>,
+) {
+    for (k, v) in entries {
+        if k == "includedFrom" {
+            continue;
+        }
+        if k == "file" {
+            if let Some(s) = v.as_str() {
+                *cur_file = Some(s.to_string());
+            }
+        } else if k == "line" {
+            if let Some(l) = v.as_i64() {
+                *cur_line = Some(l as u64);
+            }
+        } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
+            track_ast_loc(v, kind, cur_file, cur_line, init_depth, out);
+        }
+    }
+}
+
+/// Line and column where each AST node of `kind` begins, by node id. Clang prints a line only
+/// when it differs from the previous location it printed, so the whole tree is walked in order.
+pub fn node_positions(ast: &JsonValue, kind: &str) -> HashMap<String, (u64, u64)> {
+    let mut locs = Vec::new();
+    track_ast_loc(ast, kind, &mut None, &mut None, &mut 0, &mut locs);
+    locs.into_iter().map(|l| (l.id, (l.line, l.col))).collect()
+}
+
 fn parse_line_marker(line: &str) -> Option<(u64, String)> {
+
     let rest = line.strip_prefix("# ")?;
     let mut parts = rest.splitn(2, ' ');
     let num: u64 = parts.next()?.parse().ok()?;
@@ -719,7 +752,7 @@ pub fn erase_noop_asm(clang: &str, extra: &[String], c_file: &str, ast: &mut Jso
     let mut locs: Vec<OffsetOfLoc> = Vec::new();
     let mut cur_file: Option<String> = None;
     let mut cur_line: Option<u64> = None;
-    track_ast_loc(ast, "GCCAsmStmt", &mut cur_file, &mut cur_line, &mut locs);
+    track_ast_loc(ast, "GCCAsmStmt", &mut cur_file, &mut cur_line, &mut 0, &mut locs);
     if locs.is_empty() {
         return;
     }
@@ -789,7 +822,7 @@ pub fn offsetof_args(
     let mut locs: Vec<OffsetOfLoc> = Vec::new();
     let mut cur_file: Option<String> = None;
     let mut cur_line: Option<u64> = None;
-    track_ast_loc(ast, "OffsetOfExpr", &mut cur_file, &mut cur_line, &mut locs);
+    track_ast_loc(ast, "OffsetOfExpr", &mut cur_file, &mut cur_line, &mut 0, &mut locs);
     if locs.is_empty() {
         return HashMap::new();
     }
@@ -804,46 +837,70 @@ pub fn offsetof_args(
     let pre = String::from_utf8_lossy(&output.stdout);
     let parsed = scan_preprocessed_offsetofs_with_locs(&pre);
 
-    // Group AST OffsetOfExprs by `(file, line)` and sort each bucket by `(col, byte_off)`.
-    let mut ast_groups: HashMap<(String, u64), Vec<usize>> = HashMap::new();
-    for (idx, loc) in locs.iter().enumerate() {
-        ast_groups
-            .entry((loc.file.clone(), loc.line))
-            .or_default()
-            .push(idx);
-    }
-    let mut pre_groups: HashMap<(String, u64), Vec<Option<(String, String)>>> = HashMap::new();
-    let mut flat_pre: Vec<Option<(String, String)>> = Vec::with_capacity(parsed.len());
-    for (file, line, entry) in parsed {
-        flat_pre.push(entry.clone());
-        pre_groups.entry((file, line)).or_default().push(entry);
-    }
+    let positions: Vec<AstOffsetOf> = locs
+        .into_iter()
+        .map(|l| AstOffsetOf {
+            id: l.id,
+            file: l.file,
+            line: l.line,
+            pos: (l.col, l.byte_off),
+            in_init_list: l.in_init_list,
+        })
+        .collect();
+    match_offsetofs(&positions, &parsed)
+}
 
+/// One `OffsetOfExpr` of the AST: where it begins (for one that comes from a macro, where the
+/// outermost macro is used) and whether it is an element of an initialiser list.
+pub struct AstOffsetOf {
+    pub id: String,
+    pub file: String,
+    pub line: u64,
+    pub pos: (u64, u64),
+    pub in_init_list: bool,
+}
+
+/// Pair every `OffsetOfExpr` with the `(type, member)` text of a `__builtin_offsetof` in the
+/// preprocessed source. Both sides are grouped by `(file, line)`; a group pairs only if both have
+/// the same number of entries, AST side ordered by position. Several `offsetof`s that one macro
+/// use expands to share a position: the AST lists them in evaluation order, which is the text
+/// order except inside an initialiser list (dumped in member order, C17 6.7.9p19 designators).
+/// There they pair only if their texts are all the same. An `OffsetOfExpr` that cannot be paired
+/// for certain is left out, and lowering it is an error: it is never given a guessed member.
+pub fn match_offsetofs(
+    ast: &[AstOffsetOf],
+    text: &[(String, u64, Option<(String, String)>)],
+) -> HashMap<String, (String, String)> {
+    let mut ast_groups: HashMap<(&str, u64), Vec<&AstOffsetOf>> = HashMap::new();
+    for a in ast {
+        ast_groups.entry((a.file.as_str(), a.line)).or_default().push(a);
+    }
+    let mut pre_groups: HashMap<(&str, u64), Vec<&Option<(String, String)>>> = HashMap::new();
+    for (file, line, entry) in text {
+        pre_groups.entry((file.as_str(), *line)).or_default().push(entry);
+    }
     let mut out: HashMap<String, (String, String)> = HashMap::new();
-    let mut matched_all = true;
-    for (key, mut idxs) in ast_groups {
-        idxs.sort_by_key(|&i| (locs[i].col, locs[i].byte_off));
-        if let Some(entries) = pre_groups.get(&key) {
-            if entries.len() == idxs.len() {
-                for (i, ent) in idxs.into_iter().zip(entries.iter()) {
+    for (key, mut nodes) in ast_groups {
+        nodes.sort_by_key(|a| a.pos);
+        let Some(entries) = pre_groups.get(&key).filter(|e| e.len() == nodes.len()) else {
+            continue;
+        };
+        let mut start = 0;
+        while start < nodes.len() {
+            let mut end = start + 1;
+            while end < nodes.len() && nodes[end].pos == nodes[start].pos {
+                end += 1;
+            }
+            let same_text = entries[start..end].iter().all(|e| *e == entries[start]);
+            let text_order = nodes[start..end].iter().all(|a| !a.in_init_list);
+            if same_text || text_order {
+                for (a, ent) in nodes[start..end].iter().zip(&entries[start..end]) {
                     if let Some(pair) = ent {
-                        out.insert(locs[i].id.clone(), pair.clone());
+                        out.insert(a.id.clone(), pair.clone());
                     }
                 }
-                continue;
             }
-        }
-        matched_all = false;
-    }
-    if matched_all {
-        return out;
-    }
-    // Fallback when macro location metadata did not align 1:1 with `-E` markers.
-    if flat_pre.len() == locs.len() {
-        for (loc, ent) in locs.iter().zip(flat_pre.into_iter()) {
-            if let Some(pair) = ent {
-                out.entry(loc.id.clone()).or_insert(pair);
-            }
+            start = end;
         }
     }
     out

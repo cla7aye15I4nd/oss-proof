@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use super::ctype::{int_kind_of, parse_ctype_with, sizeof_ctype, type_from_node};
+use super::ctype::{alignof_ctype, int_kind_of, parse_ctype_with, sizeof_ctype, type_from_node};
+
 use super::ir::{
     is_const_ty, CTy, Expr, FnProto, GlobalDef, GlobalInit, InitSlot, LocalDecl, RecordField,
     RecordLayout, Stmt,
@@ -40,12 +41,194 @@ pub(super) struct FnLowerCtx<'a> {
     pub(super) switch_label_maps: Vec<HashMap<String, String>>,
     pub(super) opaque_vals: Vec<Expr>,
     pub(super) temp_scopes: Vec<Vec<LocalDecl>>,
+    /// The temporaries the lowering made. The registers among them (`fresh_tmp`) are always
+    /// assigned before they are read and are kept at function level. Told apart from C locals
+    /// by this set, never by the spelling of a name.
+    pub(super) gen_temps: HashSet<String>,
+}
+
+/// A C identifier must not have the shape of a name the translator generates: `__t<N>`
+/// (temporaries), `__param_*` / `__knr_*` (incoming parameters), `__static_*` / `__wstr_*` /
+/// `__glit_*` (hoisted objects), `__sw<N>_*` (switch labels). Such an identifier is rejected;
+/// renaming it silently would make two objects one.
+pub(super) fn check_user_ident(name: &str, what: &str) -> Result<(), String> {
+    let digits_then = |rest: &str, tail: &str| {
+        let n = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+        n > 0 && rest[n..].starts_with(tail) && (!tail.is_empty() || n == rest.len())
+    };
+    let generated = name.strip_prefix("__t").map(|r| digits_then(r, "")).unwrap_or(false)
+        || name.strip_prefix("__sw").map(|r| digits_then(r, "_")).unwrap_or(false)
+        || ["__param_", "__knr_", "__static_", "__wstr_", "__glit_"].iter().any(|p| name.starts_with(p));
+    if generated {
+        Err(format!("{what} `{name}` has the form of a name the translator generates"))
+    } else {
+        Ok(())
+    }
+}
+
+/// The member of a union that an initialiser list initialises.
+enum UnionTarget<'s> {
+    /// A named member, by index into the record's flattened field list.
+    Field(usize),
+    /// An anonymous struct or union member.
+    Anon(&'s InitSlot),
+}
+
+/// Which member the `InitListExpr` `list` of a union initialises (C17 6.7.9p17: the first named
+/// member, or the designated one). Clang records it as `field`; an anonymous member has no name
+/// there, so it can be told only when the union has exactly one anonymous member. `slots` are
+/// the union's members, `fields` the flattened fields of the enclosing named record.
+fn union_init_target<'s>(
+    list: &JsonValue,
+    fields: &[RecordField],
+    slots: &'s [InitSlot],
+) -> Result<UnionTarget<'s>, String> {
+    let first = || match slots.first() {
+        Some(InitSlot::Field(idx)) => Ok(UnionTarget::Field(*idx)),
+        Some(anon) => Ok(UnionTarget::Anon(anon)),
+        None => Err("initialiser for a union without members".to_string()),
+    };
+    let Some(field) = list.get("field") else {
+        return first();
+    };
+    match field.get_str("name").filter(|n| !n.is_empty()) {
+        Some(name) => slots
+            .iter()
+            .find_map(|s| match s {
+                InitSlot::Field(idx) if fields[*idx].name == name => Some(UnionTarget::Field(*idx)),
+                _ => None,
+            })
+            .ok_or_else(|| format!("union initialiser names `{name}`, which is not a member of the union")),
+        None => {
+            let mut anon = slots.iter().filter(|s| matches!(s, InitSlot::AnonRecord { .. }));
+            match (anon.next(), anon.next()) {
+                (Some(one), None) => Ok(UnionTarget::Anon(one)),
+                _ => Err("initialiser for an anonymous member of a union with several anonymous \
+                          members: the AST does not say which one"
+                    .to_string()),
+            }
+        }
+    }
+}
+
+/// Check the attributes of a declaration the translator emits (`what` names it in the error):
+/// a function definition, a file-scope object, a local or a parameter.
+///
+/// Accepted are attributes without effect on the execution the model defines: diagnostics
+/// (`nonstring`, `format`, `deprecated`), inlining and optimisation hints, visibility, section
+/// placement, `weak` and function `alias` (resolved by the lowering and the linker), and the
+/// attributes that only add undefined
+/// behaviour the model does not check (`nonnull`, `returns_nonnull`, `noreturn`, `malloc`,
+/// `alloc_size`, `alloc_align`, `assume_aligned`, `const`, `pure`): for those the model is the
+/// more permissive side, recorded in docs/PLAN.md row E3.
+///
+/// Rejected are attributes that run code the lowering would not run (`constructor`,
+/// `destructor`, `cleanup`), that change which object or function a name denotes (`ifunc`,
+/// `weakref`, `overloadable`, an `alias` on an object), that change the calling convention
+/// (`naked`, `interrupt`, `pass_object_size`), an alignment above that of the object's type
+/// (`over_aligned`, computed by `check_object_attrs`), and every attribute not listed: an
+/// attribute is never dropped unseen.
+pub(super) fn check_decl_attrs(decl: &JsonValue, what: &str, over_aligned: bool) -> Result<(), String> {
+    let name = decl.get_str("name").unwrap_or("?");
+    for c in decl.get_array("inner").unwrap_or(&[]) {
+        let kind = c.get_str("kind").unwrap_or("");
+        if !kind.ends_with("Attr") {
+            continue;
+        }
+        let ok = match kind {
+            "AlwaysInlineAttr" | "NoInlineAttr" | "ColdAttr" | "HotAttr" | "FlattenAttr"
+            | "MinSizeAttr" | "OptimizeNoneAttr" | "ArtificialAttr" | "LeafAttr" | "TargetAttr"
+            | "UnusedAttr" | "UsedAttr" | "RetainAttr" | "DeprecatedAttr" | "UnavailableAttr"
+            | "AvailabilityAttr" | "WarnUnusedResultAttr" | "FormatAttr" | "FormatArgAttr"
+            | "SentinelAttr" | "AnnotateAttr" | "DiagnoseIfAttr" | "NoEscapeAttr"
+            | "VisibilityAttr" | "SectionAttr" | "WeakAttr" | "CommonAttr" | "NoCommonAttr"
+            | "BuiltinAttr" | "NoBuiltinAttr" | "AsmLabelAttr" | "ModeAttr" | "TLSModelAttr"
+            | "NoSanitizeAttr" | "NoInstrumentFunctionAttr" | "DisableSanitizerInstrumentationAttr"
+            | "NoDebugAttr" | "NoStackProtectorAttr" | "NoSplitStackAttr" | "NoProfileFunctionAttr"
+            | "NoThrowAttr" | "ConstAttr" | "PureAttr" | "NonNullAttr" | "ReturnsNonNullAttr"
+            | "RestrictAttr" | "AllocSizeAttr" | "AllocAlignAttr" | "AssumeAlignedAttr"
+            | "NoReturnAttr" | "C11NoReturnAttr" | "ReturnsTwiceAttr" | "MayAliasAttr"
+            | "UninitializedAttr" | "CountedByAttr" | "NonStringAttr" => true,
+            "AliasAttr" => what == "function",
+            "AlignedAttr" => !over_aligned,
+            _ => false,
+        };
+        if !ok {
+            let attr = kind.trim_end_matches("Attr");
+            return Err(if kind == "AlignedAttr" {
+                format!("{what} `{name}` is aligned above the alignment of its type, which the model does not provide")
+            } else {
+                format!("attribute `{attr}` on {what} `{name}` is not supported")
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The alignment an `AlignedAttr` child of `decl` asks for (`_Alignas (N)`, `aligned (N)`); a
+/// bare `aligned` is the largest alignment of the target, 16. `None` without the attribute.
+pub(super) fn requested_alignment(decl: &JsonValue) -> Option<Result<usize, String>> {
+    decl.get_array("inner")?.iter().filter(|c| c.get_str("kind") == Some("AlignedAttr")).map(|a| {
+        match a.get_array("inner").and_then(|v| v.first()) {
+            None => Ok(16),
+            Some(e) if e.get_str("kind").is_none() => Ok(16),
+            Some(e) => e
+                .get_str("value")
+                .and_then(|v| v.parse::<usize>().ok())
+                .ok_or_else(|| "alignment attribute whose value the AST does not carry".to_string()),
+        }
+    }).reduce(|a, b| Ok(a?.max(b?)))
+}
+
+/// The key under which the typedef table records that typedef `name` asks for an alignment
+/// above that of the type it names (`typedef int T __attribute__((aligned(64)))`).
+pub(super) fn over_aligned_typedef_key(name: &str) -> String {
+    format!("__overaligned_typedef:{name}")
+}
+
+/// The typedef name a declared type is spelled with, if it is one: `const T`, `T[4]` give `T`;
+/// a pointer or function type gives none (the pointer itself has its own alignment).
+pub(super) fn spelled_typedef_name(qual_type: &str) -> Option<&str> {
+    let base = qual_type.split('[').next().unwrap_or("").trim();
+    if base.contains(['*', '(']) {
+        return None;
+    }
+    base.split_whitespace()
+        .rfind(|t| !matches!(*t, "const" | "volatile" | "restrict" | "_Atomic" | "__restrict"))
+}
+
+/// `check_decl_attrs` for an object of type `ty` declared by `decl`.
+pub(super) fn check_object_attrs(
+    decl: &JsonValue,
+    ty: &CTy,
+    layouts: &HashMap<String, RecordLayout>,
+    typedefs: &HashMap<String, CTy>,
+    what: &str,
+) -> Result<(), String> {
+    let spelled = decl.get("type").and_then(|t| t.get_str("qualType")).and_then(spelled_typedef_name);
+    if spelled.is_some_and(|n| typedefs.contains_key(&over_aligned_typedef_key(n))) {
+        let name = decl.get_str("name").unwrap_or("?");
+        return Err(format!(
+            "{what} `{name}` is aligned above the alignment of its type, which the model does not provide"
+        ));
+    }
+    let over = match requested_alignment(decl) {
+        None => false,
+        Some(req) => {
+            let natural = alignof_ctype(ty, layouts)
+                .ok_or_else(|| format!("cannot determine alignment of type {ty:?}"))?;
+            req? > natural
+        }
+    };
+    check_decl_attrs(decl, what, over)
 }
 
 impl<'a> FnLowerCtx<'a> {
     pub(super) fn fresh_tmp(&mut self, ty: CTy) -> String {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
+        self.gen_temps.insert(name.clone());
+
         self.local_set.insert(name.clone());
         self.block_decls.insert(name.clone());
         self.locals.push(LocalDecl {
@@ -59,6 +242,7 @@ impl<'a> FnLowerCtx<'a> {
     pub(super) fn fresh_addr_tmp(&mut self, ty: CTy) -> String {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
+        self.gen_temps.insert(name.clone());
         self.local_set.insert(name.clone());
         self.block_decls.insert(name.clone());
         self.addr_taken.insert(name.clone());
@@ -73,6 +257,7 @@ impl<'a> FnLowerCtx<'a> {
     pub(super) fn fresh_addr_tmp_qual(&mut self, ty: CTy) -> String {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
+        self.gen_temps.insert(name.clone());
         self.local_set.insert(name.clone());
         self.block_decls.insert(name.clone());
         self.addr_taken.insert(name.clone());
@@ -87,6 +272,7 @@ impl<'a> FnLowerCtx<'a> {
     pub(super) fn fresh_temp_obj(&mut self, ty: CTy) -> String {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
+        self.gen_temps.insert(name.clone());
         let const_ty = if is_const_ty(&ty) {
             ty
         } else {
@@ -237,11 +423,12 @@ impl<'a> FnLowerCtx<'a> {
     pub(super) fn is_zero_init_node(node: &JsonValue) -> bool {
         match node.get_str("kind").unwrap_or("") {
             "ImplicitValueInitExpr" => true,
-            "IntegerLiteral" => parse_c_int_literal(node.get_str("value").unwrap_or("0")) == 0,
-            "CharacterLiteral" => node.get_i64("value").unwrap_or(0) == 0,
+            "IntegerLiteral" => node.get_str("value").map(parse_c_int_literal) == Some(Ok(0)),
+            "CharacterLiteral" => node.get_i64("value") == Some(0),
             "FloatingLiteral" => node
                 .get_str("value")
-                .map(|s| parse_c_float_bits(s, &CTy::Flt("f64")).1 == 0)
+                .and_then(|s| parse_c_float_bits(s, &CTy::Flt("f64")).ok())
+                .map(|(_, bits)| bits == 0)
                 .unwrap_or(false),
             "ImplicitCastExpr" | "CStyleCastExpr" | "ParenExpr" | "ConstantExpr" => {
                 if node.get_str("castKind") == Some("NullToPointer") {
@@ -252,10 +439,10 @@ impl<'a> FnLowerCtx<'a> {
                     .map(Self::is_zero_init_node)
                     .unwrap_or(false)
             }
-            "InitListExpr" => node
-                .get_array("inner")
-                .map(|v| v.iter().all(Self::is_zero_init_node))
-                .unwrap_or(true),
+            // The elements of a list with an array filler are under `array_filler`, not `inner`
+            // (`init_list_elems`): `{1, 2}` for an `int[4]` member is not a zero initialiser.
+            "InitListExpr" => init_list_elems(node).iter().all(Self::is_zero_init_node),
+
             _ => false,
         }
     }
@@ -403,26 +590,27 @@ impl<'a> FnLowerCtx<'a> {
                             stmts.push(self.emit_memset_zero(addr.clone(), l.size));
                         }
                     }
-                    let fname_opt = init
-                        .get("field")
-                        .and_then(|f| f.get_str("name"))
-                        .map(|s| s.to_string())
-                        .or_else(|| {
-                            lay.as_ref()
-                                .and_then(|l| l.fields.first())
-                                .map(|f| f.name.clone())
-                        });
-                    if let (Some(fname), Some(el)) = (fname_opt, elems.first()) {
-                        if !Self::is_zero_init_node(el) {
-                            let fty = match lay
-                                .as_ref()
-                                .and_then(|l| l.fields.iter().find(|f| f.name == fname))
-                            {
-                                Some(f) => parse_ctype_with(&f.raw_ty, self.typedefs)?,
-                                None => type_from_node(el, self.typedefs)?,
-                            };
-                            let faddr = Expr::FieldAddr(Box::new(addr), tag.clone(), fname);
+                    let (Some(l), Some(el)) = (lay, elems.first()) else {
+                        return Ok(stmts);
+                    };
+                    if Self::is_zero_init_node(el) {
+                        return Ok(stmts);
+                    }
+                    match union_init_target(init, &l.fields, &l.init_tree)? {
+                        UnionTarget::Field(idx) => {
+                            let fld = &l.fields[idx];
+                            let fty = parse_ctype_with(&fld.raw_ty, self.typedefs)?;
+                            let faddr = Expr::FieldAddr(Box::new(addr), tag.clone(), fld.name.clone());
                             stmts.extend(self.lower_init_into_lvalue(faddr, &fty, el, true)?);
+                        }
+                        UnionTarget::Anon(slot) => {
+                            stmts.extend(self.lower_init_slots(
+                                &addr,
+                                tag,
+                                &l.fields,
+                                std::slice::from_ref(slot),
+                                std::slice::from_ref(el),
+                            )?);
                         }
                     }
                     return Ok(stmts);
@@ -586,56 +774,27 @@ impl<'a> FnLowerCtx<'a> {
                     } else {
                         std::slice::from_ref(el)
                     };
-                    let fname_opt = el
-                        .get("field")
-                        .and_then(|f| f.get_str("name"))
-                        .map(|s| s.to_string())
-                        .or_else(|| {
-                            sub_slots.first().and_then(|s| match s {
-                                InitSlot::Field(idx) => Some(fields[*idx].name.clone()),
-                                _ => None,
-                            })
-                        });
-                    if let (Some(fname), Some(sub_el)) = (fname_opt, sub_elems.first()) {
-                        if let Some(fld) = fields.iter().find(|f| f.name == fname) {
-                            let fty = parse_ctype_with(&fld.raw_ty, self.typedefs)?;
-                            collect_tags_in_ty(&fty, self.used_tags);
-                            if fld.bit_offset.is_some() {
-                                let (pre, ev) = self.lower_expr(sub_el)?;
-                                stmts.extend(pre);
-                                stmts.push(Stmt::StoreBitfield(
-                                    addr.clone(),
-                                    tag.to_string(),
-                                    fld.name.clone(),
-                                    ev,
-                                ));
-                            } else {
-                                let faddr = Expr::FieldAddr(
-                                    Box::new(addr.clone()),
-                                    tag.to_string(),
-                                    fld.name.clone(),
-                                );
-                                stmts.extend(self.lower_init_into_lvalue(faddr, &fty, sub_el, true)?);
-                            }
-                        } else if fname.is_empty() {
-                            if let Some(InitSlot::AnonRecord {
-                                is_union: false,
-                                slots: inner_slots,
-                            }) = sub_slots.first()
-                            {
-                                let inner_elems = if sub_el.get_str("kind") == Some("InitListExpr") {
-                                    init_list_elems(sub_el)
-                                } else {
-                                    std::slice::from_ref(sub_el)
-                                };
-                                stmts.extend(self.lower_init_slots(
-                                    addr,
-                                    tag,
-                                    fields,
-                                    inner_slots,
-                                    inner_elems,
-                                )?);
-                            }
+                    let Some(sub_el) = sub_elems.first() else {
+                        continue;
+                    };
+                    match union_init_target(el, fields, sub_slots)? {
+                        UnionTarget::Field(idx) => {
+                            stmts.extend(self.lower_init_slots(
+                                addr,
+                                tag,
+                                fields,
+                                &[InitSlot::Field(idx)],
+                                std::slice::from_ref(sub_el),
+                            )?);
+                        }
+                        UnionTarget::Anon(slot) => {
+                            stmts.extend(self.lower_init_slots(
+                                addr,
+                                tag,
+                                fields,
+                                std::slice::from_ref(slot),
+                                std::slice::from_ref(sub_el),
+                            )?);
                         }
                     }
                 }
@@ -680,20 +839,21 @@ impl<'a> FnLowerCtx<'a> {
                     } else {
                         std::slice::from_ref(el)
                     };
-                    let fname_opt = el
-                        .get("field")
-                        .and_then(|f| f.get_str("name"))
-                        .map(|s| s.to_string())
-                        .or_else(|| {
-                            sub_slots.first().and_then(|s| match s {
-                                InitSlot::Field(idx) => Some(fields[*idx].name.clone()),
-                                _ => None,
-                            })
-                        });
-                    if let (Some(fname), Some(sub_el)) = (fname_opt, sub_elems.first()) {
-                        if let Some((idx, fld)) = fields.iter().enumerate().find(|(_, f)| f.name == fname) {
-                            let fty = parse_ctype_with(&fld.raw_ty, self.typedefs)?;
+                    let Some(sub_el) = sub_elems.first() else {
+                        continue;
+                    };
+                    match union_init_target(el, fields, sub_slots)? {
+                        UnionTarget::Field(idx) => {
+                            let fty = parse_ctype_with(&fields[idx].raw_ty, self.typedefs)?;
                             out[idx] = self.lower_global_init_node(&fty, sub_el)?;
+                        }
+                        UnionTarget::Anon(slot) => {
+                            self.lower_global_init_slots(
+                                fields,
+                                std::slice::from_ref(slot),
+                                std::slice::from_ref(sub_el),
+                                out,
+                            )?;
                         }
                     }
                 }
@@ -755,27 +915,21 @@ impl<'a> FnLowerCtx<'a> {
                     CTy::Union(tag) => {
                         self.used_tags.insert(tag.clone());
                         let lay = self.layouts.get(tag).cloned();
-                        let fname = init
-                            .get("field")
-                            .and_then(|f| f.get_str("name"))
-                            .map(|s| s.to_string())
-                            .or_else(|| {
-                                lay.as_ref()
-                                    .and_then(|l| l.fields.first())
-                                    .map(|f| f.name.clone())
-                            });
-                        if let (Some(fname), Some(el)) = (fname, elems.first()) {
-                            let fty = match lay
-                                .as_ref()
-                                .and_then(|l| l.fields.iter().find(|f| f.name == fname))
-                            {
-                                Some(f) => parse_ctype_with(&f.raw_ty, self.typedefs)?,
-                                None => type_from_node(el, self.typedefs)?,
-                            };
-                            let gi = self.lower_global_init_node(&fty, el)?;
-                            Ok(GlobalInit::UnionField(fname, Box::new(gi)))
-                        } else {
-                            Ok(GlobalInit::Zero)
+                        let (Some(l), Some(el)) = (lay, elems.first()) else {
+                            return Ok(GlobalInit::Zero);
+                        };
+                        match union_init_target(init, &l.fields, &l.init_tree)? {
+                            UnionTarget::Field(idx) => {
+                                let fld = &l.fields[idx];
+                                let fty = parse_ctype_with(&fld.raw_ty, self.typedefs)?;
+                                let gi = self.lower_global_init_node(&fty, el)?;
+                                Ok(GlobalInit::UnionField(fld.name.clone(), Box::new(gi)))
+                            }
+                            // `GlobalInit` names one member of a union; an anonymous struct member
+                            // is several members of the union at once.
+                            UnionTarget::Anon(_) => Err(format!(
+                                "static initialiser for an anonymous member of union `{tag}` is not supported"
+                            )),
                         }
                     }
                     CTy::Struct(tag) => {

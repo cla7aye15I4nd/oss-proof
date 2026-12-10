@@ -74,7 +74,7 @@ mod tests {
      16:2-25 |   int flags24
            | [sizeof=24, align=8]
 ";
-        let map = parse_record_layouts(dump);
+        let map = parse_record_layouts(dump).unwrap();
         let lay = map.get("list_wc").expect("list_wc layout");
         assert_eq!(lay.size, 24);
         assert_eq!(lay.align, 8);
@@ -141,7 +141,7 @@ mod tests {
          8 |     unsigned long full
            | [sizeof=16, align=8]
 ";
-        let map = parse_record_layouts(dump);
+        let map = parse_record_layouts(dump).unwrap();
         let lay = map.get("gz_state").expect("gz_state layout");
         assert_eq!(lay.size, 16);
         let names: Vec<&str> = lay.fields.iter().map(|f| f.name.as_str()).collect();
@@ -204,7 +204,7 @@ mod tests {
         12 |   int d
            | [sizeof=16, align=4]
 ";
-        let map = parse_record_layouts(dump);
+        let map = parse_record_layouts(dump).unwrap();
         let lay = map.get("s").expect("struct s");
         assert_eq!(lay.init_tree.len(), 3);
         assert!(matches!(lay.init_tree[0], InitSlot::Field(0)));

@@ -260,7 +260,12 @@ fn measure_tree_mem_kb(root_pid: u32, root_pgid: i32) -> (u64, usize) {
     (total_kb, live)
 }
 
-fn kill_tree(root_pid: u32, root_pgid: i32) {
+/// `root_pgid` of a process that is not a group leader of its own: only `root_pid` and its
+/// descendants are killed, the group it shares with others is left alone.
+pub(crate) const NO_PROCESS_GROUP: i32 = -1;
+
+/// `SIGKILL` the process group `root_pgid` (if positive), `root_pid` and every descendant of it.
+pub(crate) fn kill_tree(root_pid: u32, root_pgid: i32) {
     let pids = collect_tree_pids(root_pid, root_pgid);
     unsafe {
         if root_pgid > 0 {

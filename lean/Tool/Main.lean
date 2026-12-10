@@ -238,8 +238,38 @@ private def linkLocalRecordsLitmus : Tests.SemanticsLitmus.LitmusCase :=
     passed := res == .ok (.int .i32 (BitVec.ofInt 32 42)) && prog.tags.size == 2
     detail := s!"res = {repr res}, tags = {prog.tags.keys}" }
 
+/-- Two units are both called `x.c` and each defines a `static` object `n` and a `static` function
+`bump` of its own (C17 6.2.2p3: different entities). `linkTUArray` keeps them apart: each
+unit's external function reaches its own `bump`, and each `bump` its own `n`. -/
+private def linkLocalStaticsLitmus : Tests.SemanticsLitmus.LitmusCase :=
+  let i32 : Core.CTy := .int .i32
+  let n : Core.SymRef := ⟨some "x.c", "n"⟩
+  let bump : Core.SymRef := ⟨some "x.c", "bump"⟩
+  let unit (dir name : String) (v k : Int) : Core.TranslationUnit :=
+    { tuId := "x.c", cFile := s!"{dir}/x.c"
+      globals := [{ sym := n, ty := i32, isConst := false, init? := some (.expr (.intLit .i32 v)) }]
+      fns := [
+        { sym := bump, retTy := i32, params := [], locals := [⟨"r", i32, false⟩]
+          body := .seq (.load "r" (.addrOfGlobal n i32) i32)
+            (.seq (.setLocal "r" (.binary .add (.var "r" i32) (.intLit .i32 k) i32))
+              (.seq (.store (.addrOfGlobal n i32) i32 (.var "r" i32)) (.returnStmt (some (.var "r" i32))))) },
+        { sym := ⟨none, name⟩, retTy := i32, params := [], locals := [⟨"r", i32, false⟩]
+          body := .seq (.call (some "r") (.addrOfFn bump i32 [] false) []) (.returnStmt (some (.var "r" i32))) }] }
+  let call (dst fn : String) : Core.Stmt := .call (some dst) (.addrOfFn ⟨none, fn⟩ i32 [] false) []
+  let mainTu : Core.TranslationUnit :=
+    { tuId := "m.c", cFile := "m.c"
+      fns := [{ sym := ⟨none, "main"⟩, retTy := i32, params := []
+                locals := [⟨"a", i32, false⟩, ⟨"b", i32, false⟩, ⟨"c", i32, false⟩]
+                body := .seq (call "a" "bump_a") (.seq (call "b" "bump_b") (.seq (call "c" "bump_a")
+                  (.returnStmt (some (.binary .add (.binary .add (.var "a" i32) (.var "b" i32) i32) (.var "c" i32) i32))))) }] }
+  let prog := CoreLoader.Macro.linkTUArray #[mainTu, unit "a" "bump_a" 5 1, unit "b" "bump_b" 20 9]
+  let res := Tests.Run.runProgram 500 prog ⟨none, "main"⟩ []
+  { name := "Link_same_file_name_statics_stay_local"
+    passed := res == .ok (.int .i32 (BitVec.ofInt 32 42)) && prog.fns.length == 5 && prog.globals.length == 2
+    detail := s!"res = {repr res}, fns = {prog.fns.map (·.sym.tu?)}, globals = {prog.globals.map (·.sym.tu?)}" }
+
 private def runTestSem : IO UInt32 := do
-  let cases := Tests.SemanticsLitmus.runLitmusSuite ++ [linkLocalRecordsLitmus]
+  let cases := Tests.SemanticsLitmus.runLitmusSuite ++ [linkLocalRecordsLitmus, linkLocalStaticsLitmus]
   let mut failed : Nat := 0
   for c in cases do
     let tag := if c.passed then "PASS" else "FAIL"
