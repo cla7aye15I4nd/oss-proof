@@ -49,7 +49,7 @@ Operating manual for everyone who changes this repository — people and coding 
 | `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
-| `lean/Projects/<P>/IrisProof[/…]` | Proofs on the Iris logic: function specifications (`fnHolds`) and their assembly into `Spec.ContractSafety` (0 TCB; `check-tcb` audits every declaration). Today `DemoCli` | `Tests`, `Tool` |
+| `lean/Projects/<P>/IrisProof[/…]` | Proofs on the Iris logic: function specifications (`fnHolds`) and their assembly into `Spec.ContractSafety` (0 TCB; `check-tcb` audits every declaration). Today `DemoCli` (the final theorem) and `Curl` (four `dynbuf` functions) | `Tests`, `Tool` |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
 | `lean/Tool/`, `lean/Tests/` | `cproof` CLI, `Tests.Run`, `Tests.IoOracle` (loops over `Semantics.step` + `Libc.call`, 0 semantic rules), Litmus, `SemDiff` | *(Non-TCB)* |
 | `tools/` | Pure-`std` Rust CLI (`tools/src/c2lean/` audited in `[check-tcb]` as **Compiler TCB**) | *(Standalone CLI)* |

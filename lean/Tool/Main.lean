@@ -55,7 +55,7 @@ to import the libc model) and the symbolic executor. -/
 private def irisLogicTops : List Name := [`Logic.Libc, `Logic.Auto]
 
 /-- Projects with proofs on the Iris-based logic, in the modules `<Project>.IrisProof[.*]`. -/
-private def irisProofProjects : List String := ["DemoCli"]
+private def irisProofProjects : List String := ["DemoCli", "Curl"]
 
 /-- The root module of the proofs of `project` on the Iris-based logic. -/
 private def irisProofMod (project : String) : Name :=

@@ -1,11 +1,13 @@
 import Logic.WP.Ext
+import Logic.WP.Field
 import Logic.Interface.Auto
 
 /-!
 # Symbolic execution on the Iris proof mode (`Logic.Auto`)
 
 A proof of a function body is a walk through its statements. This file makes the walk
-mechanical for the statements whose expressions do not read memory:
+mechanical for the statements whose expressions do not read memory, and for loads and stores of
+a struct field through a pointer (`&base->field`):
 
 * rules in the form the executor applies: the value of an expression is a Lean hypothesis
   (`PureEval.evalExpr env e = some v`), not a proposition of the logic;
@@ -15,10 +17,11 @@ mechanical for the statements whose expressions do not read memory:
 * `wp_step` — one step: reads the statement at the head of the goal (and, for `skip`, `break`
   and `continue`, the head of the known continuation), evaluates the expressions and casts the
   rule needs with the side-condition simp set, and applies the rule; a branch on a condition
-  that is not decided gives one goal per case;
-* `wp_run` — steps in every open goal until no rule applies: at a call, a memory access, a
-  loop whose condition is not decided (it needs an invariant: `wpA_loeb`), or the end of the
-  body;
+  that is not decided gives one goal per case; a field access finds the `fieldPt` hypothesis of
+  the field and the `lift (c99LivePtr p)` hypothesis of the pointer by their statements;
+* `wp_run` — steps in every open goal until no rule applies: at a call, a memory access that
+  is not a field access, a loop whose condition is not decided (it needs an invariant:
+  `wpA_loeb`), or the end of the body of a function that returns a value;
 * `wp_call fn H` — a call of a function with a proved specification; `wp_bind` — the result
   into the destination.
 
@@ -276,6 +279,37 @@ private def headNorm (e : Expr) : MetaM Expr := do
     | none => false
   if isCtor then pure w else whnfR e
 
+/-- The hypotheses of the proof mode, with their names. -/
+private partial def hypList {u prop bi} : ∀ {s}, @Hyps u prop bi s → List (Name × Expr)
+  | _, .emp _ => []
+  | _, .hyp _ name _ _ ty _ => [(name, ty)]
+  | _, .sep _ _ _ _ lhs rhs => hypList lhs ++ hypList rhs
+
+/-- The hypothesis `fieldPt tags b off lo hi tag fld fty v?` for the field `tag.fld` of the
+struct the pointer `p` points to: its name and its statement. -/
+private def findField (ig : IrisGoal) (p tag fld : Expr) : TacticM (Name × Expr) := do
+  unless p.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
+    throwError "wp_step: the base of the field address is not a pointer:{indentExpr p}"
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.fieldPt then
+      let a := ty.getAppArgs
+      let n := a.size
+      if (← isDefEq a[n - 8]! (p.getArg! 0)) && (← isDefEq a[n - 7]! (p.getArg! 1)) &&
+          (← isDefEq a[n - 4]! tag) && (← isDefEq a[n - 3]! fld) then
+        return (name, ty)
+  throwError "wp_step: no hypothesis `fieldPt` for field {fld} of the struct at{indentExpr p}"
+
+/-- The hypothesis `lift (c99LivePtr p)`: its name. -/
+private def findLive (ig : IrisGoal) (p : Expr) : TacticM Name := do
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let P := ty.appArg!
+      if P.isAppOfArity ``Logic.Soundness.c99LivePtr 1 then
+        if ← isDefEq P.appArg! p then return name
+  throwError "wp_step: no hypothesis `lift (c99LivePtr p)` for the pointer{indentExpr p}"
+
 /-- One step of symbolic execution. With `auto`, a loop whose condition is not decided is left
 alone: it needs an invariant. -/
 private def stepCore (auto : Bool) : TacticM Unit := withMainContext do
@@ -332,10 +366,52 @@ private def stepCore (auto : Bool) : TacticM Unit := withMainContext do
       throwError "wp_run: the loop condition is not decided; the loop needs an invariant"
     evalTactic (← `(tactic| iapply Logic.wpA_while_pure $he $ht))
     evalTactic (← `(tactic| (iintro !>; clear $he $ht)))
+  | some ``Core.Stmt.load, _ =>
+    let addr ← whnf (s.getArg! 1)
+    unless addr.isAppOfArity ``Core.Expr.fieldAddr 3 do
+      throwError "wp_step: a load through an address that is not `&base->field`: apply `wpA_load`"
+    let p ← whnfR (← evalExpr (addr.getArg! 0))
+    let (hp, fp) ← findField ig p (addr.getArg! 1) (addr.getArg! 2)
+    let some v := (← whnfR fp.appArg!).getAppArgs[1]?
+      | throwError "wp_step: the field `{hp}` is not initialised"
+    let hl ← findLive ig p
+    discard <| expectSome "the cast to the type of the local"
+      (← evalTo `wp_hc (← mkAppM ``Logic.Interface.castLocal #[tysL, s.getArg! 0, v]))
+    let hp := mkIdent hp
+    let hl := mkIdent hl
+    let fty ← Lean.Elab.Term.exprToSyntax fp.appFn!.appArg!
+    let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 2)
+    evalTactic (← `(tactic|
+      (iapply Logic.wpA_load_field (ty := $ty) (fty := $fty) $he rfl $hc; isplit; isplit)))
+    evalTactic (← `(tactic| (iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
+  | some ``Core.Stmt.store, _ =>
+    let addr ← whnf (s.getArg! 0)
+    unless addr.isAppOfArity ``Core.Expr.fieldAddr 3 do
+      throwError "wp_step: a store through an address that is not `&base->field`: apply `wpA_store`"
+    let p ← whnfR (← evalExpr (addr.getArg! 0))
+    let (hp, fp) ← findField ig p (addr.getArg! 1) (addr.getArg! 2)
+    let hl ← findLive ig p
+    let v ← expectSome "the stored value"
+      (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
+    discard <| expectSome "the cast to the type of the field"
+      (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[fp.appFn!.appArg!, v]))
+    let hp := mkIdent hp
+    let hl := mkIdent hl
+    let hv := mkIdent `wp_hv
+    evalTactic (← `(tactic|
+      iapply Logic.wpA_store_field $he $hv $hc (by intro _ h; cases h) rfl))
+    evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
+    evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
+  | some ``Core.Stmt.skip, none =>
+    unless k.isAppOfArity ``List.nil 1 do
+      throwError "wp_step: the continuation is not decided:{indentExpr k}"
+    -- The end of the body of a `void` function.
+    evalTactic (← `(tactic| iapply Logic.wpA_ret_end (by simp [Core.CTy.isVoid, Core.CTy.unqual, *])))
   | some ``Core.Stmt.returnStmt, _ =>
     let e? ← whnf (s.getArg! 0)
     unless e?.isAppOfArity ``Option.some 2 do
-      throwError "wp_step: `return` without a value: use `wpA_ret_void`"
+      evalTactic (← `(tactic| iapply Logic.wpA_ret_void (by simp [Core.CTy.isVoid, Core.CTy.unqual, *])))
+      return
     let v ← evalExpr e?.appArg!
     discard <| expectSome "the cast to the return type"
       (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast
