@@ -19,7 +19,7 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 |---|---|
 | **`curl` is the first and only proof target** | no stepping-stone program; every engine feature is justified by a curl function that needs it |
 | curl is proved in **upstream's default resolver configuration (threads)** | the non-threaded resolver installs a `SIGALRM` handler that calls `siglongjmp` on every serial transfer, which is undefined behaviour; so the semantics gains threads, and a data race is undefined behaviour |
-| The program logic is rebuilt on **Iris** (Lean 4 port, `iris-lean`); existing proofs are not a constraint | gated by the spike of Phase 0; fallback in §6 |
+| The program logic is rebuilt on **Iris** (Lean 4 port, `iris-lean`); existing proofs are not a constraint | the spike of Phase 0 passed on reaching the trusted statement; proof cost is still open; fallback in §6 |
 | Kernel TCB cap is **5,000 LOC**; gaps are closed by modelling, not by assumption | signals are modelled (S1); the rows of §4 are work items, not caveats |
 | What runs is what is proved; `projects/curl/Dockerfile` is the differential-test reference only | unchanged |
 
@@ -130,8 +130,19 @@ Policy changes this requires (made in the same commit as the first Iris code): p
 
 Each step is one change that keeps the gate green; one build at a time ([AGENTS.md](../AGENTS.md) §4).
 
-### Phase 0 — Iris spike *(in progress)*
-Standalone project under `build/iris-spike`, no tracked file changed: inventory of `iris-lean` (what is usable, `sorry`/axiom scan, build cost); `Semantics.step` as an Iris language and one program carried from an Iris `wp` to a statement about our semantics; the core rules; two or three `dynbuf` functions re-proved and compared with the existing proofs; fit of fork, per-thread state, the race rule and blocking calls. **Go** if the adequacy slice closes with standard axioms, the library has no `sorry` in what we use, and the benchmark proofs are no longer than today's within the `-M 3072` cap.
+### Phase 0 — Iris spike *(done 2026-12-09; adopt)*
+A standalone Lake project outside the tracked tree, depending on `iris-lean` `0e7603a8` (toolchain v4.36.0, plus `batteries` and `Qq`) and on this repository. 1,849 lines, 0 `sorry`, 0 `axiom`.
+
+| Question | Result |
+|---|---|
+| Is the library usable? | program logic with fork and adequacy, resource algebras (exclusive, fractional, agreement, authoritative, heap), invariants, later credits, proof mode, HeapLang with lock libraries are present; 0 `sorry`, 0 `axiom` in the library; builds from source in 119 s, peak 2.1 GB |
+| Can Iris stay entirely below the trusted statement? | **yes**: `Spec.ContractCallSafe` for a small C function was derived through Iris's `wp_adequacy_gen` with the three standard axioms only; the existing heap model (`HeapPCM`, `MemSound`) is reused underneath as a resource algebra |
+| Do the core rules go through? | sequence, assignment, `if`, `while` by Löb induction with `break`/`continue`/`return`, load and store (globals and struct fields) are proved. **Not built:** internal call/return, external calls, `goto` |
+| Proof size and speed | `curlx_dyn_len`: 15 lines (today 15); `curlx_dyn_init`: 63 lines by hand (today 19 with `wp_auto`); elaboration 2–4× faster than today; peak memory 1.9–2.1 GB, of which about 1.9 GB is import loading. The "no longer than today" criterion is therefore **not decided**: it needs the symbolic executor of Phase 3 |
+| Large proof states | framing 80 hypotheses 0.18 s; destructuring 80 hypotheses at once 1.5 s (quadratic) |
+| Threads | fork, per-thread state in the thread's expression and stuttering steps for blocking calls fit; a pool-level race rule does not fit Iris's per-thread step (see §6) |
+
+Findings that shape Phase 2: `Semantics.step` keeps the continuation in the frame, so Iris's bind rule is unusable and the weakest precondition is continuation-passing with one postcondition per exit; returning a stack frame needs a frame-token resource; contract postconditions that mention memory need the strong form of adequacy; 45 of 52 lemmas in today's `Adequacy.lean` are private and must be exported or re-proved.
 
 ### Phase 1 — The model: threads and the open rows → T1 *(independent of the logic; starts now)*
 1. **Entry and exit** (E1, E3): the theorem covers `exit(main(…))`; constructors and destructors are translated or rejected.
@@ -175,9 +186,9 @@ A proof that gets stuck, a hazard-scan hit or a sanitizer report is a candidate;
 
 | Risk | Signal | Response |
 |---|---|---|
-| `iris-lean` is not ready (missing pieces, `sorry`, instability) | Phase 0 inventory | port the missing pieces, or keep our own model and adopt Iris's design only (per-thread step-indexed `wp`, per-exit postconditions, persistent specifications, Löb) |
-| Proof mode too slow or memory-hungry on large C states | Phase 0 benchmark with 30–50 points-to hypotheses | coarser struct-level predicates; automation that keeps contexts small; segment proofs |
-| The race rule of the trusted semantics does not fit Iris's per-thread step (a pool-level "two enabled conflicting accesses" check vs per-location reader/writer state) | Phase 0 answer, Phase 1 step 2 design review | the trusted rule is chosen for fidelity to C11 5.1.2.4 first; the language instance adapts to it, not the reverse |
+| `iris-lean` changes under us: 205 files changed between its last tag and the pinned commit, core algebra refactors landed on the pin day | every toolchain or pin bump | pin an exact commit; bump deliberately, one bump per change, with the gate; fallback is our own step-indexed model with the same rule statements |
+| Proof mode slow on large C states | Phase 0: destructuring many hypotheses at once is quadratic (1.5 s for 80) | struct-level predicates; automation that introduces hypotheses one at a time; segment proofs |
+| A pool-level race rule ("two threads have conflicting next accesses") cannot be stated in an Iris language, where stuckness is per thread | Phase 0 (read from the library) | the trusted rule stays the literal C11 5.1.2.4 definition; the Iris instance is an instrumented language with per-location reader/writer state, connected to the trusted rule by a simulation lemma in the untrusted layer. Unproven; decided in the design review of Phase 1 step 2 |
 | Thread semantics slows the executor (CI shards run billions of steps) | Phase 1 step 2 measurement | the pool step is `step` plus two record updates while one thread exists |
 | Automation effort underestimated; curl is 104,374 statements | Phase 3 benchmarks | the mass proof waits for the benchmarks; no manual mass proving |
 | mbedTLS is not the TLS library most curl installations use | by choice | stated with the theorem; the OpenSSL build stays in the audit tier (T5) |
