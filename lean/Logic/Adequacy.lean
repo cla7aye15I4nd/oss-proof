@@ -9,7 +9,7 @@ of a `Language`. This file connects the two for the language instance of `Logic.
 * `reach_of_star` — every run of `Semantics.step` is a run of the one-thread pool;
 * `safe_of_adequate` — Iris's `adequate .NotStuck` gives `Semantics.Safe`, and the postcondition
   on every returned state;
-* `c_adequacy` — `wp_adequacy_gen` with the heaplet camera: a heaplet that holds in the initial
+* `c_adequacy` — `wp_strong_adequacy_gen` with the heaplet camera: a heaplet that holds in the initial
   state is handed to the proof as fragment ownership.
 -/
 
@@ -94,30 +94,69 @@ section adequacy
 
 variable {GF : BundledGFunctors}
 
-/-- `wp_adequacy_gen` for the C language instance: an initial heaplet `H0` that holds in the
-initial state is handed to the proof as fragment ownership. -/
+private theorem both_valid (H : Heaplet) : ✓ ((● (PcmR.ok H) : HeapR) • ◯ (PcmR.ok H)) :=
+  Auth.auth_both_valid_discrete.mpr
+    ⟨ORA.inc_refl _, (PcmR.valid_def _).mpr (by simp [PcmR.IsValid, PcmR.ok])⟩
+
+/-- **Adequacy for the C language instance, with the final memory.** A heaplet `H0` that holds
+in the initial state is handed to the proof as fragment ownership, together with the token of the
+frame the thread starts in. The postcondition is an assertion over heaplets: on every returned or
+exited state it holds of a fragment of a heaplet that holds in that state, so a fact about the
+final memory follows from it. -/
 theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CState)
-    (φ : CVal → Prop) (H0 : Heaplet)
-    (hH : Heaplet.Holds σ.g σ.m H0) (hns : NoSig σ.os)
-    (Hwp : ∀ [CGS HasLC.hasLC GF], ownFrag (GF := GF) H0 ⊢ WP e {{ v, ⌜φ v⌝ }}) :
-    adequate .NotStuck e σ (fun v _ => φ v) := by
-  refine wp_adequacy_gen (hlc := HasLC.hasLC) (GF := GF) .NotStuck e σ φ ?_
-  intro inst κs
-  have hv : ✓ ((● (PcmR.ok H0) : HeapR) • ◯ (PcmR.ok H0)) :=
-    Auth.auth_both_valid_discrete.mpr
-      ⟨ORA.inc_refl _, (PcmR.valid_def _).mpr (by simp [PcmR.IsValid, PcmR.ok])⟩
-  imod iOwn_alloc (F := HeapF) (GF := GF) _ hv with ⟨%γ, Hown⟩
-  letI : CGS HasLC.hasLC GF := ⟨γ⟩
+    (P : CVal → Heaplet → Prop) (H0 : Heaplet)
+    (hH : Heaplet.Holds σ.g σ.m H0) (hns : NoSig σ.os) (hd : 0 < σ.m.stackDepth)
+    (Hwp : ∀ [CGS HasLC.hasLC GF],
+      iprop(ownFrag (GF := GF) H0 ∗ frameTok) ⊢ WP e {{ v, lift (P v) }}) :
+    adequate .NotStuck e σ (fun v σ' => ∃ h F, Opened σ' h F ∧ P v h) := by
+  refine (adequate_alt _ e σ _).mpr ?_
+  intro t2 σ2 hreach
+  obtain ⟨n, κs, hsteps⟩ := (Language.erasedStep_nSteps _ _).mp hreach
+  apply wp_strong_adequacy_gen (GF := GF) (hlc := HasLC.hasLC) .NotStuck (Hsteps := hsteps)
+    (numLaters := fun _ => 0)
+  intro inst
+  imod iOwn_alloc (F := HeapF) (GF := GF) _ (both_valid H0) with ⟨%γ, Hown⟩
+  imod iOwn_alloc (F := HeapF) (GF := GF) _ (both_valid (Heaplet.ofStackFuel 1)) with ⟨%γf, Hd⟩
+  letI : CGS HasLC.hasLC GF := ⟨γ, γf⟩
   icases iOwn_op.mp $$ Hown with ⟨Ha, Hf⟩
+  icases iOwn_op.mp $$ Hd with ⟨Hd, Ht⟩
   imodintro
-  iexists (fun σ _ => stInterp σ), (fun _ => iprop(True))
-  simp only []
-  isplitl [Ha]
-  · unfold stInterp ownAuth
-    iexists H0; iframe; ipureintro; exact ⟨hH, hns⟩
-  · iapply Hwp
-    unfold ownFrag
-    iexact Hf
+  iexists (fun σ _ _ _ => stInterp σ), [(fun v => lift (P v))], (fun _ => iprop(True)),
+    (fun _ _ _ _ => fupd_intro)
+  dsimp only
+  isplitl [Ha Hd]
+  · unfold stInterp ownAuth authAt
+    iexists H0, Heaplet.ofStackFuel 1; iframe; ipureintro; exact ⟨hH, hns, hd⟩
+  isplitl [Hf Ht]
+  · iapply BigSepL2.bigSepL2_singleton.mpr
+    iapply Hwp
+    unfold ownFrag frameTok fragAt
+    iframe
+  iintro %es' %t2' %Heq %_ %HNS Hst Hwptp _
+  icases BigSepL2.bigSepL2_cons_inv_right $$ Hwptp with ⟨%e', %_, %Heq', Hpost, H⟩
+  subst Heq' Heq
+  icases BigSepL2.bigSepL2_nil_inv_right $$ H with %Heq
+  subst Heq
+  cases h : ToVal.toVal e' with
+  | none =>
+    iapply fupd_mask_intro_discard Iris.Std.LawfulSet.empty_subset
+    ipureintro
+    refine ⟨fun v2 t2'' heq => ?_, fun e2 _ => HNS e2 rfl⟩
+    simp only [List.nil_append, List.cons_append, List.cons.injEq] at heq
+    rw [heq.1, ToVal.toVal_coe] at h
+    cases h
+  | some v =>
+    simp only [Option.elim_some]
+    unfold lift
+    icases Hpost with ⟨%hh, %hP, Hf⟩
+    icases stInterp_open σ2 hh $$ [$Hst $Hf] with ⟨%F, %hop, -⟩
+    iapply fupd_mask_intro_discard Iris.Std.LawfulSet.empty_subset
+    ipureintro
+    refine ⟨fun v2 t2'' heq => ?_, fun e2 _ => HNS e2 rfl⟩
+    simp only [List.nil_append, List.cons_append, List.cons.injEq] at heq
+    rw [heq.1, ToVal.toVal_coe] at h
+    cases h
+    exact ⟨hh, F, hop, hP⟩
 
 end adequacy
 

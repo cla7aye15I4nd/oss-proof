@@ -143,7 +143,7 @@ private theorem list_getElem?_mapM_toAbsVal {sargs : List Val} {aargs : List Abs
         | zero => exact valAsInt_toAbsVal_iff hs
         | succ i' => exact ih hss i'
 
-private theorem mapM_length {α β : Type} {f : α → Option β} :
+theorem mapM_length {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → xs.length = ys.length
   | [], ys, h => by cases h; rfl
   | x :: xs, ys, h => by
@@ -367,7 +367,7 @@ private theorem roBytes_of_strlenAt_stack {m : Mem} {b : BlockId} {off : Int64} 
 
 /-- Real `roBytes`-backed `posix_argv` resource (rejects `NULL` and frame-protects every
 `argv[0..argc]` pointer and `argv[i]` NUL-terminated C string). -/
-private def c99PosixArgv (args : List AbsVal) (argcT argvT : SpecTerm) : IProp Heaplet :=
+def c99PosixArgv (args : List AbsVal) (argcT argvT : SpecTerm) : IProp Heaplet :=
   fun h =>
     ∃ (argc : Int) (b : BlockId) (off : Int64) (sub : SubObj),
       PureEval.evalSpecInt? args none argcT = some argc ∧
@@ -383,7 +383,7 @@ private def c99PosixArgv (args : List AbsVal) (argcT argvT : SpecTerm) : IProp H
         (∀ k (hk : k < 8), h.roBytes (b, (Int64.ofInt (off.toInt + (argc.toNat * 8 : Int))).toInt.toNat + k) = some (raw[k]'(hrlen ▸ hk))) ∧
         Mem.decodePtr raw = some .null)
 
-private def c99SpecPred (args : List AbsVal) (ret? : Option AbsVal) : SpecProp → IProp Heaplet
+def c99SpecPred (args : List AbsVal) (ret? : Option AbsVal) : SpecProp → IProp Heaplet
   | .tt => fun _ => True
   | .ff => fun _ => False
   | .and p q => fun h => c99SpecPred args ret? p h ∧ c99SpecPred args ret? q h
@@ -412,7 +412,7 @@ private def c99SpecPred (args : List AbsVal) (ret? : Option AbsVal) : SpecProp �
          | _, _ => False) →
         interpSpecProp m sargs sret? p
 
-private theorem c99SpecPred_of_entry {m : Mem} {sargs : List Val} {aargs : List AbsVal}
+theorem c99SpecPred_of_entry {m : Mem} {sargs : List Val} {aargs : List AbsVal}
     (hargs : sargs.mapM toAbsVal = some aargs) :
     ∀ p, interpSpecProp m sargs none p → c99SpecPred aargs none p (Heaplet.ofStackSnapshot m)
   | .tt, _ => trivial
@@ -478,7 +478,7 @@ private theorem c99SpecPred_of_entry {m : Mem} {sargs : List Val} {aargs : List 
   | .or _ _, _ | .not _, _ | .imp _ _, _
   | .readable _ _, _ | .writable _ _, _ | .cstr _, _ => fun hsome => by cases hsome
 
-private theorem c99SpecPred_to_post {m : Mem} {sargs : List Val} {aargs : List AbsVal}
+theorem c99SpecPred_to_post {m : Mem} {sargs : List Val} {aargs : List AbsVal}
     {srv : Val} {arv : AbsVal}
     (hargs : sargs.mapM toAbsVal = some aargs) (hret : toAbsVal srv = some arv) :
     ∀ p h, c99SpecPred aargs (some arv) p h → interpSpecProp m sargs (some srv) p
@@ -527,7 +527,7 @@ private theorem c99SpecPred_to_post {m : Mem} {sargs : List Val} {aargs : List A
   | .or _ _, _, h | .not _, _, h | .imp _ _, _, h
   | .readable _ _, _, h | .writable _ _, _, h | .cstr _, _, h => h rfl m sargs (some srv) hargs hret
 
-private theorem c99SpecPred_pure_elim {args : List AbsVal} {ret? : Option AbsVal} :
+theorem c99SpecPred_pure_elim {args : List AbsVal} {ret? : Option AbsVal} :
     ∀ p h, c99SpecPred args ret? p h → PureEval.evalPureSpec args ret? p
   | .tt, _, _ => trivial
   | .ff, _, h => h
@@ -648,7 +648,7 @@ private def c99FnValid (ext : ExtHandler) (prog : Program)
           (fun _ => if fn.retTy.isVoid then S.post args .void else fun _ => False)
           (S.post args) initEnv)
 
-private theorem allocStackLocals_none_taken {tags : TypeEnv} {m : Mem} {base : Nat → UInt64}
+theorem allocStackLocals_none_taken {tags : TypeEnv} {m : Mem} {base : Nat → UInt64}
     {idx : Nat} {ds : List LocalDecl} {env : LocalAddrEnv} {blks : List BlockId}
     (hnone : ds.all (fun d => !d.isAddressTaken) = true) :
     allocStackLocals tags m base idx ds env blks = some (env, blks, m) := by
@@ -672,13 +672,13 @@ private theorem staticInitOk_popFreeNil {prog : Program} {m : Mem} {os : OSState
   rw [h1]
   exact h
 
-private theorem localTyEnvOfList_getElem? (ps : List (String × CTy)) (x : String) :
+theorem localTyEnvOfList_getElem? (ps : List (String × CTy)) (x : String) :
     (Eval.localTyEnvOfList ps)[x]? = ps.lookup x := by
   unfold Eval.localTyEnvOfList
   rw [foldl_insertIfNew_getElem?]
   simp [Option.or]
 
-private theorem lookup_append_eq {α : Type} :
+theorem lookup_append_eq {α : Type} :
     ∀ (xs ys : List (String × α)) (x : String),
       (xs ++ ys).lookup x = match xs.lookup x with | some v => some v | none => ys.lookup x
   | [], _, _ => rfl
@@ -689,7 +689,7 @@ private theorem lookup_append_eq {α : Type} :
     · simp only [hxk]
       exact lookup_append_eq rest ys x
 
-private theorem pushLocalTys_getElem? (decls : List LocalDecl) (tys : LocalTyEnv) (x : String) :
+theorem pushLocalTys_getElem? (decls : List LocalDecl) (tys : LocalTyEnv) (x : String) :
     (Eval.pushLocalTys decls tys)[x]? =
       match (decls.map (fun d => (d.name, d.ty))).lookup x with
       | some v => some v
@@ -705,7 +705,7 @@ private theorem pushLocalTys_getElem? (decls : List LocalDecl) (tys : LocalTyEnv
       simp only [hnc, hbf, ↓reduceIte]
       exact ih
 
-private theorem clearScopeLocals_getElem? (names : List String) (loc : LocalEnv) (x : String) :
+theorem clearScopeLocals_getElem? (names : List String) (loc : LocalEnv) (x : String) :
     (Eval.clearScopeLocals names loc)[x]? = if x ∈ names then none else loc[x]? := by
   induction names generalizing loc with
   | nil => simp [Eval.clearScopeLocals]
@@ -717,7 +717,7 @@ private theorem clearScopeLocals_getElem? (names : List String) (loc : LocalEnv)
     · have hnc : compare n x ≠ .eq := fun h => hxn (Std.LawfulEqCmp.eq_of_compare h).symm
       simp [hxn, hnc]
 
-private theorem restoreScopeLocals_getElem? (names : List String) (prev cur : LocalEnv) (x : String) :
+theorem restoreScopeLocals_getElem? (names : List String) (prev cur : LocalEnv) (x : String) :
     (Eval.restoreScopeLocals names prev cur)[x]? = if x ∈ names then prev[x]? else cur[x]? := by
   induction names generalizing cur with
   | nil => simp [Eval.restoreScopeLocals]
@@ -741,7 +741,7 @@ private theorem restoreScopeLocals_getElem? (names : List String) (prev cur : Lo
         · have hnc : compare n x ≠ .eq := fun h => hxn (Std.LawfulEqCmp.eq_of_compare h).symm
           simp [hxn, hnc]
 
-private theorem envAgree_clearNames {env : AbsEnv} {locals : LocalEnv} (names : List String)
+theorem envAgree_clearNames {env : AbsEnv} {locals : LocalEnv} (names : List String)
     (hag : EnvAgree env locals) :
     EnvAgree (env.clearVals names) (Eval.clearScopeLocals names locals) := by
   intro x v hv
@@ -752,7 +752,7 @@ private theorem envAgree_clearNames {env : AbsEnv} {locals : LocalEnv} (names : 
     obtain ⟨sv, hlk, hto⟩ := hag x v hv
     exact ⟨sv, by rw [clearScopeLocals_getElem?]; simp [hmem, hlk], hto⟩
 
-private theorem envAgree_restoreScope {env envOut : AbsEnv} {prev cur : LocalEnv} (names : List String)
+theorem envAgree_restoreScope {env envOut : AbsEnv} {prev cur : LocalEnv} (names : List String)
     (hagPrev : EnvAgree env prev) (hagCur : EnvAgree envOut cur) :
     EnvAgree (env.restoreScope envOut names)
       (Eval.restoreScopeLocals names prev cur) := by
@@ -783,7 +783,7 @@ private theorem hasRoCStr_of_strs {globals : GlobalAddrEnv} {m : Mem} {h F : Hea
   refine ⟨b, rfl, hholds.2.2.2.1 b bs ?_⟩
   rw [heq]; simp [Heaplet.op, Heaplet.optOp, Heaplet.ofRoStr]
 
-private theorem int64_eq_ofInt_toNat {o : Int64} (h : 0 ≤ o.toInt) :
+theorem int64_eq_ofInt_toNat {o : Int64} (h : 0 ≤ o.toInt) :
     o = Int64.ofInt o.toInt.toNat := by
   apply Int64.toBitVec_inj.mp
   apply BitVec.eq_of_toInt_eq
@@ -1017,7 +1017,7 @@ private theorem evalGlobalInit_stackDepth {prog : Program} {globs : GlobalAddrEn
     Eval.evalGlobalInit prog globs m ty gi :=
   evalGlobalInit_stackDepth_aux (sizeOf gi) ty gi (Nat.le_refl _)
 
-private theorem globalInitOk_stackDepth {prog : Program} {globs : GlobalAddrEnv} {m : Mem} {d : Nat}
+theorem globalInitOk_stackDepth {prog : Program} {globs : GlobalAddrEnv} {m : Mem} {d : Nat}
     (h : Eval.GlobalInitOk prog globs m) : Eval.GlobalInitOk prog globs { m with stackDepth := d } := by
   rcases h with ⟨bs, hlen, hnd, hobj⟩
   refine ⟨bs, hlen, hnd, fun i hi => ?_⟩

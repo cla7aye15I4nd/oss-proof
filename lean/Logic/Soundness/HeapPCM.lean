@@ -438,7 +438,7 @@ theorem holds_add_roStr {globals : GlobalAddrEnv} {m : Mem} {H : Heaplet} {b : B
   · simpa [op, optOp, ofRoStr, empty] using hh.2.2.2.2.2.2.1
   · simpa [op, optOp, ofRoStr, empty] using hh.2.2.2.2.2.2.2
 
-private theorem int64_ofInt_nat {n : Nat} (hn : n < 2 ^ 63) :
+theorem int64_ofInt_nat {n : Nat} (hn : n < 2 ^ 63) :
     (Int64.ofInt (n : Int)).toInt = (n : Int) := by
   have h1 : (Int64.ofInt (n : Int)).toInt = (BitVec.ofInt 64 (n : Int)).toInt := rfl
   rw [h1, BitVec.toInt_ofInt]

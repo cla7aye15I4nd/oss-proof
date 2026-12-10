@@ -1,0 +1,478 @@
+import Logic.WP.Abs
+
+/-!
+# Function specifications, calls and returns (`Logic.WP.Call`)
+
+* `FnSpec` — a pre- and a postcondition over abstract argument and result values, as Iris
+  propositions.
+* `fnHolds prog ext fn S` — the persistent proposition "the body of `fn` satisfies `S`": for all
+  arguments, from `S.pre` the body runs safely and can only leave by returning a value with
+  `S.post` (`fnPost`), having given back its stack blocks.
+* `wpA_call` — the one call rule, for a callee expression that evaluates to a function pointer
+  (`&f` or a pointer held in a local). It takes `▷ fnHolds`: the specification is needed only
+  after the step into the callee, so a recursive function is proved by Löb induction
+  (`fnHolds_rec`) with no further device.
+* `wpA_ret`, `wpA_ret_void`, `wpA_ret_end` — the ways a body establishes `fnPost`.
+
+Two resources follow the frame discipline of `Semantics.stepStmt`: `stackFuel 1` (the right to
+push one frame, bounded by `Mem.maxStackDepth`) is consumed by the call and returned with the
+result; `frameTok` (the pushed frame is still on the stack, so `popFrame` is well defined) is
+created by the call step and consumed by the return step inside `wpA_call`, and is never seen by
+a proof.
+-/
+
+namespace Logic
+
+open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic.Soundness
+open Logic.Interface (AbsVal AbsEnv castLocal)
+
+local stepindex Nat
+
+/-! ## The call and return steps -/
+
+section steps
+
+variable {prog : Program} {ext : ExtFn}
+
+/-- The declared types of the parameters and locals of `fn`. -/
+def fnTys (fn : FnDef) : List (String × CTy) :=
+  fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
+
+/-- The register locals a call of `fn` with coerced arguments `coerced` starts with. -/
+def entryLocals (fn : FnDef) (coerced : List Val) : LocalEnv :=
+  Eval.localEnvOfList ((fn.params.map (·.1)).zip (coerced.take fn.params.length))
+
+/-- The frame in which a call of `fn` with coerced arguments `coerced` starts. -/
+def entryFrame (fn : FnDef) (dst? : Option String) (coerced : List Val) : Frame :=
+  Frame.mk fn.sym fn.retTy (Eval.localTyEnvOfList (fnTys fn))
+    (entryLocals fn coerced) {} [] dst? []
+    (if fn.variadic then some (coerced.drop fn.params.length) else none) none
+
+theorem stepStmt_call_ok {o : Oracle} {fr : Frame} {rest : List Frame} {g : GlobalAddrEnv}
+    {m : Mem} {os : OSState} {dst? : Option String} {callee : Expr} {args : List Expr}
+    {sym : SymRef} {sig : CTy} {fn : FnDef} {argVals coerced : List Val}
+    (hcal : Eval.evalExpr prog fr.locals fr.addrLocals g m callee = some (.fnPtr sym sig))
+    (hargs : Eval.evalExprList prog fr.locals fr.addrLocals g m args = some argVals)
+    (hfind : prog.findFn? sym = some fn)
+    (hsig : sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
+    (hco : Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced)
+    (hpush : m.stackDepth < m.maxStackDepth)
+    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true) :
+    stepStmt prog ext o (.call dst? callee args) fr rest g m os =
+      .running fn.body (entryFrame fn dst? coerced :: fr :: rest) g
+        { m with stackDepth := m.stackDepth + 1 } os := by
+  simp [stepStmt, hcal, hargs, hfind, hsig, hco, Mem.pushFrame, hpush, allocStack,
+    allocStackLocals_none_taken hna, entryFrame, entryLocals, fnTys]
+
+/-- A value that abstracts to a function pointer is that function pointer. -/
+theorem toAbsVal_fnPtr {sv : Val} {sym : SymRef} {sig : CTy}
+    (h : toAbsVal sv = some (.fnPtr sym sig)) : sv = .fnPtr sym sig := by
+  cases sv with
+  | fnPtr sym' sig' =>
+    simp only [toAbsVal, Option.some.injEq, AbsVal.fnPtr.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rfl
+  | void | bool _ | int _ _ | flt _ | ptr _ _ _ | null | undef | agg _ => simp [toAbsVal] at h
+
+theorem mapM_toAbsVal_take :
+    ∀ (n : Nat) {xs : List Val} {ys : List AbsVal}, xs.mapM toAbsVal = some ys →
+      (xs.take n).mapM toAbsVal = some (ys.take n)
+  | 0, _, _, _ => rfl
+  | n + 1, [], ys, h => by cases h; rfl
+  | n + 1, x :: xs, ys, h => by
+    rw [List.mapM_cons] at h
+    cases hx : toAbsVal x with
+    | none => simp [hx] at h
+    | some a =>
+      cases hxs : xs.mapM toAbsVal with
+      | none => simp [hx, hxs] at h
+      | some zs =>
+        simp [hx, hxs] at h
+        subst h
+        simp [List.mapM_cons, hx, mapM_toAbsVal_take n hxs]
+
+/-- The value with which control leaves a function body as statement `t` in frame `fr`: `t` is
+`return e`, or the end of a `void` body. The frame still has the return context of `c`. -/
+def RetVal (prog : Program) (c : Frame) (t : Stmt) (fr : Frame) (av : AbsVal) (σ : CState) : Prop :=
+  fr.retTy = c.retTy ∧ fr.retDst? = c.retDst? ∧ fr.retCb? = c.retCb? ∧
+  ((∃ e rv, t = .returnStmt e ∧
+      returnVal? (Eval.evalExpr prog fr.locals fr.addrLocals σ.g σ.m) fr.retTy e = some rv ∧
+      toAbsVal rv = some av) ∨
+    (t = .skip ∧ fr.retTy.isVoid = true ∧ av = .void))
+
+/-- The return step into a caller frame. -/
+theorem stepStmt_ret_ok {c : Frame} {t : Stmt} {fr caller : Frame} {rs : List Frame}
+    {av : AbsVal} {σ : CState}
+    (hrv : RetVal prog c t fr av σ) (hcb : c.retCb? = none)
+    (hvoid : c.retTy.isVoid = true → c.retDst? = none) :
+    ∃ rv, toAbsVal rv = some av ∧ ∀ o : Oracle,
+      stepStmt prog ext o t { fr with rest := [] } (caller :: rs) σ.g σ.m σ.os =
+        match c.retDst? with
+        | none => .running .skip (caller :: rs) σ.g (σ.m.freeStack fr.stackBlks).popFrame σ.os
+        | some d =>
+          match Eval.setLocalTyped caller.localTys caller.locals d rv with
+          | some loc' =>
+            .running .skip ({ caller with locals := loc' } :: rs) σ.g
+              (σ.m.freeStack fr.stackBlks).popFrame σ.os
+          | none => .ub := by
+  obtain ⟨hrt, hdst, hcb', hcase⟩ := hrv
+  rcases hcase with ⟨e, rv, rfl, hret, hto⟩ | ⟨rfl, hv, rfl⟩
+  · refine ⟨rv, hto, fun o => ?_⟩
+    simp only [stepStmt, hret, hcb'.trans hcb, hdst]
+    cases c.retDst? <;> rfl
+  · refine ⟨.void, rfl, fun o => ?_⟩
+    have hd : c.retDst? = none := hvoid (hrt ▸ hv)
+    simp only [stepStmt, hcb'.trans hcb, hv, hdst, hd, _root_.and_self, ↓reduceIte]
+
+/-- The return step out of the bottom frame. -/
+theorem stepStmt_ret_top {c : Frame} {t : Stmt} {fr : Frame} {av : AbsVal} {σ : CState}
+    (hrv : RetVal prog c t fr av σ) :
+    ∃ rv, toAbsVal rv = some av ∧ ∀ o : Oracle,
+      stepStmt prog ext o t { fr with rest := [] } [] σ.g σ.m σ.os =
+        .returned rv (σ.m.freeStack fr.stackBlks).popFrame σ.os := by
+  obtain ⟨_, _, _, hcase⟩ := hrv
+  rcases hcase with ⟨e, rv, rfl, hret, hto⟩ | ⟨rfl, hv, rfl⟩
+  · exact ⟨rv, hto, fun o => by simp only [stepStmt, hret]⟩
+  · exact ⟨.void, rfl, fun o => by simp only [stepStmt, hv, ↓reduceIte]⟩
+
+/-- The caller's environment after a call returned `rv` into `dst?`. -/
+def bindRet (tysL : List (String × CTy)) (env : AbsEnv) : Option String → AbsVal → Option AbsEnv
+  | none, _ => some env
+  | some d, rv => (castLocal tysL d rv).map (env.update d)
+
+theorem bindRet_sound {tysL : List (String × CTy)} {env env' : AbsEnv} {blks : List BlockId}
+    {loc : LocalEnv} {addr : LocalAddrEnv} {tys : LocalTyEnv} {sblks : List BlockId}
+    {dst? : Option String} {rv : Val} {av : AbsVal}
+    (hl : LocalsAre tysL env blks loc addr tys sblks) (hto : toAbsVal rv = some av)
+    (hb : bindRet tysL env dst? av = some env') :
+    ∃ loc', LocalsAre tysL env' blks loc' addr tys sblks ∧
+      ∀ (c : Frame) (k : List ContItem) (rs : List Frame) (g : GlobalAddrEnv) (m : Mem)
+        (os : OSState),
+        (match dst? with
+          | none => RunState.running .skip ({ mkFrame c loc addr tys sblks with rest := k } :: rs) g m os
+          | some d =>
+            match Eval.setLocalTyped tys loc d rv with
+            | some l' =>
+              .running .skip
+                ({ ({ mkFrame c loc addr tys sblks with rest := k } : Frame) with locals := l' } :: rs)
+                g m os
+            | none => .ub) =
+          .running .skip ({ mkFrame c loc' addr tys sblks with rest := k } :: rs) g m os := by
+  cases dst? with
+  | none =>
+    simp only [bindRet, Option.some.injEq] at hb
+    subst hb
+    exact ⟨loc, hl, fun _ _ _ _ _ _ => rfl⟩
+  | some d =>
+    simp only [bindRet, Option.map_eq_some_iff] at hb
+    obtain ⟨av', hc, rfl⟩ := hb
+    obtain ⟨sv', hset, hto'⟩ := castLocal_sound (locals := loc) hl.tys hto hc
+    exact ⟨loc.insert d sv',
+      ⟨hl.tys, envAgree_update hl.vals hto', addrEnvAgree_update hl.addrs, hl.stk⟩,
+      fun _ _ _ _ _ _ => by simp only [hset]; rfl⟩
+
+end steps
+
+/-- `compat` reassociated to the left. -/
+theorem compat_assoc_rev {a b c : Heaplet} (hbc : Heaplet.compat b c)
+    (h : Heaplet.compat a (Heaplet.op b c)) :
+    Heaplet.compat a b ∧ Heaplet.compat (Heaplet.op a b) c := by
+  have h1 := Heaplet.compat_assoc b c a hbc (Heaplet.compat_symm _ _ h)
+  have h2 := Heaplet.compat_assoc c a b h1.1 (Heaplet.compat_symm _ _ h1.2)
+  exact ⟨h2.1, Heaplet.compat_symm _ _ h2.2⟩
+
+noncomputable section
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF]
+variable {prog : Program} {ext : ExtFn}
+
+local bi (IProp GF)
+
+/-! ## Resources -/
+
+/-- The right to push `n` more frames. -/
+def stackFuel (n : Nat) : IProp GF := lift (fun h => h = Heaplet.ofStackFuel n)
+
+/-- The stack blocks `S` are owned in full, so that they may be freed. Nothing is asked for an
+empty list. -/
+def stackRes (S : List Nat) : IProp GF := iprop(⌜S = []⌝ ∨ lift (stackOwned S))
+
+theorem stackRes_nil : ⊢ stackRes (GF := GF) [] := by
+  unfold stackRes
+  ileft; ipureintro; rfl
+
+theorem stackRes_of {S : List Nat} : lift (GF := GF) (stackOwned S) ⊢ stackRes S := by
+  unfold stackRes
+  iintro H; iright; iexact H
+
+/-- `ownFrag` of the empty heaplet may be split off any fragment. -/
+theorem ownFrag_empty (h : Heaplet) :
+    ownFrag (GF := GF) h ⊢ iprop(ownFrag Heaplet.empty ∗ ownFrag h) := by
+  have h1 := (ownFrag_op (GF := GF) (Heaplet.compat_emp_left h)).mp
+  rw [Heaplet.op_emp_left] at h1
+  exact h1
+
+/-! ## Argument lists -/
+
+/-- The expressions `es` evaluate, in every frame described by `env`, to values that abstract to
+`avs`. -/
+def evalListA (prog : Program) (env : AbsEnv) (es : List Expr) (avs : List AbsVal) : IProp GF :=
+  Reads (fun σ => ∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+    ∃ svs, Eval.evalExprList prog loc addr σ.g σ.m es = some svs ∧ svs.mapM toAbsVal = some avs)
+
+variable {env : AbsEnv}
+
+theorem evalListA_nil : ⊢ evalListA (GF := GF) prog env [] [] :=
+  reads_pure fun _ _ _ _ _ => ⟨[], rfl, rfl⟩
+
+theorem evalListA_cons {e : Expr} {es : List Expr} {v : AbsVal} {vs : List AbsVal} :
+    iprop(evalA (GF := GF) prog env e v ∧ evalListA prog env es vs)
+    ⊢ evalListA prog env (e :: es) (v :: vs) := by
+  refine reads_and.trans (reads_mono fun σ ⟨h1, h2⟩ loc addr hag haddr => ?_)
+  obtain ⟨sv, hev, hto⟩ := h1 loc addr hag haddr
+  obtain ⟨svs, hevs, htos⟩ := h2 loc addr hag haddr
+  exact ⟨sv :: svs, by simp [Eval.evalExprList, hev, hevs], by simp [List.mapM_cons, hto, htos]⟩
+
+/-- Arguments that do not depend on memory. -/
+theorem evalListA_pure {es : List Expr} {avs : List AbsVal}
+    (h : Interface.PureEval.evalExprList env es = some avs) :
+    ⊢ evalListA (GF := GF) prog env es avs :=
+  reads_pure fun _ _ _ hag _ => pureEvalList_sound hag h
+
+/-! ## Specifications -/
+
+/-- A function specification over abstract argument values and the abstract result. -/
+structure FnSpec (GF : BundledGFunctors) where
+  /-- What a caller gives up. -/
+  pre : List AbsVal → IProp GF
+  /-- What a caller receives with the result. -/
+  post : List AbsVal → AbsVal → IProp GF
+
+/-- The postcondition of a function body with return context `c`: control leaves as a return
+of a value `av` with `R av`, and every stack block of the frame is owned. -/
+def fnPost (prog : Program) (c : Frame) (R : AbsVal → IProp GF) (t : Stmt) (fr : Frame) :
+    IProp GF :=
+  iprop(∃ (av : AbsVal) (S : List Nat), ⌜∀ b ∈ fr.stackBlks, b ∈ S⌝ ∗
+    (Reads (RetVal prog c t fr av) ∧ (stackRes S ∗ R av)))
+
+/-- The arguments `args` fit the parameters of `fn`. -/
+def ArgsOk (fn : FnDef) (args : List AbsVal) : Prop :=
+  (if fn.variadic then fn.params.length ≤ args.length else args.length = fn.params.length) ∧
+  ∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) →
+    Interface.PureEval.evalCast t v = some v
+
+/-- The abstract environment a call of `fn` with arguments `args` starts in. -/
+def entryEnv (fn : FnDef) (args : List AbsVal) : AbsEnv :=
+  AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name)
+
+/-- **The body of `fn` satisfies `S`**, in every return context. Persistent. -/
+def fnHolds (prog : Program) (ext : ExtFn) (fn : FnDef) (S : FnSpec GF) : IProp GF :=
+  iprop(□ ∀ (args : List AbsVal) (c : Frame),
+    ⌜c.fnSym = fn.sym ∧ c.retTy = fn.retTy ∧ ArgsOk fn args⌝ -∗ S.pre args -∗
+    wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) [] (fnPost prog c (S.post args)))
+
+/-- **Recursion.** A function body may use its own specification at every call: the call rule
+asks for it only later. -/
+theorem fnHolds_rec {fn : FnDef} {S : FnSpec GF} :
+    iprop(□ ((▷ fnHolds prog ext fn S) -∗ fnHolds prog ext fn S)) ⊢ fnHolds prog ext fn S := by
+  iintro #H
+  iloeb as IH
+  iapply H $$ IH
+
+/-! ## Returning -/
+
+variable {K k : List ContItem} {c : Frame} {tysL : List (String × CTy)} {blks : List BlockId}
+
+/-- `return e`. -/
+theorem wpA_ret {e : Expr} {av av' : AbsVal} {R : AbsVal → IProp GF}
+    (hcast : Interface.PureEval.evalCast c.retTy av = some av') :
+    iprop(evalA prog env e av ∧ (stackRes blks ∗ R av'))
+    ⊢ wpA prog ext K c (.returnStmt (some e)) k tysL env blks (fnPost prog c R) := by
+  refine .trans ?_ wpA_return
+  unfold fnPost evalA
+  iintro H %loc %addr %tys %sblks %hl
+  iexists av', blks
+  isplitr
+  · ipureintro; exact hl.stk
+  · iapply and_mono_left (reads_mono (GF := GF) fun σ hφ => ?_) $$ H
+    obtain ⟨sv, hev, hto⟩ := hφ loc addr hl.vals hl.addrs
+    obtain ⟨sv', hcs, hto'⟩ := pureCast_sound hto hcast
+    exact ⟨rfl, rfl, rfl, .inl ⟨some e, sv', rfl, by simp [returnVal?, mkFrame, hev, hcs], hto'⟩⟩
+
+/-- `return;` in a `void` function. -/
+theorem wpA_ret_void {R : AbsVal → IProp GF} (hv : c.retTy.isVoid = true) :
+    iprop(stackRes blks ∗ R .void)
+    ⊢ wpA prog ext K c (.returnStmt none) k tysL env blks (fnPost prog c R) := by
+  refine .trans ?_ wpA_return
+  unfold fnPost
+  iintro H %loc %addr %tys %sblks %hl
+  iexists .void, blks
+  isplitr
+  · ipureintro; exact hl.stk
+  · isplit
+    · iapply reads_pure fun σ => ?_
+      exact ⟨rfl, rfl, rfl, .inl ⟨none, .void, rfl, by simp [returnVal?, mkFrame, hv], rfl⟩⟩
+    · iexact H
+
+/-- The end of the body of a `void` function. -/
+theorem wpA_ret_end {R : AbsVal → IProp GF} (hv : c.retTy.isVoid = true) :
+    iprop(stackRes blks ∗ R .void)
+    ⊢ wpA prog ext K c .skip [] tysL env blks (fnPost prog c R) := by
+  refine .trans ?_ (wpA_exit _)
+  unfold fnPost
+  iintro H %loc %addr %tys %sblks %hl
+  iexists .void, blks
+  isplitr
+  · ipureintro; exact hl.stk
+  · isplit
+    · iapply reads_pure fun σ => ?_
+      exact ⟨rfl, rfl, rfl, .inr ⟨rfl, hv, rfl⟩⟩
+    · iexact H
+
+/-! ## Calling -/
+
+private theorem and_sep_frame {A B C : IProp GF} : iprop((A ∧ B) ∗ C) ⊢ iprop(A ∧ (B ∗ C)) :=
+  and_intro ((sep_mono_left and_elim_l).trans sep_elim_left) (sep_mono_left and_elim_r)
+
+/-- Use the resource `R` under a `Reads` conjunct to obtain a pure fact and a new resource. -/
+theorem and_wand_exists {α : Type} {A X R : IProp GF} {p : α → Prop} {W : α → IProp GF} :
+    iprop((A ∧ (X ∗ R)) ∗ (R -∗ ∃ x, ⌜p x⌝ ∗ W x)) ⊢ iprop(∃ x, ⌜p x⌝ ∗ (A ∧ (X ∗ W x))) := by
+  have h2 : iprop((X ∗ R) ∗ (R -∗ ∃ x, ⌜p x⌝ ∗ W x)) ⊢ iprop(∃ x, ⌜p x⌝ ∗ (X ∗ W x)) := by
+    iintro ⟨⟨HX, HR⟩, HC⟩
+    icases HC $$ HR with ⟨%x, %hp, HW⟩
+    iexists x
+    iframe
+    ipureintro; exact hp
+  refine and_sep_frame.trans ((and_mono_right h2).trans (and_exists_left.mp.trans ?_))
+  refine exists_elim fun x => .trans ?_ (exists_intro x)
+  refine pure_elim (p x) (and_elim_r.trans sep_elim_left) fun hp => ?_
+  refine (and_mono_right sep_elim_right).trans ?_
+  iintro H
+  isplitr
+  · ipureintro; exact hp
+  · iexact H
+
+variable {Q : Stmt → Frame → IProp GF}
+
+/-- **Call of a program function**, through any callee expression that evaluates to a pointer
+to it. One frame of stack is spent for the duration of the call. The specification of the callee
+is needed only after the step into it (`▷`). -/
+theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {fn : FnDef} {argVals : List AbsVal}
+    (S : FnSpec GF)
+    (hfind : prog.findFn? sym = some fn)
+    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
+    (hargs : ArgsOk fn argVals)
+    (hvoid : fn.retTy.isVoid = true → dst? = none) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args argVals) ∧
+      (stackFuel 1 ∗ ▷ (fnHolds prog ext fn S ∗ S.pre argVals ∗
+        ∀ rv, S.post argVals rv -∗ ∃ env', ⌜bindRet tysL env dst? rv = some env'⌝ ∗
+          (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q))))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  unfold fnHolds wpA wpC evalA evalListA stackFuel
+  iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+  iapply wp_step_push
+    (fun σ =>
+      (∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+        ∃ sv, Eval.evalExpr prog loc addr σ.g σ.m callee = some sv ∧
+          toAbsVal sv = some (.fnPtr sym (.fnPtr rty ptys va))) ∧
+      (∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+        ∃ svs, Eval.evalExprList prog loc addr σ.g σ.m args = some svs ∧
+          svs.mapM toAbsVal = some argVals))
+    (fun h => h = Heaplet.ofStackFuel 1)
+    (fun e' h' => h' = Heaplet.empty ∧ ∃ coerced : List Val,
+      e' = .run fn.body
+        ({ mkFrame (entryFrame fn dst? coerced)
+              (entryLocals fn coerced)
+              {} (Eval.localTyEnvOfList (fnTys fn)) [] with rest := [] ++ [] } ::
+          { mkFrame c loc addr tys sblks with rest := k ++ K } :: rest) ∧
+      EnvAgree (entryEnv fn argVals)
+        (entryLocals fn coerced))
+    (by
+      intro o σ h F ⟨hcal, hargsE⟩ hP hop
+      subst hP
+      obtain ⟨svC, hevC, htoC⟩ := hcal loc addr hl.vals hl.addrs
+      obtain ⟨sargs, hevA, hmapA⟩ := hargsE loc addr hl.vals hl.addrs
+      cases toAbsVal_fnPtr htoC
+      have hlenSA : sargs.length = argVals.length := mapM_length hmapA
+      obtain ⟨coerced, hco, hmapC⟩ := coerceArgs_gen_sound (ptys := fn.params.map (·.2))
+        (va := fn.variadic) (by simpa [hlenSA] using hargs.1) hmapA (by simpa using hargs.2)
+      have hlenC : coerced.length = argVals.length := mapM_length hmapC
+      have hn : fn.params.length ≤ coerced.length := by
+        have h1 := hargs.1
+        cases hv : fn.variadic <;> simp [hv] at h1 <;> omega
+      have hpushLt : σ.m.stackDepth < σ.m.maxStackDepth := by
+        have hst := hop.2.1.1
+        simp only [Heaplet.op, Heaplet.ofStackFuel] at hst
+        omega
+      refine ⟨_, ⟨σ.g, { σ.m with stackDepth := σ.m.stackDepth + 1 }, σ.os⟩, Heaplet.empty, ?_,
+        ⟨Heaplet.compat_emp_left F, ?_, hop.2.2⟩, Nat.le_refl _, rfl, coerced, rfl, ?_⟩
+      · rw [stepStmt_call_ok hevC hevA hfind hsig hco hpushLt hna]; rfl
+      · rw [Heaplet.op_emp_left]
+        exact Heaplet.holds_pushFrame hop.2.1 (by simp [Mem.pushFrame, hpushLt])
+      · exact envAgree_zip (by simp; omega) (mapM_toAbsVal_take _ hmapC))
+  isplit
+  · icases H with ⟨H, -⟩
+    iapply reads_and $$ H
+  · icases H with ⟨-, ⟨Hfuel, H⟩⟩
+    isplitl [Hfuel]
+    · iexact Hfuel
+    iintro !> %e' %h' %hp Hemp Htok
+    obtain ⟨rfl, coerced, rfl, hag⟩ := hp
+    icases H with ⟨#Hfn, Hpre, Hcont⟩
+    iapply Hfn $$ %argVals %(entryFrame fn dst? coerced) %(⟨rfl, rfl, hargs⟩) Hpre
+      %(entryLocals fn coerced)
+      %({}) %(Eval.localTyEnvOfList (fnTys fn)) %([])
+      %(⟨localTyEnvOfList_getElem? _, hag, addrEnvAgree_ofFn _ {}, fun _ hb => (List.not_mem_nil hb).elim⟩)
+      %({ mkFrame c loc addr tys sblks with rest := k ++ K } :: rest) %Φ
+    iintro %t %fr' Hpost
+    unfold fnPost
+    icases Hpost with ⟨%av, %Sb, %hsub, Hpost⟩
+    icases and_wand_exists $$ [Hpost Hcont] with ⟨%env', %hbind, H2⟩
+    · isplitl [Hpost]
+      · iexact Hpost
+      · iapply Hcont
+    iapply wp_step_pop (RetVal prog (entryFrame fn dst? coerced) t fr' av)
+      (stackOwned Sb)
+      (fun e' h' => ∃ (loc' : LocalEnv) (hrest : Heaplet),
+        e' = .run .skip ({ mkFrame c loc' addr tys sblks with rest := k ++ K } :: rest) ∧
+        h' = Heaplet.op (Heaplet.ofStackFuel 1) hrest ∧
+        LocalsAre tysL env' blks loc' addr tys sblks)
+      (by
+        intro o σ h F hφ hP hop hpos
+        obtain ⟨rv, hto, hstepEq⟩ := stepStmt_ret_ok (ext := ext)
+          (caller := { mkFrame c loc addr tys sblks with rest := k ++ K }) (rs := rest) hφ rfl hvoid
+        obtain ⟨loc', hl', hbindEq⟩ := bindRet_sound hl hto hbind
+        obtain ⟨h1, hc1, hh1, hsd1⟩ :=
+          holds_freeStack fr'.stackBlks Sb σ.m h hP hop.1 hop.2.1 (fun b hb => .inl (hsub b hb))
+        have hpop := Heaplet.holds_popFrame hh1 (by rw [hsd1]; exact hpos)
+        have hcc := compat_assoc_rev hc1 (compat_ofStackFuel_left 1 _)
+        refine ⟨_, ⟨σ.g, (σ.m.freeStack fr'.stackBlks).popFrame, σ.os⟩,
+          Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_, ⟨hcc.2, ?_, hop.2.2⟩, ?_, loc', h1, rfl, rfl, hl'⟩
+        · rw [(hstepEq o).trans (hbindEq c (k ++ K) rest σ.g _ σ.os)]; rfl
+        · rw [Heaplet.op_assoc _ _ _ hcc.1 hcc.2]; exact hpop
+        · show σ.m.stackDepth ≤ (σ.m.freeStack fr'.stackBlks).stackDepth - 1 + 1
+          rw [hsd1]; omega)
+    isplit
+    · icases H2 with ⟨H2, -⟩
+      iexact H2
+    · icases H2 with ⟨-, ⟨Hstk, Hw⟩⟩
+      isplitl [Hstk Htok Hemp]
+      · isplitr [Htok]
+        · unfold stackRes lift
+          icases Hstk with (%hnil | ⟨%hS, %hSo, Hf⟩)
+          · iexists Heaplet.empty; iframe; ipureintro; subst hnil; rfl
+          · iexists hS; iframe; ipureintro; exact hSo
+        · iexact Htok
+      iintro !> %e' %h' %hp Hf
+      obtain ⟨loc', hrest, rfl, rfl, hl'⟩ := hp
+      icases (ownFrag_op (compat_ofStackFuel_left 1 hrest)).mp $$ Hf with ⟨Hfuel, -⟩
+      iapply Hw $$ [Hfuel] %loc' %addr %tys %sblks %hl' %rest %Φ Hk
+      unfold lift
+      iexists _; iframe; ipureintro; rfl
+
+end
+
+end Logic

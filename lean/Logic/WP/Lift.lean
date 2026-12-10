@@ -107,6 +107,187 @@ theorem wp_step_congr {s1 s2 : Stmt} {fr1 fr2 : Frame} {rest1 rest2 : List Frame
     exact primStep_iff.mpr ⟨rfl, rfl, _, _, o, rfl, hof⟩
   iapply H $$ %e₂ %σ₂ %efs %ob %obs' %hobs %hstep'
 
+/-! ## Facts the proof's resources establish about the state
+
+A rule that only inspects the state — evaluating an expression, reading memory — must not consume
+the resources that justify the inspection. Such a premise is stated as `Reads φ` on the left of a
+non-separating conjunction: the same resources prove the fact and the rest of the rule. -/
+
+/-- `φ` holds of every state that satisfies the state interpretation together with the resources
+proving `Reads φ`. -/
+def Reads (φ : CState → Prop) : IProp GF :=
+  iprop(∀ σ : CState, stInterp σ -∗ ⌜φ σ⌝)
+
+theorem reads_pure {φ : CState → Prop} (h : ∀ σ, φ σ) : ⊢ Reads (GF := GF) φ := by
+  unfold Reads
+  iintro %σ _
+  ipureintro; exact h σ
+
+theorem reads_mono {φ ψ : CState → Prop} (h : ∀ σ, φ σ → ψ σ) :
+    Reads (GF := GF) φ ⊢ Reads ψ := by
+  unfold Reads
+  iintro H %σ Hσ
+  icases H $$ %σ Hσ with %hφ
+  ipureintro; exact h σ hφ
+
+private theorem reads_elim {φ : CState → Prop} (σ : CState) :
+    iprop(Reads (GF := GF) φ ∗ stInterp σ) ⊢ iprop(⌜φ σ⌝) := by
+  unfold Reads
+  iintro ⟨H, Hσ⟩
+  iapply H $$ Hσ
+
+theorem reads_and {φ ψ : CState → Prop} :
+    iprop(Reads (GF := GF) φ ∧ Reads ψ) ⊢ Reads (fun σ => φ σ ∧ ψ σ) := by
+  conv => rhs; unfold Reads
+  refine forall_intro fun σ => wand_intro ?_
+  refine pure_elim (φ σ) ((sep_mono_left and_elim_l).trans (reads_elim σ)) fun h1 => ?_
+  refine pure_elim (ψ σ) ((sep_mono_left and_elim_r).trans (reads_elim σ)) fun h2 => ?_
+  exact pure_intro ⟨h1, h2⟩
+
+/-- A fact that follows from an owned assertion holding in the state. -/
+theorem reads_lift {P : Heaplet → Prop} {φ : CState → Prop}
+    (h : ∀ σ hh F, P hh → Opened σ hh F → φ σ) : lift (GF := GF) P ⊢ Reads φ := by
+  unfold Reads lift
+  iintro ⟨%hh, %hP, Hf⟩ %σ Hσ
+  icases stInterp_open σ hh $$ [$Hσ $Hf] with ⟨%F, %hop, -⟩
+  ipureintro; exact h σ hh F hP hop
+
+/-- Use a `Reads` conjunct in a state, keeping the other conjunct. -/
+theorem stInterp_read {φ : CState → Prop} {B : IProp GF} (σ : CState) :
+    iprop((Reads φ ∧ B) ∗ stInterp σ) ⊢ iprop(⌜φ σ⌝ ∗ B ∗ stInterp σ) := by
+  refine pure_elim (φ σ) ((sep_mono_left and_elim_l).trans (reads_elim σ)) (fun h => ?_)
+  refine (sep_mono_left and_elim_r).trans ?_
+  iintro ⟨HB, Hσ⟩
+  iframe
+  ipureintro; exact h
+
+private theorem later_read {A X Y : IProp GF} :
+    iprop(A ∧ (X ∗ ▷ Y)) ⊢ iprop(▷ (A ∧ (X ∗ Y))) :=
+  (and_mono later_intro ((sep_mono_left later_intro).trans later_sep.mpr)).trans later_and.mpr
+
+/-! ## Steps that use the state
+
+Every rule of the logic that inspects or changes the state is an instance of one of the four
+lemmas below, applied to a fact about `stepStmt` that is stated over `Heaplet.Holds`. -/
+
+/-- **A step that reads the state.** Under the fact `φ` the step leads to a thread satisfying
+`Post` and leaves the state unchanged. -/
+theorem wp_step_read {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    (φ : CState → Prop) (Post : CExpr prog ext → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState), φ σ → ∃ e' : CExpr prog ext,
+      ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ) ∧ Post e') :
+    iprop(Reads φ ∧ ▷ (∀ e' : CExpr prog ext, ⌜Post e'⌝ -∗ WP e' {{ Φ }}))
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  iapply wp_lift_run
+  icases (and_mono_left later_intro).trans later_and.mpr $$ H with H
+  iintro !> %σ %o Hσ
+  icases stInterp_read (GF := GF) (φ := φ)
+    (B := iprop(∀ e' : CExpr prog ext, ⌜Post e'⌝ -∗ WP e' {{ Φ }})) σ $$ [$H $Hσ]
+    with ⟨%hφ, HB, Hσ⟩
+  obtain ⟨e', heq, hpost⟩ := hstep o σ hφ
+  imodintro
+  iexists e', σ
+  iframe
+  isplitr
+  · ipureintro; exact heq
+  · iapply HB $$ %e' %hpost
+
+/-- **A step justified by an owned fragment.** In every state that satisfies `φ` and in which the
+fragment `h` holds with a frame `F`, the step leads to a state in which some `h'` holds with the
+same frame. -/
+theorem wp_step_frag {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
+      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+        ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
+        Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth ∧ Post e' h') :
+    iprop(Reads φ ∧ (lift P ∗
+      ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  iapply wp_lift_run
+  unfold lift
+  icases later_read $$ H with H
+  iintro !> %σ %o Hσ
+  icases stInterp_read (GF := GF) (φ := φ)
+    (B := iprop((∃ h : Heaplet, ⌜P h⌝ ∗ ownFrag h) ∗
+      (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
+    σ $$ [$H $Hσ] with ⟨%hφ, ⟨⟨%h, %hP, Hf⟩, H⟩, Hσ⟩
+  icases stInterp_open σ h $$ [$Hσ $Hf] with ⟨%F, %hop, Hupd⟩
+  obtain ⟨e', σ', h', heq, hop', hsd, hpost⟩ := hstep o σ h F hφ hP hop
+  imod Hupd $$ %σ' %h' %⟨hop', hsd⟩ with ⟨Hσ', Hf'⟩
+  imodintro
+  iexists e', σ'
+  iframe
+  isplitr
+  · ipureintro; exact heq
+  · iapply H $$ %e' %h' %hpost Hf'
+
+/-- **A step that pushes a frame**: as `wp_step_frag`; the stack grows and the proof receives a
+`frameTok`. -/
+theorem wp_step_push {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
+      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+        ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
+        Opened σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth ∧ Post e' h') :
+    iprop(Reads φ ∧ (lift P ∗
+      ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet),
+        ⌜Post e' h'⌝ -∗ ownFrag h' -∗ frameTok -∗ WP e' {{ Φ }})))
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  iapply wp_lift_run
+  unfold lift
+  icases later_read $$ H with H
+  iintro !> %σ %o Hσ
+  icases stInterp_read (GF := GF) (φ := φ)
+    (B := iprop((∃ h : Heaplet, ⌜P h⌝ ∗ ownFrag h) ∗
+      (∀ (e' : CExpr prog ext) (h' : Heaplet),
+        ⌜Post e' h'⌝ -∗ ownFrag h' -∗ frameTok -∗ WP e' {{ Φ }})))
+    σ $$ [$H $Hσ] with ⟨%hφ, ⟨⟨%h, %hP, Hf⟩, H⟩, Hσ⟩
+  icases stInterp_push σ h $$ [$Hσ $Hf] with ⟨%F, %hop, Hupd⟩
+  obtain ⟨e', σ', h', heq, hop', hsd, hpost⟩ := hstep o σ h F hφ hP hop
+  imod Hupd $$ %σ' %h' %⟨hop', hsd⟩ with ⟨Hσ', Hf', Ht⟩
+  imodintro
+  iexists e', σ'
+  iframe
+  isplitr
+  · ipureintro; exact heq
+  · iapply H $$ %e' %h' %hpost Hf' Ht
+
+/-- **A step that pops a frame**: `frameTok` is consumed, and the step may rely on a positive
+stack depth. -/
+theorem wp_step_pop {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
+      0 < σ.m.stackDepth →
+      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+        ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
+        Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1 ∧ Post e' h') :
+    iprop(Reads φ ∧ ((lift P ∗ frameTok) ∗
+      ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  iapply wp_lift_run
+  unfold lift
+  icases later_read $$ H with H
+  iintro !> %σ %o Hσ
+  icases stInterp_read (GF := GF) (φ := φ)
+    (B := iprop(((∃ h : Heaplet, ⌜P h⌝ ∗ ownFrag h) ∗ frameTok) ∗
+      (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
+    σ $$ [$H $Hσ] with ⟨%hφ, ⟨⟨⟨%h, %hP, Hf⟩, Ht⟩, H⟩, Hσ⟩
+  icases stInterp_pop σ h $$ [$Hσ $Hf $Ht] with ⟨%F, %hop, Hupd⟩
+  obtain ⟨e', σ', h', heq, hop', hsd, hpost⟩ := hstep o σ h F hφ hP hop.1 hop.2
+  imod Hupd $$ %σ' %h' %⟨hop', hsd⟩ with ⟨Hσ', Hf'⟩
+  imodintro
+  iexists e', σ'
+  iframe
+  isplitr
+  · ipureintro; exact heq
+  · iapply H $$ %e' %h' %hpost Hf'
+
 end
 
 end Logic
+
