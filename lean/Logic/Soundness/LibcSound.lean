@@ -106,7 +106,7 @@ private theorem bv32_eq_one_of_toInt {bv : BitVec 32} (h : bv.toInt = 1) : bv = 
 /-- Soundness of `fcntl(fd, F_GETFD)` (`F_GETFD == 1`). -/
 theorem extValid_fcntl_getfd :
     (c99Logic LibcRel.ExtStep).ExtValid "fcntl" (fcntlGetfdSummary (c99Logic LibcRel.ExtStep)) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨fd, rfl⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -153,7 +153,7 @@ theorem extValid_fcntl_getfd :
 (with `O_CREAT` and `O_TMPFILE` clear so no 3rd `mode_t` argument is required). -/
 theorem extValid_open_cstr :
     (c99Logic LibcRel.ExtStep).ExtValid "open" (openRoCStrSummary (c99Logic LibcRel.ExtStep)) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨p, flags, bs, rfl, hnoCreat, hnoTmp, b, rfl, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -220,7 +220,23 @@ theorem extValid_open_cstr :
 /-- Soundness of `signal(signum, SIG_IGN)`. -/
 theorem extValid_signal_ign :
     (c99Logic LibcRel.ExtStep).ExtValid "signal" (signalIgnSummary (c99Logic LibcRel.ExtStep)) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, ?_, ?_⟩
+  · intro _ sargs aargs h m os rv m' os' hmap hpre hout hempty
+    rcases hpre with ⟨⟨signum, sig, rfl, hsig⟩, rfl⟩
+    obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
+    obtain ⟨sigBv, rfl, _⟩ := toAbsVal_i32_inv hv0
+    have hv1Eq : v1 = .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig := toAbsVal_fnPtr_inv hv1
+    subst hv1Eq
+    rcases hout with ⟨_, hok⟩
+    generalize hfn : ("signal" : String) = fn at hok
+    generalize hargs : ([Val.int .i32 sigBv, Val.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] : List Val) = args at hok
+    cases hok with
+    | alloc ha => cases ha <;> simp at hfn
+    | memStr hm => cases hm <;> simp at hfn
+    | posixFd hp =>
+      cases hp <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | skip
+      case signal_other hnot _ _ => exact False.elim (hnot sigBv sig hargs.symm)
+      case signal_ign_ok => simp [Libc.setSigHandler, hempty]
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨signum, sig, rfl, hsig⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -228,8 +244,8 @@ theorem extValid_signal_ign :
   have hv1Eq : v1 = .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig := toAbsVal_fnPtr_inv hv1
   subst hv1Eq
   have hpreOk : LibcRel.ExtPre "signal" [.int .i32 sigBv, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os :=
-    ⟨⟨.null, m, os, .posixFd (LibcRel.PosixFdOk.signal_ign_ok sigBv sig .null m os hsig (Or.inl rfl))⟩, trivial⟩
-  refine ⟨⟨.ok .null m os, hpreOk, .posixFd (LibcRel.PosixFdOk.signal_ign_ok sigBv sig .null m os hsig (Or.inl rfl))⟩, ?_⟩
+    ⟨⟨.null, m, _, .posixFd (LibcRel.PosixFdOk.signal_ign_ok sigBv sig .null m os hsig (Or.inl rfl))⟩, trivial⟩
+  refine ⟨⟨.ok .null m _, hpreOk, .posixFd (LibcRel.PosixFdOk.signal_ign_ok sigBv sig .null m os hsig (Or.inl rfl))⟩, ?_⟩
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
@@ -246,10 +262,10 @@ theorem extValid_signal_ign :
       case signal_other hnot _ _ => exact False.elim (hnot sigBv sig hargs.symm)
       case signal_ign_ok _ sig' hsig' hret =>
         rcases hret with rfl | ⟨sym', rfl⟩
-        · exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, ⟨Or.inl rfl, rfl⟩,
+        · exact ⟨.null, .null, Heaplet.empty, m, _, rfl, rfl, ⟨Or.inl rfl, rfl⟩,
             hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
         · exact ⟨.fnPtr sym' sig', .fnPtr sym' sig',
-            Heaplet.empty, m, os, rfl, rfl, ⟨Or.inr ⟨sym', sig', rfl, hsig'⟩, rfl⟩,
+            Heaplet.empty, m, _, rfl, rfl, ⟨Or.inr ⟨sym', sig', rfl, hsig'⟩, rfl⟩,
             hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
 
 /-- C23 §7.24.3.5p3: `realloc(non-null, 0)` violates `LibcRel.ExtPre` (is strictly UB).
@@ -403,7 +419,7 @@ private theorem disjointRanges_of_compat_ofBytesOnly {bd bs : BlockId} {od os_ :
 /-- Soundness of C11 `malloc(n)`. -/
 theorem extValid_malloc :
     (c99Logic LibcRel.ExtStep).ExtValid "malloc" (mallocSummary (c99Logic LibcRel.ExtStep)) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨n, rfl, hnLt⟩, rfl⟩
   obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
@@ -455,7 +471,7 @@ theorem extValid_malloc :
 /-- Soundness of C11 `calloc(k, n)`. -/
 theorem extValid_calloc :
     (c99Logic LibcRel.ExtStep).ExtValid "calloc" (callocSummary (c99Logic LibcRel.ExtStep)) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨⟨k, n, rfl, hknLt⟩, rfl⟩
   obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -533,7 +549,7 @@ theorem extValid_calloc :
 /-- Soundness of C11 `free(p)`. -/
 theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "free" (freeSummary (c99Logic LibcRel.ExtStep) sz bs) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨rfl, rfl⟩ | ⟨b, lo, hi, rfl, hbsLen, h1, h2, hc12, heq, ⟨bm, hbmSz, _, _, _, _, rfl⟩, ⟨_, raw, ⟨hrLen, _⟩, h2Eq⟩⟩
   · obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
@@ -593,7 +609,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
 /-- Soundness of C11/C23 `realloc(p, n)`. -/
 theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "realloc" (reallocSummary (c99Logic LibcRel.ExtStep) oldSz oldBs) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   rcases hpre with ⟨n, rfl, hnLt, rfl⟩ | ⟨b, lo, hi, n, rfl, hnPos, hnLt, holdLen, h1, h2, hc12, heq, ⟨bm, hbmSz, hbmRw, hbmRo, hbmAl, hbmHeap, rfl⟩, ⟨_, raw, ⟨hrLen, hrMatch⟩, h2Eq⟩⟩
   · -- Case `p = NULL`
@@ -753,7 +769,7 @@ theorem extValid_memcpy
     (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm ∧ c99ReadableBlock bs ssz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memcpy"
       (memcpySummary (c99Logic LibcRel.ExtStep) bd bs dsz ssz doff soff dstOld srcBs M) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memcpySummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, hcPR, heqP, ⟨⟨dlo, dhi, slo, shi, rfl, hdLen, hnLt, hdoff, hdlo, hdhi, hdsz, hsoff, hslo, hshi, hssz⟩, rfl⟩,
@@ -1080,7 +1096,7 @@ theorem extValid_memmove
     (hM : ∀ hm, M hm → c99WritableBlock b sz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memmove"
       (memmoveSummary (c99Logic LibcRel.ExtStep) b sz baseOff fullBs M dstOff srcOff n) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memmoveSummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, _, heqP,
@@ -1253,7 +1269,7 @@ theorem extValid_memset
     (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm) :
     (c99Logic LibcRel.ExtStep).ExtValid "memset"
       (memsetSummary (c99Logic LibcRel.ExtStep) bd dsz doff dstOld M) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memsetSummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, _, heqP, ⟨⟨dlo, dhi, c, rfl, hnLt, hdoff, hdlo, hdhi, hdsz⟩, rfl⟩,
@@ -1513,7 +1529,7 @@ theorem extValid_strlen
       (@IProp.sep Heaplet _ (c99ByteSlice b off (str.map some ++ [some 0])) (fun _ => True)) h) :
     (c99Logic LibcRel.ExtStep).ExtValid "strlen"
       (strlenSummary (c99Logic LibcRel.ExtStep) b sz off str P) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [strlenSummary, c99Logic] at hpre
   rcases hpre with ⟨hPure, hBody, _, heq, ⟨⟨lo, hi, rfl, hNoNul, hlenLt, hoff, hlo, hhi, hsz⟩, rfl⟩, hPBody⟩
@@ -1563,7 +1579,7 @@ theorem extValid_strcmp
       (@IProp.sep Heaplet _ (c99ByteSlice b2 off2 (s2.map some ++ [some 0])) (fun _ => True)) h) :
     (c99Logic LibcRel.ExtStep).ExtValid "strcmp"
       (strcmpSummary (c99Logic LibcRel.ExtStep) b1 b2 sz1 sz2 off1 off2 s1 s2 P) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [strcmpSummary, c99Logic] at hpre
   rcases hpre with ⟨hPure, hBody, _, heq,
@@ -1643,9 +1659,11 @@ theorem extValid_strcmp
 private theorem transfer {name : String} {S : FnSummary Heaplet}
     (hname : name ∈ LibcRel.refinedNames) (h : c99ExtValid LibcRel.ExtStep name S) :
     c99ExtValid (extRel Libc.call) name S := by
-  refine ⟨h.1, ?_⟩
+  refine ⟨h.1, fun hs sargs aargs hp m os rv m' os' hmap hpre hout hempty => ?_, ?_⟩
+  · obtain ⟨o, ho⟩ := hout
+    exact h.2.1 hs sargs aargs hp m os rv m' os' hmap hpre (ho ▸ LibcRel.call_refines o sargs m os hname) hempty
   intro globals sargs aargs hp F m os hmap hpre hcf hholds
-  obtain ⟨_, hall⟩ := h.2 globals sargs aargs hp F m os hmap hpre hcf hholds
+  obtain ⟨_, hall⟩ := h.2.2 globals sargs aargs hp F m os hmap hpre hcf hholds
   refine ⟨⟨_, ⟨{}, rfl⟩⟩, fun out hout => ?_⟩
   obtain ⟨o, rfl⟩ := hout
   exact hall _ (LibcRel.call_refines o sargs m os hname)

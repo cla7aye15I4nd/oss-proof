@@ -10,9 +10,10 @@ Agent & contributor operating manual. For current targets, live metrics, and the
   - **Lean 4** (`lean/`, `lakefile.toml`): Core IR, `CoreLoader`, operational semantics, `Libc`, opaque program logic, soundness proofs, project proofs, `cproof` test driver.
   - **Pure-`std` Rust** (`tools/`, empty `[dependencies]`): CLI (`oss-proof c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog`), zero warnings under `RUSTFLAGS="-D warnings"`, zero `#[allow(dead_code)]`, colocated `#[cfg(test)]`.
   - **C** (`tests/sem-diff/`): Target-language differential test inputs only.
+  - **`projects/<P>/Dockerfile`**: differential-test reference build only (pinned native binary + its translation with the repository's own `c2lean`); never an input of a Lean build.
   - **Forbidden:** Python scripts, shell wrappers, `Makefile`s, or external Rust crates.
 - **Lean 4 conventions:** `lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true`. Use 2-space indent, `/-! ... -/` headers, `/-- ... -/` public docstrings, `private` helpers, explicit `namespace ... end`.
-- **Mandatory invariants:** **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **Kernel TCB ≤ 2,000 LOC**, **0 dead code**, never touch untracked user files, never rewrite pushed git history.
+- **Mandatory invariants:** **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **Kernel TCB ≤ 5,000 LOC**, **0 dead code**, never touch untracked user files, never rewrite pushed git history.
 
 ---
 

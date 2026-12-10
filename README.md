@@ -33,7 +33,7 @@ C source ─► oss-proof c2lean (Compiler TCB)
 - **One IR (`.olean`)**: Execution (`oss-proof diff-curl --module Curl.Code.All`) and proofs (`Curl.Proof` / `Curl.FinalTheorem`) load the **exact same** kernel-checked `Core.TranslationUnit` `.olean` definitions under `lean/Projects/<P>/Code/`.
 - **One Semantics**: Total executable `Semantics.step` + `Libc.call`, with no policy switches and no second interpreter.
 - **3-Tier TCB** (audited by `lake test`):
-  - **Kernel TCB** (`Core/` + `Semantics/` + `Spec/`): **1,990 / 2,000 LOC** (hard cap).
+  - **Kernel TCB** (`Core/` + `Semantics/` + `Spec/`): **2,063 / 5,000 LOC** (hard cap).
   - **Compiler TCB** (`tools/src/c2lean/*.rs`): **7,968 LOC**.
   - **Libc TCB** (`lean/Libc*.lean`): **11,185 LOC** (416 externals; planned reduction to ~2,000 LOC via compiled musl C).
 

@@ -182,7 +182,8 @@ for `Curl.Code.tus ++ [Curl.Proof.stubExtraTU]`. -/
 theorem contract_pre_satisfiable :
     let prog := linkTUs (Curl.Code.tus ++ [Curl.Proof.stubExtraTU])
     ∀ c ∈ Curl.Code.contracts,
-      ∃ (globals : GlobalAddrEnv) (m : Mem) (_os : OSState) (args : List Val),
+      ∃ (globals : GlobalAddrEnv) (m : Mem) (os : OSState) (args : List Val),
+        (os.sigHandlers = [] ∧ os.sigActive = []) ∧
         m.stackDepth + 64 ≤ m.maxStackDepth ∧
         Eval.StaticInitOk prog m ∧
         Eval.GlobalInitOk prog globals m ∧
@@ -250,7 +251,7 @@ theorem contract_pre_satisfiable :
       ⟨none, "stderr"⟩ (3, filePtrTy)
   let argvVal : Val := .ptr 4 0 ⟨0, 16, by decide⟩
   let args : List Val := [.int .i32 (BitVec.ofInt 32 1), argvVal]
-  refine ⟨globals, m, { errnoBlk := 0 }, args, by simp [m], ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨globals, m, { errnoBlk := 0 }, args, ⟨rfl, rfl⟩, by simp [m], ?_, ?_, rfl, ?_, ?_⟩
   · -- `StaticInitOk`
     intro bs hbs
     obtain ⟨idx, hlt, hget, hmp⟩ := strPool_foldr_zipIdx strs 10 bs hbs

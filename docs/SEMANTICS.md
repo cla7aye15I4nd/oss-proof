@@ -15,6 +15,7 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
    ```
    - `Oracle` resolves all nondeterminism (block base addresses, allocator failure, OS syscall outputs/errors). Formal proofs quantify over **all** `Oracle`s (`∀ o`); differential test drivers (`Tests.Run`, `Tests.IoOracle`) supply one concrete `Oracle` per step (zero semantic rules of their own).
    - `RunState` is `running`, `returned`, `exited code` (for `exit`/`abort`, neither UB nor return), or `ub`.
+   - **Asynchronous signals** are part of `step`. `OSState` holds the handler table (`sigHandlers`) and the stack of running handlers (`sigActive`); `Oracle.sig` is a signal the environment delivers before the step. If a handler is installed for it and not already running, `deliverSignal` calls it like an ordinary function and keeps the interrupted statement on the frame's continuation; otherwise the step is an ordinary one. While a handler runs, `sigCtxOk` makes every access to storage older than the handler and every external call other than `abort`/`_Exit`/`_exit`/`write` UB (stricter than ISO C: no `volatile sig_atomic_t` exception). Only `signal`/`sigaction` can change the table and no external can change `sigActive`: `step` restores both after every external call (`ExtOutcome.sealSig`), whatever `ext` returns. `Spec.ContractSafety` starts from a state with no handler installed. Rules: [UB-STANDARD.md](UB-STANDARD.md) §3.7. The test executors deliver a signal only on the step after the program sends one to itself (`kill(getpid(), n)`, `Tests.Run.selfKill?`); that is a choice of oracle, not a rule.
 3. **One Single-Source-of-Truth IR (`.olean`).**
    - `oss-proof c2lean` emits `core_tu <id> r###"<json>"###` directly into `lean/Projects/<P>/Code/*.lean`.
    - `CoreLoader` (`lean/CoreLoader/{Json,Macro}.lean`) parses the JSON at compile time and registers a concrete, kernel-typechecked `Core.TranslationUnit` constant in the `.olean` (bypassing Lean syntax elaboration and C codegen — compiling all 236 `curl` modules in ~50 s).
@@ -31,13 +32,13 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 | Layer / Path | Trust Tier | Size (2026-12-10) | Responsibility |
 |---|---|---|---|
-| `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **1,990 / 2,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step`, `ContractSafety` |
+| `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **2,063 / 5,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step` (incl. signal delivery), `ContractSafety` |
 | `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,270 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
-| `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **2,477 LOC** (10 files; `-77.9%` vs 11.2k) | Thin C11 allocators (`Alloc`), hot byte primitives (`MemStr`), C11 atomics/builtins, and Linux x86-64 syscalls |
+| `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **2,500 LOC** (10 files; `-77.6%` vs 11.2k) | Thin C11 allocators (`Alloc`), hot byte primitives (`MemStr`), C11 atomics/builtins, and Linux x86-64 syscalls |
 | `lean/Musl/All/*.lean` | Not trusted | 0 TCB (**235** `.olean` TUs) | Compiled musl C (`stdio`, `vfprintf`/`vfscanf`, `stdlib`, `string`, `math`, `regex`, `glob`, `time`, `inet_*`, POSIX wrappers) running directly on `Semantics.step` |
 | `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
 | `lean/Logic/Interface/` | Not trusted | 0 TCB | Pure-math separation algebra (`SepAlg`), `WPRules`, `LibcAxioms`, `VCGen` |
-| `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel`/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` |
+| `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel` (statement rules `StmtRel` + signal rules)/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` (carries "no handler installed, none running") |
 | `lean/Tests/`, `tools/src/{diff*,os_bridge,watchdog}.rs` | Not trusted | test harness | `Tests.Run`, `Tests.IoOracle` + Linux syscall proxy, differential runners, memory watchdog |
 
 ---
@@ -46,8 +47,8 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 | Command | Coverage | Verified Result (2026-12-10) |
 |---|---|---|
-| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **56/56** Rust, **69/69** Litmus, **4/4** `.olean` fixtures, **77/77** local C, `0` warnings / `0` sorry |
-| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,405 / 1,611** agree (**27.9 s**, `0` mismatches, `0` missed UB, 197 strict/unmodelled extra UB, 9 OOF) |
+| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **56/56** Rust, **78/78** Litmus, **4/4** `.olean` fixtures, **79/79** local C, `0` warnings / `0` sorry |
+| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,407 / 1,613** agree (**27.0 s**, `0` mismatches, `0` missed UB, 197 strict/unmodelled extra UB, 9 OOF) |
 | `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over **236** `Curl.Code.All` + **97** `Musl.All` `.olean` TUs | Smoke (`30` tests): **30/30** in **14.7 s** (`0` UB, `0` OOF, `0` leaks, 236 MiB RSS); 16-shard CI matrix **17/17 green** |
 
 See [PLAN.md](PLAN.md) §3 for the completed Phase 2 musl-C TCB slimming, Phase 3 full-stack dependency expansion, and Phase 4 compositional proof engine.

@@ -212,6 +212,14 @@ def okI64 (v : Int) (m : Mem) (os : OSState) : ExtOutcome := .ok (.int .i64 (Bit
 def errI32 (err : Int) (m : Mem) (os : OSState) : ExtOutcome := .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os err) os
 def errI64 (err : Int) (m : Mem) (os : OSState) : ExtOutcome := .ok (.int .i64 (BitVec.ofInt 64 (-1))) (setErrno m os err) os
 
+/-- Record disposition `h` of signal `s` in the handler table `Semantics.step` delivers from: a function
+is installed; `SIG_DFL` (null) and the `__posix__` pseudo-functions (`SIG_IGN`) clear the entry. -/
+def setSigHandler (os : OSState) (s : Int) (h : Val) : OSState :=
+  let tbl := os.sigHandlers.filter (·.1 != s)
+  match h with
+  | .fnPtr sym _ => { os with sigHandlers := if sym.tu? == some "__posix__" then tbl else (s, h) :: tbl }
+  | _ => { os with sigHandlers := tbl }
+
 /-- Domain-neutral `OSState.extVals` and `OSState.extBytes` lookup / upsert / delete. -/
 def getExtVals (os : OSState) (key : String) : List Val :=
   (os.extVals.find? (·.1 == key)).map (·.2) |>.getD []

@@ -16,26 +16,26 @@ domains, linear `StackFuel`) and proves EVERY structural WP rule (`wp_skip`, `wp
 `wp_return_expr`, `StackFuel`-checked `wp_call_internal`, `fnValid_of_wp`,
 `contract_of_wp`) plus `adequacy` into `Spec.ContractSafety`.
 
-Upper proofs NEVER import this module and NEVER see `SafeRetN`, `Heaplet`, `StepRel`, or `Mem`.
+Upper proofs NEVER import this module and NEVER see `SafeRetN`, `Heaplet`, `StmtRel`, or `Mem`.
 -/
 
 namespace Logic.Soundness
 
 open Core Semantics Spec Logic.Interface
 
-/-! ## 1. Internal StepRel-Indexed Safety & Return Postcondition (Hidden Behind Barrier) -/
+/-! ## 1. Internal StmtRel-Indexed Safety & Return Postcondition (Hidden Behind Barrier) -/
 
 private def SafeRetN (prog : Program) (ext : ExtHandler)
     (Phi : Val → Mem → OSState → Prop) : Nat → RunState → Prop
   | 0, s =>
-    ¬ s.isUB ∧
+    (s.quiet ∧ ¬ s.isUB) ∧
     (∀ rv m os, s = .returned rv m os → Phi rv m os) ∧
-    (s.isReturned = true ∨ ∃ s', StepRel prog ext s s')
+    (s.isReturned = true ∨ ∃ s', StmtRel prog ext s s')
   | n + 1, s =>
-    ¬ s.isUB ∧
+    (s.quiet ∧ ¬ s.isUB) ∧
     (∀ rv m os, s = .returned rv m os → Phi rv m os) ∧
-    (s.isReturned = true ∨ ∃ s', StepRel prog ext s s') ∧
-    ∀ s', StepRel prog ext s s' → SafeRetN prog ext Phi n s'
+    (s.isReturned = true ∨ ∃ s', StmtRel prog ext s s') ∧
+    ∀ s', StmtRel prog ext s s' → SafeRetN prog ext Phi n s'
 
 private theorem safeRetN_mono {prog : Program} {ext : ExtHandler}
     {Phi : Val → Mem → OSState → Prop} {k n : Nat} {s : RunState}
@@ -53,14 +53,15 @@ private theorem safeRetN_mono {prog : Program} {ext : ExtHandler}
 
 private theorem safeRetN_step {prog : Program} {ext : ExtHandler}
     {Phi : Val → Mem → OSState → Prop} {n : Nat} {s : RunState}
-    (hprog : ∃ s', StepRel prog ext s s')
+    (hprog : ∃ s', StmtRel prog ext s s')
     (hnub : ¬ s.isUB) (hnret : ∀ rv m os, s ≠ .returned rv m os)
-    (hnext : ∀ k, k < n → ∀ s', StepRel prog ext s s' → SafeRetN prog ext Phi k s') :
+    (hnext : ∀ k, k < n → ∀ s', StmtRel prog ext s s' → SafeRetN prog ext Phi k s')
+    (hq : s.quiet := by exact And.right (by assumption)) :
     SafeRetN prog ext Phi n s := by
   cases n with
-  | zero => exact ⟨hnub, fun rv m os heq => False.elim (hnret rv m os heq), .inr hprog⟩
+  | zero => exact ⟨⟨hq, hnub⟩, fun rv m os heq => False.elim (hnret rv m os heq), .inr hprog⟩
   | succ k =>
-    exact ⟨hnub, fun rv m os heq => False.elim (hnret rv m os heq), .inr hprog,
+    exact ⟨⟨hq, hnub⟩, fun rv m os heq => False.elim (hnret rv m os heq), .inr hprog,
       fun s' hstep => hnext k (Nat.lt_succ_self k) s' hstep⟩
 
 private theorem safeRetN_exited {prog : Program} {ext : ExtHandler}
@@ -68,9 +69,9 @@ private theorem safeRetN_exited {prog : Program} {ext : ExtHandler}
     ∀ n, SafeRetN prog ext Phi n (.exited c m os) := by
   intro n
   induction n with
-  | zero => exact ⟨Bool.false_ne_true, (fun _ _ _ h => by cases h), Or.inr ⟨_, StepRel.exited_self⟩⟩
+  | zero => exact ⟨⟨trivial, Bool.false_ne_true⟩, (fun _ _ _ h => by cases h), Or.inr ⟨_, StmtRel.exited_self⟩⟩
   | succ n ih =>
-    refine ⟨Bool.false_ne_true, (fun _ _ _ h => by cases h), Or.inr ⟨_, StepRel.exited_self⟩, ?_⟩
+    refine ⟨⟨trivial, Bool.false_ne_true⟩, (fun _ _ _ h => by cases h), Or.inr ⟨_, StmtRel.exited_self⟩, ?_⟩
     intro s' hstep
     cases hstep
     exact ih
@@ -80,10 +81,10 @@ private theorem safeRetN_returned {prog : Program} {ext : ExtHandler}
     (hphi : Phi rv m os) : SafeRetN prog ext Phi n (.returned rv m os) := by
   cases n with
   | zero =>
-    refine ⟨Bool.false_ne_true, fun _ _ _ heq => ?_, .inl rfl⟩
+    refine ⟨⟨trivial, Bool.false_ne_true⟩, fun _ _ _ heq => ?_, .inl rfl⟩
     cases heq; exact hphi
   | succ k =>
-    refine ⟨Bool.false_ne_true, fun _ _ _ heq => ?_, .inl rfl, fun s' hstep => by cases hstep⟩
+    refine ⟨⟨trivial, Bool.false_ne_true⟩, fun _ _ _ heq => ?_, .inl rfl, fun s' hstep => by cases hstep⟩
     cases heq; exact hphi
 
 private theorem star_len {α : Type} {R : α → α → Prop} {x y : α} (h : Star R x y) :
@@ -102,12 +103,12 @@ private theorem safe_and_post_of_forall_safeRetN {prog : Program} {ext : ExtHand
     {Phi : Val → Mem → OSState → Prop} {s0 : RunState}
     (hall : ∀ n, SafeRetN prog ext Phi n s0) :
     SafeRel prog ext s0 ∧
-    ∀ rv m' os', Star (StepRel prog ext) s0 (.returned rv m' os') → Phi rv m' os' := by
+    ∀ rv m' os', Star (StmtRel prog ext) s0 (.returned rv m' os') → Phi rv m' os' := by
   constructor
   · intro s' hstar
     obtain ⟨n, hn⟩ := star_len hstar
     have h0 := hn (SafeRetN prog ext Phi) (fun _ _ _ hstep ha => ha.2.2.2 _ hstep) (hall n)
-    exact ⟨h0.1, h0.2.2⟩
+    exact ⟨h0.1.1, h0.1.2, h0.2.2⟩
   · intro rv m' os' hstar
     obtain ⟨n, hn⟩ := star_len hstar
     have h0 := hn (SafeRetN prog ext Phi) (fun _ _ _ hstep ha => ha.2.2.2 _ hstep) (hall n)
@@ -537,13 +538,26 @@ private theorem c99SpecPred_pure_elim {args : List AbsVal} {ret? : Option AbsVal
   | .readable _ _, _, _ | .writable _ _, _, _ | .cstr _, _, _
   | .posixArgv _ _, _, _ => trivial
 
-/-! ## 3. Concrete Heaplet-Framed StepRel-Indexed Weakest Precondition -/
+/-! ## 3. Concrete Heaplet-Framed StmtRel-Indexed Weakest Precondition -/
 
 def c99IsRoCStr (v : AbsVal) (bs : List UInt8) : IProp Heaplet :=
   fun h => ∃ b, v = .ptr b 0 0 (bs.length + 1) ∧ h = Heaplet.ofRoStr b bs
 
+/-- A summary of an external that installs signal handlers (`isSigExt`) only covers calls that
+leave an empty handler table empty, so the logic stays within `NoSig` states. -/
+def c99SigTblKept (ext : ExtHandler) (name : String) (S : FnSummary Heaplet) : Prop :=
+  isSigExt name = true →
+    ∀ (sargs : List Val) (aargs : List AbsVal) (h : Heaplet) (m : Mem) (os : OSState) (rv : Val) (m' : Mem) (os' : OSState),
+      sargs.mapM toAbsVal = some aargs → S.pre aargs h → ext name sargs m os (.ok rv m' os') →
+      os.sigHandlers = [] → os'.sigHandlers = []
+
+theorem c99SigTblKept_of_not_sig {ext : ExtHandler} {name : String} {S : FnSummary Heaplet}
+    (h : isSigExt name = false) : c99SigTblKept ext name S :=
+  fun hs => by rw [h] at hs; cases hs
+
 def c99ExtValid (ext : ExtHandler) (name : String) (S : FnSummary Heaplet) : Prop :=
   isVaBuiltin name = false ∧
+  c99SigTblKept ext name S ∧
   ∀ (globals : GlobalAddrEnv) (sargs : List Val) (aargs : List AbsVal) (h F : Heaplet) (m : Mem) (os : OSState),
     sargs.mapM toAbsVal = some aargs →
     S.pre aargs h →
@@ -582,7 +596,7 @@ private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
       (∀ x, fr.localTys[x]? = (fnLocalTys fn).lookup x) →
       (∀ x ∈ fr.stackBlks, x < m.nextBlock) →
       rest.length < m.stackDepth →
-      Eval.StaticInitOk prog m →
+      (Eval.StaticInitOk prog m ∧ NoSig os) →
       EnvAgree env fr.locals →
       AddrEnvAgree env fr.addrLocals →
       Heaplet.compat h F →
@@ -594,7 +608,7 @@ private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
         fr'.retDst? = fr.retDst? → fr'.rest = fr.rest →
         m.nextBlock ≤ m'.nextBlock →
         rest.length < m'.stackDepth →
-        Eval.StaticInitOk prog m' →
+        (Eval.StaticInitOk prog m' ∧ NoSig os') →
         EnvAgree env' fr'.locals →
         AddrEnvAgree env' fr'.addrLocals →
         Q env' h' → Heaplet.compat h' F → Heaplet.Holds globals m' (Heaplet.op h' F) →
@@ -602,7 +616,7 @@ private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
       (∀ k rv av h' m' os', k ≤ n →
         m.nextBlock ≤ m'.nextBlock →
         rest.length < m'.stackDepth →
-        Eval.StaticInitOk prog m' →
+        (Eval.StaticInitOk prog m' ∧ NoSig os') →
         toAbsVal rv = some av →
         R av h' → Heaplet.compat h' F → Heaplet.Holds globals m' (Heaplet.op h' F) →
         match rest with
@@ -645,13 +659,15 @@ private theorem allocStackLocals_none_taken {tags : TypeEnv} {m : Mem} {base : N
     simp only [allocStackLocals, hnone.1, ↓reduceIte]
     exact ih hnone.2
 
-private theorem staticInitOk_pushFrame {prog : Program} {m : Mem}
-    (h : Eval.StaticInitOk prog m) :
-    Eval.StaticInitOk prog { m with stackDepth := m.stackDepth + 1 } := h
+private theorem staticInitOk_pushFrame {prog : Program} {m : Mem} {os : OSState}
+    (h : Eval.StaticInitOk prog m ∧ NoSig os) :
+    Eval.StaticInitOk prog { m with stackDepth := m.stackDepth + 1 } ∧ NoSig os := h
 
-private theorem staticInitOk_popFreeNil {prog : Program} {m : Mem}
-    (h : Eval.StaticInitOk prog m) :
-    Eval.StaticInitOk prog (m.freeStack []).popFrame := by
+private theorem staticInitOk_popFreeNil {prog : Program} {m : Mem} {os : OSState}
+    (h : Eval.StaticInitOk prog m ∧ NoSig os) :
+    Eval.StaticInitOk prog (m.freeStack []).popFrame ∧ NoSig os := by
+  refine ⟨?_, h.2⟩
+  have h := h.1
   have h1 : m.freeStack [] = m := by cases m; simp [Mem.freeStack, Mem.freeStackArr]
   rw [h1]
   exact h
@@ -1019,7 +1035,7 @@ private theorem globalInitOk_stackDepth {prog : Program} {globs : GlobalAddrEnv}
       simp only [hgi] at h9 ⊢
       cases hib : (Core.allInitGlobals prog)[i].initBytes? <;> simp only [hib] at h9 ⊢ <;> exact h9
 
-/-- Concrete instantiation of the opaque `CProgramLogic` barrier backed by `StepRel`, the relational view of `Semantics.step`
+/-- Concrete instantiation of the opaque `CProgramLogic` barrier backed by `StmtRel`, the relational view of `Semantics.step`
 and `Heaplet` PCM. Upper proofs never see this definition directly. -/
 def c99Logic (ext : ExtHandler) : CProgramLogic where
   Heap := Heaplet
@@ -1101,7 +1117,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
   wp_label := by
     intro prog fn lbl body Q R env h hbody n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm hretC
-    refine safeRetN_step ⟨_, StepRel.label⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.label⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | label =>
@@ -1111,14 +1127,14 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
   wp_seq := by
     intro prog fn s1 s2 Q R env h h1 n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm hretC
-    refine safeRetN_step ⟨_, StepRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | seq =>
       apply h1 k F Phi { fr with rest := .stmt s2 :: fr.rest } rest globals m os
         hfn hret hlt hstk hdep hstat hag haddr hcf hholds
       · intro k' fr' env' h' m' os' hk' hfn' hret' hlt' hstk' haddrEq' hrdst' hrest' hnb' hdep' hstat' hag' haddr' hwp2 hcf' hholds'
-        refine safeRetN_step ⟨_, StepRel.skip_stmt hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.skip_stmt hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k'' hk'' s'' hstep2
         cases hstep2 with
         | skip_stmt hfr =>
@@ -1193,7 +1209,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       (globals := globals) (m := m) hag he
     obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto hc
     have hnotva : ∀ a t, rhs ≠ .vaArg a t := fun a t h => by subst h; cases he
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | setLocal_vaArg => exact False.elim (hnotva _ _ rfl)
@@ -1212,10 +1228,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
       (globals := globals) (m := m) hag he
     have hst := isTruthy_sound hto ht
-    have hprogIf : ∃ s', StepRel prog ext (.running (.ifElse cond t e) (fr :: rest) globals m os) s' := by
+    have hprogIf : ∃ s', StmtRel prog ext (.running (.ifElse cond t e) (fr :: rest) globals m os) s' := by
       cases b
-      · exact ⟨_, StepRel.if_false hse hst⟩
-      · exact ⟨_, StepRel.if_true hse hst⟩
+      · exact ⟨_, StmtRel.if_false hse hst⟩
+      · exact ⟨_, StmtRel.if_true hse hst⟩
     refine safeRetN_step hprogIf Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -1244,10 +1260,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
         (globals := globals) (m := m) hag he
       have hst := isTruthy_sound hto ht
-      have hprogW : ∃ s', StepRel prog ext (.running (.whileLoop cond body) (fr :: rest) globals m os) s' := by
+      have hprogW : ∃ s', StmtRel prog ext (.running (.whileLoop cond body) (fr :: rest) globals m os) s' := by
         cases b
-        · exact ⟨_, StepRel.while_false hse hst⟩
-        · exact ⟨_, StepRel.while_true hse hst⟩
+        · exact ⟨_, StmtRel.while_false hse hst⟩
+        · exact ⟨_, StmtRel.while_true hse hst⟩
       refine safeRetN_step hprogW Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hk s' hstep
       cases hstep with
@@ -1263,7 +1279,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         apply hbr k F Phi { fr with rest := .loop cond body :: fr.rest } rest globals m os
           hfn hret hlt hstk hdep hstat hag haddr hcf hholds
         · intro k' fr' env' h' m' os' hk' hfn' hret' hlt' hstk' haddrEq' hrdst' hrest' hnb' hdep' hstat' hag' haddr' hI' hcf' hholds'
-          refine safeRetN_step ⟨_, StepRel.skip_loop hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+          refine safeRetN_step ⟨_, StmtRel.skip_loop hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
           intro k'' hk'' s'' hstep2
           cases hstep2 with
           | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
@@ -1298,13 +1314,13 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have h1ev : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.intLit .i32 1) = some (.int .i32 1) := by
         simp [Eval.evalExpr, Eval.ofIntExact, IntKind.signed, IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits]
       have h1tr : Eval.isTruthy (.int .i32 1) = some true := by decide
-      refine safeRetN_step ⟨_, StepRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      refine safeRetN_step ⟨_, StmtRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k1 hk1 s1 hstep1
       cases hstep1 with
       | while_false hse hsf => rw [h1ev] at hse; cases hse; rw [h1tr] at hsf; cases hsf
       | while_ub hbad => simp only [Option.bind, h1ev, h1tr] at hbad; cases hbad
       | while_true _ _ =>
-        refine safeRetN_step ⟨_, StepRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k2 hk2 s2 hstep2
         cases hstep2 with
         | seq =>
@@ -1317,7 +1333,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr3.addrLocals)
               (globals := globals) (m := m3) hag3 he
             have hst := isTruthy_sound hto ht
-            refine safeRetN_step ⟨_, StepRel.skip_stmt hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+            refine safeRetN_step ⟨_, StmtRel.skip_stmt hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
             intro k4 hk4 s4 hstep4
             cases hstep4 with
             | skip_loop hfr => rw [hrest3] at hfr; cases hfr
@@ -1329,15 +1345,15 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             | skip_ub hfr => rw [hrest3] at hfr; cases hfr
             | skip_stmt hfr =>
               rw [hrest3] at hfr; cases hfr
-              refine safeRetN_step ⟨_, StepRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+              refine safeRetN_step ⟨_, StmtRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
               intro k5 hk5 s5 hstep5
               cases hstep5 with
               | seq =>
-                have hprogEx : ∃ s', StepRel prog ext (.running (.ifElse exitCond .breakStmt .skip)
+                have hprogEx : ∃ s', StmtRel prog ext (.running (.ifElse exitCond .breakStmt .skip)
                     ({ fr3 with rest := .stmt body :: .loop (.intLit .i32 1) fullBody :: fr.rest } :: rest) globals m3 os3) s' := by
                   cases b
-                  · exact ⟨_, StepRel.if_false hse hst⟩
-                  · exact ⟨_, StepRel.if_true hse hst⟩
+                  · exact ⟨_, StmtRel.if_false hse hst⟩
+                  · exact ⟨_, StmtRel.if_true hse hst⟩
                 refine safeRetN_step hprogEx Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                 intro k6 hk6 s6 hstep6
                 cases hstep6 with
@@ -1345,7 +1361,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                 | if_true hse2 hst2 =>
                   rw [hse] at hse2; cases hse2; rw [hst] at hst2; cases hst2
                   simp only [↓reduceIte] at hbr
-                  refine safeRetN_step ⟨_, StepRel.break_ok (hu := rfl)⟩
+                  refine safeRetN_step ⟨_, StmtRel.break_ok (hu := rfl)⟩
                     Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                   intro k7 hk7 s7 hstep7
                   cases hstep7 with
@@ -1361,7 +1377,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                 | if_false hse2 hsf2 =>
                   rw [hse] at hse2; cases hse2; rw [hst] at hsf2; cases hsf2
                   simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-                  refine safeRetN_step ⟨_, StepRel.skip_stmt rfl⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+                  refine safeRetN_step ⟨_, StmtRel.skip_stmt rfl⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                   intro k7 hk7 s7 hstep7
                   cases hstep7 with
                   | skip_loop hfr => cases hfr
@@ -1378,7 +1394,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                     apply hbr k7 F Phi { fr3 with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } rest globals m3 os3
                       hfn3 hret3 hlt3 hstk3' hdep3 hstat3 hag3 haddr3 hcf3 hholds3
                     · intro k8 fr8 env8 h8 m8 os8 hk8 hfn8 hret8 hlt8 hstk8 haddrEq8 hrdst8 hrest8 hnb8 hdep8 hstat8 hag8 haddr8 hI8 hcf8 hholds8
-                      refine safeRetN_step ⟨_, StepRel.skip_loop hrest8⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+                      refine safeRetN_step ⟨_, StmtRel.skip_loop hrest8⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                       intro k9 hk9 s9 hstep9
                       cases hstep9 with
                       | skip_stmt hfr => rw [hrest8] at hfr; cases hfr
@@ -1415,7 +1431,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have h1ev : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.intLit .i32 1) = some (.int .i32 1) := by
         simp [Eval.evalExpr, Eval.ofIntExact, IntKind.signed, IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits]
       have h1tr : Eval.isTruthy (.int .i32 1) = some true := by decide
-      refine safeRetN_step ⟨_, StepRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      refine safeRetN_step ⟨_, StmtRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k1 hk1 s1 hstep1
       cases hstep1 with
       | while_false hse hsf => rw [h1ev] at hse; cases hse; rw [h1tr] at hsf; cases hsf
@@ -1425,11 +1441,11 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
           (globals := globals) (m := m) hag he
         have hst := isTruthy_sound hto ht
-        have hprogEx : ∃ s', StepRel prog ext (.running fullBody
+        have hprogEx : ∃ s', StmtRel prog ext (.running fullBody
             ({ fr with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } :: rest) globals m os) s' := by
           cases b
-          · exact ⟨_, StepRel.if_false hse hst⟩
-          · exact ⟨_, StepRel.if_true hse hst⟩
+          · exact ⟨_, StmtRel.if_false hse hst⟩
+          · exact ⟨_, StmtRel.if_true hse hst⟩
         refine safeRetN_step hprogEx Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k2 hk2 s2 hstep2
         cases hstep2 with
@@ -1437,7 +1453,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         | if_true hse2 hst2 =>
           rw [hse] at hse2; cases hse2; rw [hst] at hst2; cases hst2
           simp only [↓reduceIte] at hbr
-          refine safeRetN_step ⟨_, StepRel.break_ok (hu := rfl)⟩
+          refine safeRetN_step ⟨_, StmtRel.break_ok (hu := rfl)⟩
             Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
           intro k3 hk3 s3 hstep3
           cases hstep3 with
@@ -1454,7 +1470,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           apply hbr k2 F Phi { fr with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } rest globals m os
             hfn hret hlt hstk hdep hstat hag haddr hcf hholds
           · intro k3 fr3 env3 h3 m3 os3 hk3 hfn3 hret3 hlt3 hstk3 haddrEq3 hrdst3 hrest3 hnb3 hdep3 hstat3 hag3 haddr3 hI3 hcf3 hholds3
-            refine safeRetN_step ⟨_, StepRel.skip_loop hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+            refine safeRetN_step ⟨_, StmtRel.skip_loop hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
             intro k4 hk4 s4 hstep4
             cases hstep4 with
             | skip_stmt hfr => rw [hrest3] at hfr; cases hfr
@@ -1487,13 +1503,13 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have h1ev : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.intLit .i32 1) = some (.int .i32 1) := by
         simp [Eval.evalExpr, Eval.ofIntExact, IntKind.signed, IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits]
       have h1tr : Eval.isTruthy (.int .i32 1) = some true := by decide
-      refine safeRetN_step ⟨_, StepRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      refine safeRetN_step ⟨_, StmtRel.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k1 hk1 s1 hstep1
       cases hstep1 with
       | while_false hse hsf => rw [h1ev] at hse; cases hse; rw [h1tr] at hsf; cases hsf
       | while_ub hbad => simp only [Option.bind, h1ev, h1tr] at hbad; cases hbad
       | while_true _ _ =>
-        refine safeRetN_step ⟨_, StepRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.seq⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k2 hk2 s2 hstep2
         cases hstep2 with
         | seq =>
@@ -1505,7 +1521,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr3.addrLocals)
               (globals := globals) (m := m3) hag3 he
             have hst := isTruthy_sound hto ht
-            refine safeRetN_step ⟨_, StepRel.skip_stmt hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+            refine safeRetN_step ⟨_, StmtRel.skip_stmt hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
             intro k4 hk4 s4 hstep4
             cases hstep4 with
             | skip_loop hfr => rw [hrest3] at hfr; cases hfr
@@ -1517,11 +1533,11 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             | skip_ub hfr => rw [hrest3] at hfr; cases hfr
             | skip_stmt hfr =>
               rw [hrest3] at hfr; cases hfr
-              have hprogEx : ∃ s', StepRel prog ext (.running (.ifElse exitCond .breakStmt .skip)
+              have hprogEx : ∃ s', StmtRel prog ext (.running (.ifElse exitCond .breakStmt .skip)
                   ({ fr3 with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } :: rest) globals m3 os3) s' := by
                 cases b
-                · exact ⟨_, StepRel.if_false hse hst⟩
-                · exact ⟨_, StepRel.if_true hse hst⟩
+                · exact ⟨_, StmtRel.if_false hse hst⟩
+                · exact ⟨_, StmtRel.if_true hse hst⟩
               refine safeRetN_step hprogEx Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
               intro k5 hk5 s5 hstep5
               cases hstep5 with
@@ -1529,7 +1545,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
               | if_true hse2 hst2 =>
                 rw [hse] at hse2; cases hse2; rw [hst] at hst2; cases hst2
                 simp only [↓reduceIte] at hbr
-                refine safeRetN_step ⟨_, StepRel.break_ok (hu := rfl)⟩
+                refine safeRetN_step ⟨_, StmtRel.break_ok (hu := rfl)⟩
                   Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                 intro k6 hk6 s6 hstep6
                 cases hstep6 with
@@ -1545,7 +1561,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
               | if_false hse2 hsf2 =>
                 rw [hse] at hse2; cases hse2; rw [hst] at hsf2; cases hsf2
                 simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-                refine safeRetN_step ⟨_, StepRel.skip_loop rfl⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+                refine safeRetN_step ⟨_, StmtRel.skip_loop rfl⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
                 intro k6 hk6 s6 hstep6
                 cases hstep6 with
                 | skip_stmt hfr => cases hfr
@@ -1572,7 +1588,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
   wp_intro_strLit := by
     intro prog fn bs s Q R env hbs h hpre n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm hretC
-    obtain ⟨b, hro⟩ := hstat bs hbs
+    obtain ⟨b, hro⟩ := hstat.1 bs hbs
     obtain ⟨hcRo, hholdsRo⟩ := Heaplet.holds_add_roStr hholds hro
     have hcFh := Heaplet.compat_symm _ _ hcf
     have hFh_ro : Heaplet.compat (Heaplet.op F h) (Heaplet.ofRoStr b bs) := by
@@ -1596,7 +1612,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
   wp_setLocal_strLit := by
     intro prog fn name bs Q R env hbs hcast h hpre n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
-    obtain ⟨b, hro⟩ := hstat bs hbs
+    obtain ⟨b, hro⟩ := hstat.1 bs hbs
     rcases hro with ⟨hpool, blk, hblk, hperm, hdom, hsz, hbytes, hnul⟩
     have hro' : m.hasRoCStr b bs := ⟨hpool, blk, hblk, hperm, hdom, hsz, hbytes, hnul⟩
     have hse : Eval.evalExpr prog fr.locals fr.addrLocals globals m (.strLit bs) =
@@ -1625,7 +1641,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rw [Heaplet.op_comm (Heaplet.ofRoStr b bs) F hc_ro_F]
       rwa [heqH]
     have hQ' := hpre (.ptr b 0 0 (bs.length + 1)) (Heaplet.ofRoStr b bs) hc_h_ro ⟨b, rfl, rfl⟩
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok (fun _ _ h => by cases h) hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.setLocal_ok (fun _ _ h => by cases h) hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | setLocal_ok _ hse2 hsc2 =>
@@ -1644,7 +1660,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       (hasRoCStr_of_strs hholds hstrs) he hlive hblks
     obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto hc
     have hnotva : ∀ a t, rhs ≠ .vaArg a t := fun a t h => by subst h; cases hse
-    refine safeRetN_step ⟨_, StepRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.setLocal_ok hnotva hse hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | setLocal_vaArg => exact False.elim (hnotva _ _ rfl)
@@ -1664,16 +1680,16 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨srv, hsc, htor⟩ := pureCast_sound hto hc
     rw [← hret] at hsc
     have hrc0 := hretC n srv rv h m os (Nat.le_refl n) (Nat.le_refl _) hdep hstat htor hR hcf hholds
-    have hprogRet : ∃ s', StepRel prog ext (.running (.returnStmt (some e)) (fr :: rest) globals m os) s' := by
+    have hprogRet : ∃ s', StmtRel prog ext (.running (.returnStmt (some e)) (fr :: rest) globals m os) s' := by
       cases rest with
-      | nil => exact ⟨_, StepRel.return_top_ok ⟨sv, hse, hsc⟩⟩
+      | nil => exact ⟨_, StmtRel.return_top_ok ⟨sv, hse, hsc⟩⟩
       | cons caller rs =>
         cases hd : fr.retDst? with
-        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd])⟩
+        | none => exact ⟨_, StmtRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd])⟩
         | some d =>
           simp only [hd] at hrc0
           obtain ⟨⟨loc', hloc'⟩, _⟩ := hrc0
-          exact ⟨_, StepRel.return_nested_ok (locals' := loc') hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd, hloc'])⟩
+          exact ⟨_, StmtRel.return_nested_ok (locals' := loc') hfn.2 ⟨sv, hse, hsc⟩ (by simp [hd, hloc'])⟩
     refine safeRetN_step hprogRet Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -1715,16 +1731,16 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds _ hretC
     have hfrVoid : fr.retTy.isVoid = true := by rw [hret]; exact hvoid
     have hrc0 := hretC n .void .void h m os (Nat.le_refl n) (Nat.le_refl _) hdep hstat rfl hR hcf hholds
-    have hprogRet : ∃ s', StepRel prog ext (.running (.returnStmt none) (fr :: rest) globals m os) s' := by
+    have hprogRet : ∃ s', StmtRel prog ext (.running (.returnStmt none) (fr :: rest) globals m os) s' := by
       cases rest with
-      | nil => exact ⟨_, StepRel.return_top_ok ⟨hfrVoid, rfl⟩⟩
+      | nil => exact ⟨_, StmtRel.return_top_ok ⟨hfrVoid, rfl⟩⟩
       | cons caller rs =>
         cases hd : fr.retDst? with
-        | none => exact ⟨_, StepRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd])⟩
+        | none => exact ⟨_, StmtRel.return_nested_ok (locals' := caller.locals) hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd])⟩
         | some d =>
           simp only [hd] at hrc0
           obtain ⟨⟨loc', hloc'⟩, _⟩ := hrc0
-          exact ⟨_, StepRel.return_nested_ok (locals' := loc') hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd, hloc'])⟩
+          exact ⟨_, StmtRel.return_nested_ok (locals' := loc') hfn.2 ⟨hfrVoid, rfl⟩ (by simp [hd, hloc'])⟩
     refine safeRetN_step hprogRet Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -1763,7 +1779,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨sv, hse, hto⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
       (globals := globals) (m := m) hag he
     have hsai := asInt_sound hto hai
-    refine safeRetN_step ⟨_, StepRel.switch_ok hse hsai⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.switch_ok hse hsai⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | switch_ub hbad => rw [hse] at hbad; simp [Option.bind, hsai] at hbad
@@ -1774,7 +1790,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       apply hwp k F Phi { fr with rest := .switchBreak :: fr.rest } rest globals m os
         hfn hret hlt hstk hdep hstat hag haddr hcf hholds
       · intro k' fr' env' h' m' os' hk' hfn' hret' hlt' hstk' haddrEq' hrdst' hrest' hnb' hdep' hstat' hag' haddr' hQ' hcf' hholds'
-        refine safeRetN_step ⟨_, StepRel.skip_switchBreak hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.skip_switchBreak hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k'' hk'' s'' hstep2
         cases hstep2 with
         | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
@@ -1834,7 +1850,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have hlocOk : allocStackLocals prog.tags { m with stackDepth := m.stackDepth + 1 } (fun _ => 0) 0 callee.locals {} [] =
         some ({}, [], { m with stackDepth := m.stackDepth + 1 }) :=
       allocStackLocals_none_taken hnotaken
-    refine safeRetN_step ⟨_, StepRel.call_internal hcalEval hsargs hfind hsigEq hcoerced hpush hlocOk⟩
+    refine safeRetN_step ⟨_, StmtRel.call_internal hcalEval hsargs hfind hsigEq hcoerced hpush hlocOk⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -1913,7 +1929,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           have hdstNone : dst? = none := hvoidDst (by rw [← hSrty, hrty]; exact hvoid)
           have hfrDstNone : fr'.retDst? = none := hrdst'.trans hdstNone
           have hfrVoid : fr'.retTy.isVoid = true := by rw [hret']; exact hvoid
-          refine safeRetN_step ⟨_, StepRel.skip_return_nested hrest' hfrVoid hfrDstNone hfn'.2⟩
+          refine safeRetN_step ⟨_, StmtRel.skip_return_nested hrest' hfrVoid hfrDstNone hfn'.2⟩
             Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
           intro k'' hk'' s'' hstep2
           cases hstep2 with
@@ -1996,13 +2012,13 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have ⟨hc_contF, hc_pre_contF⟩ := Heaplet.compat_assoc hpre hcont F hcpre hcf
     have hholds' : Heaplet.Holds globals m (Heaplet.op hpre (Heaplet.op hcont F)) := by
       rwa [← Heaplet.op_assoc hpre hcont F hcpre hcf]
-    obtain ⟨hnva, hextValidBody⟩ := hextValid
+    obtain ⟨hnva, hsigTbl, hextValidBody⟩ := hextValid
     obtain ⟨⟨out0, hout0⟩, hextAll⟩ := hextValidBody globals coerced argVals hpre (Heaplet.op hcont F) m os hmapCoerced hSpre hc_pre_contF hholds'
     have hncf0 : ∀ f a m1 os1 r, out0 ≠ .callFn f a m1 os1 r := by
       intro f a m1 os1 r heq
       obtain ⟨_, _, _, _, _, hok, _⟩ := hextAll out0 hout0
       rw [heq] at hok; cases hok
-    refine safeRetN_step ⟨_, StepRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
+    refine safeRetN_step ⟨_, StmtRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
@@ -2045,20 +2061,21 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
               Heaplet.op_assoc hpost F hcont hcpF.1 (Heaplet.compat_symm _ _ hcpF.2),
               Heaplet.op_comm F hcont hcFcont]
         rwa [hheq]
-      have hstat' : Eval.StaticInitOk prog m' := fun bs hbs =>
-        let ⟨b, hro⟩ := hstat bs hbs
-        ⟨b, hpresRo b bs hro⟩
+      have hstat' : Eval.StaticInitOk prog m' ∧ NoSig (os.sealSig (isSigExt sym.name) os') := ⟨fun bs hbs =>
+        let ⟨b, hro⟩ := hstat.1 bs hbs
+        ⟨b, hpresRo b bs hro⟩, noSig_sealSig hstat.2 fun hs =>
+          hsigTbl hs coerced argVals hpre m os rv m' os' hmapCoerced hSpre hextOut hstat.2.1⟩
       have hdep' : rest.length < m'.stackDepth := by rw [hstackEq]; exact hdep
       cases hdst : dst? with
       | none =>
         simp only [hdst] at hQret
-        exact hnorm k fr env _ m' os' (Nat.le_of_lt hk)
+        exact hnorm k fr env _ m' _ (Nat.le_of_lt hk)
           hfn hret hlt rfl rfl rfl rfl hnb' hdep' hstat' hag haddr hQret hc_new_F hholdsRet
       | some d =>
         simp only [hdst] at hQret
         obtain ⟨sv', hsc', hto'⟩ := castLocal_sound (locals := fr.locals) hlt hto (hcastDst d hdst av hpost hSpost)
         simp only [hsc']
-        exact hnorm k { fr with locals := fr.locals.insert d sv' } (env.update d av) _ m' os' (Nat.le_of_lt hk)
+        exact hnorm k { fr with locals := fr.locals.insert d sv' } (env.update d av) _ m' _ (Nat.le_of_lt hk)
           hfn hret hlt rfl rfl rfl rfl hnb' hdep' hstat' (envAgree_update hag hto') (addrEnvAgree_update haddr) hQret hc_new_F hholdsRet
   wp_call_ext_exit := by
     intro prog fn dst? calleeExpr sym rty ptys va args strs argVals livePtrs exactBlks pre Q R env
@@ -2091,7 +2108,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨⟨out0, hout0⟩, hextAll⟩ := hextBody globals coerced argVals hpre (Heaplet.op hcont F) m os hmapCoerced hSpre hc_pre_contF hholds'
     have hncf0 : ∀ f a m1 os1 r, out0 ≠ .callFn f a m1 os1 r := by
       intro f a m1 os1 r heq; obtain ⟨_, _, _, hex⟩ := hextAll out0 hout0; rw [heq] at hex; cases hex
-    refine safeRetN_step ⟨_, StepRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
+    refine safeRetN_step ⟨_, StmtRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k _ s' hstep
     cases hstep with
@@ -2121,7 +2138,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have hlocOk : allocStackLocals prog.tags m (fun _ => 0) 0 decls fr.addrLocals [] =
         some (fr.addrLocals, [], m) :=
       allocStackLocals_none_taken hnotaken
-    refine safeRetN_step ⟨_, StepRel.scope_enter hlocOk⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.scope_enter hlocOk⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | scope_ub hbad =>
@@ -2141,7 +2158,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           rest := .exitScope [] (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys body :: fr.rest }
         rest globals m os hfn hret hltScope hstk hdep hstat hagIn (addrEnvAgree_clearVals _ haddr) hcf hholds
       · intro k' fr' env' h' m' os' hk' hfn' hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' hag' _ hQ' hcf' hholds'
-        refine safeRetN_step ⟨_, StepRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k'' hk'' s'' hstep2
         cases hstep2 with
         | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
@@ -2177,7 +2194,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have harr : Array.replicate sz MemByte.undef = Array.ofFn (n := sz) (fun _ => MemByte.undef) := by
         apply Array.ext <;> simp
       simp [allocStackLocals, hd, sz, al, hszP, halP, pb0, Mem.alloc, Mem.allocArr, Mem.nextBlock, harr]
-    refine safeRetN_step ⟨_, StepRel.scope_enter hloc0⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.scope_enter hloc0⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | scope_ub hbad => exact False.elim (hbad ⟨fun _ => 0, _, _, _, hloc0⟩)
@@ -2230,9 +2247,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         rcases hx with rfl | hx'
         · rw [hm1Nb]; exact Nat.lt_succ_self _
         · rw [hm1Nb]; exact Nat.lt_succ_of_lt (hstk x hx')
-      have hstat1 : Eval.StaticInitOk prog m1' := fun bs hbs =>
-        let ⟨rb, hro⟩ := hstat bs hbs
-        ⟨rb, hpresRo1 rb bs hro⟩
+      have hstat1 : Eval.StaticInitOk prog m1' ∧ NoSig _ := ⟨fun bs hbs =>
+        let ⟨rb, hro⟩ := hstat.1 bs hbs
+        ⟨rb, hpresRo1 rb bs hro⟩, hstat.2⟩
       have hagIn := envAgree_clearNames [d.name] hag
       have haddrIn : AddrEnvAgree ((env.clearVals [d.name]).updateAddr d.name bid sz) (fr.addrLocals.insert d.name (bid, d.ty)) :=
         addrEnvAgree_updateAddr (addrEnvAgree_clearVals [d.name] haddr)
@@ -2252,7 +2269,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         change hClean = Heaplet.op hBlk hSl at heqC
         change h' = Heaplet.op hClean hQ at heq'
         subst hBlkEq hSlEq heqC heq'
-        refine safeRetN_step ⟨_, StepRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        refine safeRetN_step ⟨_, StmtRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k'' hk'' s'' hstep2
         cases hstep2 with
         | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
@@ -2277,9 +2294,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
             simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
             exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
-          have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
-            let ⟨rb, hro⟩ := hstat' bs hbs
-            ⟨rb, hpresRoDrop rb bs hro⟩
+          have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) ∧ NoSig _ := ⟨fun bs hbs =>
+            let ⟨rb, hro⟩ := hstat'.1 bs hbs
+            ⟨rb, hpresRoDrop rb bs hro⟩, hstat'.2⟩
           have hagOut := envAgree_restoreScope [d.name] hag hag'
           exact hnorm k'' _ _ hQ (m'.dropBlock bid) os' (by omega)
             hfn' hret' hlt hstkEq rfl hrdst' rfl hnbOut (by rw [hsdDrop]; exact hdep') hstatOut hagOut haddr hQPred hc_QF hholdsDrop
@@ -2301,9 +2318,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
           simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
           exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
-        have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
-          let ⟨rb, hro⟩ := hstat' bs hbs
-          ⟨rb, hpresRoDrop rb bs hro⟩
+        have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) ∧ NoSig _ := ⟨fun bs hbs =>
+          let ⟨rb, hro⟩ := hstat'.1 bs hbs
+          ⟨rb, hpresRoDrop rb bs hro⟩, hstat'.2⟩
         have hrc := hretC k' rv av hR (m'.dropBlock bid) os' (by omega) hnbOut
           (by rw [hsdDrop]; exact hdep') hstatOut hto' hRPred hc_RF hholdsDrop
         simpa [hfreeEq] using hrc
@@ -2336,7 +2353,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have hrdTyped : m.readTyped prog.tags b so ssub ty = some sv :=
         readTyped_of_decode hblk hszPos hal (by rw [hsoEq, ← hlenBs]; exact hrdBytes) hdec
       obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
-      refine safeRetN_step ⟨_, StepRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      refine safeRetN_step ⟨_, StmtRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hk s' hstep
       cases hstep with
       | load_ub hbad => exact False.elim (hbad ⟨b, so, ssub, sv, _, hseAddr, hrdTyped, hsc⟩)
@@ -2404,10 +2421,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           (Heaplet.ofBytes b so.toInt.toNat newBs bm) :=
         ⟨hoff, hszPos, bm, newBs, encodeVal_length prog.tags henc, hhiBm, halMod, hpermRw, ⟨sv', hdecNew, htoSv'⟩, rfl⟩
       have hQ' := hCont _ hc_k_new hPT'
-      have hstat' : Eval.StaticInitOk prog m' := fun bs hbs =>
-        let ⟨bid, hro⟩ := hstat bs hbs
-        ⟨bid, hpresRo bid bs hro⟩
-      refine safeRetN_step ⟨_, StepRel.store_ok hseAddr hseVal hcastSv hwrTyped⟩
+      have hstat' : Eval.StaticInitOk prog m' ∧ NoSig _ := ⟨fun bs hbs =>
+        let ⟨bid, hro⟩ := hstat.1 bs hbs
+        ⟨bid, hpresRo bid bs hro⟩, hstat.2⟩
+      refine safeRetN_step ⟨_, StmtRel.store_ok hseAddr hseVal hcastSv hwrTyped⟩
         Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hkStep s' hstep
       cases hstep with
@@ -2460,7 +2477,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have hrdTyped : m.readTyped prog.tags b so ssub (.int k_) = some (.int k_ (BitVec.ofNat k_.bits byte.toNat)) :=
         readTyped_of_decode hblk (by omega) hal (by rw [hsz1, hsoEq]; exact hrdBytes) hdec
       obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoByte hcast
-      refine safeRetN_step ⟨_, StepRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      refine safeRetN_step ⟨_, StmtRel.load_ok hseAddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
       intro k hk s' hstep
       cases hstep with
       | load_ub hbad => exact False.elim (hbad ⟨b, so, ssub, _, _, hseAddr, hrdTyped, hsc⟩)
@@ -2532,10 +2549,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
             have hi0 : i = 0 := by simp at hi; omega
             subst hi0; rfl⟩, rfl⟩
         have hQ' := hCont _ hc_k_new hSl'
-        have hstat' : Eval.StaticInitOk prog m' := fun bs hbs =>
-          let ⟨bid, hro⟩ := hstat bs hbs
-          ⟨bid, hpresRo bid bs hro⟩
-        refine safeRetN_step ⟨_, StepRel.store_ok hseAddr hseVal hcastSv hwrTyped⟩
+        have hstat' : Eval.StaticInitOk prog m' ∧ NoSig _ := ⟨fun bs hbs =>
+          let ⟨bid, hro⟩ := hstat.1 bs hbs
+          ⟨bid, hpresRo bid bs hro⟩, hstat.2⟩
+        refine safeRetN_step ⟨_, StmtRel.store_ok hseAddr hseVal hcastSv hwrTyped⟩
           Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
         intro k hkStep s' hstep
         cases hstep with
@@ -2608,7 +2625,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have hrdTyped : m.readTyped prog.tags b (Int64.ofInt (off.toNat + fl.offset)) fSub ty = some sv :=
       readTyped_of_decode hblk hszPos hal (by rwa [← hlenBs]) hdec
     obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
-    refine safeRetN_step ⟨_, StepRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | load_ub hbad => exact False.elim (hbad ⟨b, Int64.ofInt (off.toNat + fl.offset), fSub, sv, _, haddr, hrdTyped, hsc⟩)
@@ -2687,10 +2704,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       · rwa [hnewLoEq]
       · rwa [hnewLoEq]
     have hQ' := hCont _ hc_k_new hPT'
-    have hstat' : Eval.StaticInitOk prog m' := fun bs hbs =>
-      let ⟨bid, hro⟩ := hstat bs hbs
-      ⟨bid, hpresRo bid bs hro⟩
-    refine safeRetN_step ⟨_, StepRel.store_ok haddr hseVal hcastSv hwrTyped⟩
+    have hstat' : Eval.StaticInitOk prog m' ∧ NoSig _ := ⟨fun bs hbs =>
+      let ⟨bid, hro⟩ := hstat.1 bs hbs
+      ⟨bid, hpresRo bid bs hro⟩, hstat.2⟩
+    refine safeRetN_step ⟨_, StmtRel.store_ok haddr hseVal hcastSv hwrTyped⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hkStep s' hstep
     cases hstep with
@@ -2720,7 +2737,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         some (.ptr b 0 (Mem.fullSubObj blk)) := by
       simp [Eval.evalExpr, hgl, hblk]
     obtain ⟨sv', hsc, hto'⟩ := castLocal_sound (locals := fr.locals) hlt htoSv hcast
-    refine safeRetN_step ⟨_, StepRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    refine safeRetN_step ⟨_, StmtRel.load_ok haddr hrdTyped hsc⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | load_ub hbad => exact False.elim (hbad ⟨b, 0, Mem.fullSubObj blk, sv, _, haddr, hrdTyped, hsc⟩)
@@ -2774,10 +2791,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     have hGP' : c99GlobalPointsTo prog.tags sym ty (some v') (Heaplet.ofGlobalBytes sym b newBs bm) :=
       ⟨hszPos, b, bm, newBs, encodeVal_length prog.tags henc, hhiBm, halMod, hpermRw, ⟨sv', hdecNew, htoSv'⟩, rfl⟩
     have hQ' := hCont _ hc_k_new hGP'
-    have hstat' : Eval.StaticInitOk prog m' := fun bs hbs =>
-      let ⟨bid, hro⟩ := hstat bs hbs
-      ⟨bid, hpresRo bid bs hro⟩
-    refine safeRetN_step ⟨_, StepRel.store_ok haddr hseVal hcastSv hwrTyped⟩
+    have hstat' : Eval.StaticInitOk prog m' ∧ NoSig _ := ⟨fun bs hbs =>
+      let ⟨bid, hro⟩ := hstat.1 bs hbs
+      ⟨bid, hpresRo bid bs hro⟩, hstat.2⟩
+    refine safeRetN_step ⟨_, StmtRel.store_ok haddr hseVal hcastSv hwrTyped⟩
       Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hkStep s' hstep
     cases hstep with
@@ -2803,7 +2820,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     simpa [hvoid] using hwp args hlen hcast h hpre
   contract_of_wp := by
     intro prog fn c fuel hfind hnotaken hret hptys hscalar hwp globals
-    refine ⟨fn, hfind, fun m os args hstack hstat hglob hlen hty hpre => ?_⟩
+    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hscalar hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
       simp only [Mem.pushFrame]
@@ -2855,7 +2872,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         envAgree_zip (by simp [hfnLen]) hmapArgs
       apply hbody _ hpreComb n hGlobs
         (fun rv m' _ => interpSpecProp m' args (some rv) c.post) fr [] globals m1 os
-        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
+        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame ⟨hstat, hsig⟩)
         hag0 (addrEnvAgree_ofFn _ {}) hcFS_G hholdsRepack
       · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfalse
         exact False.elim hfalse
@@ -2863,7 +2880,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         exact c99SpecPred_to_post hmapArgs hto c.post _ hpost
   contract_of_wp_globals := by
     intro prog fn c fuel hfind hnotaken hret hptys hscalar hwp globals
-    refine ⟨fn, hfind, fun m os args hstack hstat hglob hlen hty hpre => ?_⟩
+    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hscalar hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
       simp only [Mem.pushFrame]
@@ -2908,7 +2925,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         envAgree_zip (by simp [hfnLen]) hmapArgs
       apply hbody hAll hpreComb n Heaplet.empty
         (fun rv m' _ => interpSpecProp m' args (some rv) c.post) fr [] globals m1 os
-        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame hstat)
+        ⟨rfl, rfl⟩ rfl (localTyEnvOfList_getElem? _) (fun _ hx => by cases hx) (by simp [m1]) (staticInitOk_pushFrame ⟨hstat, hsig⟩)
         hag0 (addrEnvAgree_ofFn _ {}) hcAllEmp hholdsEmp
       · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfalse
         exact False.elim hfalse

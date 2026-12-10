@@ -285,7 +285,12 @@ def sigsetjmp (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
     else match m.writeBytes b off sub (List.replicate 200 (.byte 0)) with | some m' => okI32 0 m' os | none => .ub
   | _ => .ub
 
-/-- `int sigaction(int signum, const struct sigaction *act, struct sigaction *oldact)`. -/
+/-- `sa_flags` the delivery rule does not model: `SA_SIGINFO`, `SA_ONSTACK`, `SA_NODEFER`, `SA_RESETHAND`. -/
+private def unmodelledSaFlags : Nat := 0x4 ||| 0x08000000 ||| 0x40000000 ||| 0x80000000
+
+/-- `int sigaction(int signum, const struct sigaction *act, struct sigaction *oldact)`. A non-null `act`
+sets the handler table (`setSigHandler`). Its `sa_handler` must hold a pointer value, and installing
+a function is UB unless `sa_flags` is initialised and has no unmodelled flag. -/
 def sigaction (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.int .i32 signum, actVal, oldactVal] =>
@@ -299,10 +304,14 @@ def sigaction (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
       let newData? : Option (Option (Val × Val × List UInt8)) := match actVal with
         | .null => some none
         | .ptr ba oa sa =>
-          match readBytesOrZero m ba (offAdd oa 8) sa 128, readBytesOrZero m ba (offAdd oa 136) sa 4 with
-          | some maskBs, some flBs =>
-            some (some ((readPtrAt m ba oa sa).getD .null, (readPtrAt m ba (offAdd oa 144) sa).getD .null, maskBs ++ flBs))
-          | _, _ => none
+          match readPtrAt m ba oa sa, readBytesOrZero m ba (offAdd oa 8) sa 128, readBytesOrZero m ba (offAdd oa 136) sa 4 with
+          | some h, some maskBs, some flBs =>
+            let flagsOk := match h with
+              | .fnPtr sym _ => sym.tu? == some "__posix__" ||
+                (readLeU32 m ba (offAdd oa 136) sa).any (· &&& unmodelledSaFlags == 0)
+              | _ => true
+            if flagsOk then some (some (h, (readPtrAt m ba (offAdd oa 144) sa).getD .null, maskBs ++ flBs)) else none
+          | _, _, _ => none
         | _ => none
       let m1? : Option Mem := match oldactVal with
         | .null => some m
@@ -314,7 +323,9 @@ def sigaction (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
         | _ => none
       match newData?, m1? with
       | some newOpt, some m1 =>
-        let os1 := match newOpt with | none => os | some (h, r, mf) => setExtVals (setExtBytes os maskKey mf) fnKey [h, r]
+        let os1 := match newOpt with
+          | none => os
+          | some (h, r, mf) => setSigHandler (setExtVals (setExtBytes os maskKey mf) fnKey [h, r]) s h
         okI32 0 m1 os1
       | _, _ => .ub
   | _ => .ub
@@ -347,16 +358,20 @@ def sigprocmask (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
       | _, _ => .ub
   | _ => .ub
 
-/-- `int kill(pid_t pid, int sig)` and `unsigned int alarm(unsigned int seconds)`. -/
+/-- `int kill(pid_t pid, int sig)`: validates `sig` and sends nothing. A signal the process sends to
+itself needs no rule here: `Semantics.step` already delivers any signal before any step. -/
 def kill (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.int .i32 _, .int .i32 sig] => if sig.toInt < 0 || sig.toInt > 64 then errI32 errnoEINVAL m os else okI32 0 m os
   | _ => .ub
 
-def alarm (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  match args with | [.int .u32 _] => okU32 0 m os | _ => .ub
+/-- `unsigned int alarm(unsigned int seconds)`: the seconds left of a previous alarm are not tracked,
+so the result is the environment's choice. It arms nothing: `SIGALRM` may be delivered at any step. -/
+def alarm (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
+  match args with | [.int .u32 _] => okU32 (min o.num.toNat (2 ^ 32 - 1)) m os | _ => .ub
 
-/-- Precondition check, total transition, and entry point for `signalExt`. -/
+/-- Precondition check, total transition, and entry point for `signalExt`: `signal(signum, handler)`
+returns the previously recorded disposition and sets the handler table (`setSigHandler`). -/
 def signalExtOk (args : List Val) : Bool :=
   let sigTy : CTy := .fnPtr .void [.int .i32] false
   match args with | [.int .i32 _, .null] => true | [.int .i32 _, .fnPtr _ sig] => sig.unqual == sigTy | _ => false
@@ -369,7 +384,7 @@ def signalExtRun (args : List Val) (m : Mem) (os : OSState) : Val × Mem × OSSt
     if s < 1 || s > 64 || s == 9 || s == 19 then (sigErr, setErrno m os errnoEINVAL, os)
     else
       let key := s!"__sig_h_{s}"
-      ((getExtVals os key).headD .null, m, setExtVals os key [handler])
+      ((getExtVals os key).headD .null, m, setSigHandler (setExtVals os key [handler]) s handler)
   | _ => (sigErr, m, os)
 
 def signalExt (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=

@@ -170,7 +170,7 @@ def call : ExtFn := fun o fn args m os =>
   | "sigaction" => sigaction args m os
   | "sigprocmask" => sigprocmask args m os
   | "kill" => kill args m os
-  | "alarm" => alarm args m os
+  | "alarm" => alarm o args m os
   -- C11 atomics & compiler builtins
   | "__c11_atomic_init" => atomicInit args m os
   | "__c11_atomic_load" => atomicLoadExt args m os

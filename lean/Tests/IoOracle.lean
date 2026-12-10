@@ -19,6 +19,8 @@ OS syscall host over `stdin`/`stdout`, without importing `Lean` or `Lean.Data.Js
   streamed post-step via `OUT <fd> h:<hex>` lines.
 - `prepareProgram` initializes static `.rodata`, globals, and stdio streams once so
   `runWorkerLoop` can serve many `START` runs from a single snapshot.
+- The oracle delivers a signal only on the step after the program sends one to itself with
+  `kill(getpid(), n)` (`Tests.Run.selfKill?`).
 -/
 
 namespace Tests.IoOracle
@@ -1100,7 +1102,7 @@ private def runFastUntilExt (prog : Program) : Nat → RunState → Nat × RunSt
 
 private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
     (inp out : IO.FS.Stream) (cur : RunState) (remFuel : Nat)
-    (flushExitCode? : Option Int := none) : IO IoRunResult := do
+    (flushExitCode? : Option Int := none) (selfPid : Int := Tests.Run.refPid) : IO IoRunResult := do
   let finishReturn (exitCode : Int) (m : Mem) (os : OSState) : IO IoRunResult := do
     match flushExitCode? with
     | some savedCode =>
@@ -1116,7 +1118,7 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
           | some flushFn => Semantics.entryState pp.prog flushFn pp.globals m os []
           | none => none
       match exitCall? with
-      | some sf => runPreparedLoop pp fuel inp out sf 500000 (some exitCode)
+      | some sf => runPreparedLoop pp fuel inp out sf 500000 (some exitCode) selfPid
       | none =>
         let _ ← flushAndDrainOutputs os out
         return { status := "ok", exitCode, leakedHeap := Tests.Run.countLiveHeap m }
@@ -1144,6 +1146,7 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
       return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "reached ub" }
     | .running .. =>
       let info := inspectPreStep pp.prog cur
+      let sent := Tests.Run.selfKill? pp.prog selfPid cur
       let baseFn : Nat → UInt64 := fun _ => 0
       let oracle ← match info.req? with
         | some req => do
@@ -1153,6 +1156,15 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
           pure (parseResLine reply baseFn)
         | none => pure { base := baseFn }
       let next := Semantics.step pp.prog Libc.call oracle cur
+      -- Executor policy: a signal the program sent to itself arrives before its next step. That step
+      -- is taken here only when a handler is installed, so it is the delivery and asks the host nothing.
+      let next := match sent, next with
+        | some n, .running _ _ _ _ os' =>
+          if (os'.sigHandlers.lookup n).isSome then
+            Semantics.step pp.prog Libc.call { base := baseFn, sig := some n } next
+          else next
+        | _, _ => next
+      let selfPid := if info.stmtSym == "getpid" && info.req?.isSome && oracle.num > 0 then oracle.num else selfPid
       let next ← if info.emitOut then
         match next with
         | .running st frs g m nextOs => do
@@ -1172,7 +1184,7 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
         return { status := "ub", exitCode := 0, leakedHeap := 0,
                  msg := s!"undefined behaviour at {loc} [{info.fnName}]" }
       | _ =>
-        runPreparedLoop pp fuel inp out next (rem - 1) flushExitCode?
+        runPreparedLoop pp fuel inp out next (rem - 1) flushExitCode? selfPid
 
 /-- Execute a `PreparedProgram` on `Semantics.step` + `Libc.call` for up to `fuel` steps using
 `argv`, servicing OS syscalls over `(inp, out)` in a tail-recursive loop with linear `RunState`

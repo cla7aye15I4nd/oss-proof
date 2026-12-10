@@ -125,12 +125,27 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | LIB-10 | Call to any external function that `lean/Libc/` does not model | — | `Libc.call` yields `.ub` | `stricter` | — |
 | LIB-11 | `exit` runs registered `atexit` handlers LIFO via `ExtOutcome.callFn` and flushes `stdout` before `.exited`; `quick_exit` runs `at_quick_exit` handlers LIFO without flushing `stdout` (7.22.4.7); `_exit`/`_Exit` end immediately with status without flushing; `abort` ends with status 134 (`128 + SIGABRT`). `.exited` is final, not UB, and not a return. Any other argument list is UB | 7.22.4, POSIX | `Libc.call`, `Libc.PosixSys`, `ExtOutcome.exit`, `ExtOutcome.callFn`, `RunState.exited` | `defined` | `32`, `33`, litmus `ExtOutcome_callFn_*` |
 
+### 3.7 Asynchronous Signals
+
+A signal can arrive before any step (`Oracle.sig`); the theorems quantify over every oracle, so over
+every arrival time and every signal number. "Handler context" means: at least one handler is running
+(`OSState.sigActive` is not empty). The model is deliberately stricter than ISO C and POSIX here: it has
+no `volatile sig_atomic_t` exception and no `errno` exception.
+
+| ID | Behaviour | C17 ref | Model | Status | Tests |
+|---|---|---|---|---|---|
+| SIG-1 | Delivery. If the oracle delivers signal `n`, a handler is installed for `n` and no handler for `n` is running, the handler is called with the argument `n` before the next statement, as an ordinary call (new frame, call depth FN-5); the interrupted statement runs when the handler returns. With no installed handler, or while the handler for `n` runs, the step is an ordinary step (default dispositions, the blocked mask and pending signals are not modelled). A handler that is not a function of the program with type `void (int)` is UB at delivery | 7.14.1.1, POSIX `sigaction` | `Semantics.deliverSignal`, `Semantics.step`, `StepRel.sig_deliver` | `enforced` | `78`, litmus `SIG_01`–`SIG_03`, `SIG_08` |
+| SIG-2 | In handler context, a call to an external function other than `abort`, `_Exit`, `_exit`, `write` (a call to a function of the program is allowed). A pointer argument of such a call must point into storage created since the outermost running handler was entered, or into a read-only object (a string literal, a `const` object) | 7.14.1.1p5, POSIX 2.4.3 | `Semantics.sigCtxOk`, `Semantics.asyncSignalSafe`, `StepRel.sig_ctx_ub` | `stricter` | litmus `SIG_04`, `SIG_05`, `SIG_06` |
+| SIG-3 | In handler context, a `load`, `store`, bit-field access or `va_list` operation on an object that existed before the outermost running handler was entered (static, thread, allocated, or automatic storage of an interrupted function, read-only or not). No exception for `volatile sig_atomic_t`, lock-free atomics or `errno` | 7.14.1.1p5 | `Semantics.sigCtxOk`, `StepRel.sig_ctx_ub` | `stricter` | `ub_28`, litmus `SIG_05`, `SIG_06`, `SIG_09` |
+| SIG-4 | `signal(n, h)` and `sigaction(n, &act, …)` install `h` for `n`; `SIG_DFL` and `SIG_IGN` remove the entry. `sigaction` installing a handler with `SA_SIGINFO`, `SA_ONSTACK`, `SA_NODEFER` or `SA_RESETHAND` set, with `sa_flags` not initialised, or with an `sa_handler` that is not a pointer value, is UB (these flags change how the handler is entered; the model has one way). No other external changes the handler table and none changes the running handlers: `step` restores both fields after every external call (`sealSig`) | POSIX `sigaction` | `Libc.setSigHandler`, `Libc.sigaction`, `Libc.signalExtRun`, `OSState.sealSig`, `ExtOutcome.sealSig` | `stricter` | `78`, litmus `SIG_07`, `SIG_08` |
+| SIG-5 | `alarm(s)` returns an environment-chosen number of seconds (`Oracle.num` clamped to `unsigned`) and arms nothing: the `SIGALRM` it may cause is one of the arrivals of SIG-1. `kill`/`raise` validate their arguments and return; delivery is SIG-1 | POSIX `alarm`, `kill` | `Libc.alarm`, `Libc.kill` | `defined` | `78`, litmus `SIG_08` |
+
 ## 4. Out of Scope (Assumptions of Every Theorem)
 
 These are not modelled. A theorem says nothing about them.
 
 - **Concurrency**: one thread; no data races (5.1.2.4). The four `__c11_atomic_*` builtins run sequentially, single-threaded `pthread_mutex_*`/`pthread_rwlock_*`/`pthread_once` run sequentially, and `pthread_create` returns `EAGAIN`.
-- **Signals and non-local jumps**: no signal handler ever runs; direct-call `setjmp`/`_setjmp`/`__sigsetjmp` validate the 200-byte x86-64 `jmp_buf` and return `0`, while `longjmp`/`_longjmp`/`siglongjmp` and ucontext (`getcontext`/`setcontext`/`makecontext`) are unmodelled externals (LIB-10). System V shared memory (`shmget`/`shmat`/`shmdt`) is likewise out of scope (LIB-10).
+- **Signals and non-local jumps**: handler delivery is modelled (section 3.7); what follows is not. Delivery happens only between two steps of `Semantics.step`, so one Core-IR statement and one external call are each atomic: a handler never observes a half-finished `memcpy`, and a blocking call is never cut short with `EINTR` by the model itself (the `EINTR` return is an oracle choice, unrelated to delivery). Default dispositions that end the process (`SIGINT`, `SIGTERM`, `SIGSEGV`, …) are not modelled: an unhandled signal is no event. Delivery does not consult the blocked mask (`sigprocmask`, `sa_mask`), so a blocked signal can still be delivered; that only adds behaviours. Leaving a handler other than by returning or ending the process is unmodelled: direct-call `setjmp`/`_setjmp`/`__sigsetjmp` validate the 200-byte x86-64 `jmp_buf` and return `0`, while `longjmp`/`_longjmp`/`siglongjmp` and ucontext (`getcontext`/`setcontext`/`makecontext`) are unmodelled externals (LIB-10). The program logic has no rule for a handler: `Spec.ContractSafety` assumes a start state with no handler installed, and a proof must show that none is ever installed (`signal`/`sigaction` with `SIG_IGN` only). System V shared memory (`shmget`/`shmat`/`shmdt`) is likewise out of scope (LIB-10).
 - **Unsequenced side effects** (6.5p2): `c2lean` fixes one evaluation order; conflicts are not detected (`relaxed`).
 - **`restrict`** violations other than LIB-2 (`relaxed`).
 - **Stack size in bytes**: only call depth is bounded (FN-5); a single huge frame is not detected.
@@ -163,8 +178,8 @@ upstream `curl/tests/runtests.pl`.
 
 | Suite | In the gate | Result on 2026-12-09 |
 |---|---|---|
-| `Tests.SemanticsLitmus` | `lake test` | 69/69 |
-| Local corpus `tests/sem-diff/` (73 programs), where any disagreement or extra UB fails | `lake test` | 73/73 (exit status + `stdout` + UB) |
+| `Tests.SemanticsLitmus` | `lake test` | 78/78 |
+| Local corpus `tests/sem-diff/` (79 programs), where any disagreement or extra UB fails | `lake test` | 79/79 (exit status + `stdout` + UB) |
 | Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,606 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,400 agree with Clang (1,267 value+`stdout`, 105 UB, 27 stricter, 1 N3322), 0 mismatches, 0 missed UB, 199 extra UB, 7 out of fuel (Lean eval: 1.01 s) |
 | Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl --module Curl.Code.All`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs compiled into unified kernel-checked `.olean`s (`Projects/Curl/Code/`) shared identically by proofs and live execution |
 
@@ -180,8 +195,11 @@ specified.
 The proofs do not use `step` directly. `Logic/Soundness/StepRel.lean` and `LibcRel.lean` state the
 same rules as inductive relations and prove that every transition of `step`, and every outcome of
 `Libc.call` for the twelve externals that have a logic summary, is a transition of the relation
-(`stepRel_of_step`, `call_refines`). Safety of the relation therefore implies safety of the
-function (`contractSafety_of_rel`). Those two files are checked by Lean and are not trusted.
+(`stepRel_of_step`, `call_refines`). `StepRel` is the statement rules (`StmtRel`) plus the two signal
+rules of section 3.7; from a state with no handler installed and none running the signal rules
+cannot fire (`stmtRel_of_stepRel`), and the logic keeps every state it reaches in that form.
+Safety of the relation therefore implies safety of the function (`contractSafety_of_rel`). Those two
+files are checked by Lean and are not trusted.
 
 The program logic has no abstract value for a struct or union. Its two contract rules
 (`contract_of_wp`, `contract_of_wp_globals`) therefore require every parameter type of the contract

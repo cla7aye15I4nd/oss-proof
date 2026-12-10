@@ -4,7 +4,7 @@ import Libc.Common
 # POSIX File-Descriptor & Signal Model (`Libc.PosixFd`)
 
 Executable model of `open`, `close`, `read`, `fcntl(fd, F_GETFD)`, and
-`signal(signum, SIG_IGN)` with open-descriptor tracking. Results that depend on the
+`signal(signum, SIG_IGN)` (which clears the signal's handler-table entry) with open-descriptor tracking. Results that depend on the
 environment (the descriptor returned, the bytes read, failure) come from the oracle.
 -/
 
@@ -58,9 +58,9 @@ def fcntl (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :
 
 def signal (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | [.int .i32 _, .fnPtr sym sig] =>
+  | [.int .i32 signum, .fnPtr sym sig] =>
     if sym = ⟨some "__posix__", "SIG_IGN"⟩ ∧ sig.unqual = .fnPtr .void [.int .i32] false then
-      .ok (if o.sym = ⟨none, ""⟩ then .null else .fnPtr o.sym sig) m os
+      .ok (if o.sym = ⟨none, ""⟩ then .null else .fnPtr o.sym sig) m (setSigHandler os signum.toInt (.fnPtr sym sig))
     else .ub
   | _ => .ub
 

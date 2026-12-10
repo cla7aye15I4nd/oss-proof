@@ -13,6 +13,7 @@ def ContractCallSafe (prog : Program) (ext : ExtFn)
     (globals : GlobalAddrEnv) (c : FnContract) (stackBudget : Nat := 64) : Prop :=
   ∃ fn, prog.findFn? c.fnSym = some fn ∧
     ∀ (m : Mem) (os : OSState) (args : List Val),
+      os.sigHandlers = [] ∧ os.sigActive = [] → -- fresh process image: no handler installed or running
       m.stackDepth + stackBudget ≤ m.maxStackDepth →
       Eval.StaticInitOk prog m →
       Eval.GlobalInitOk prog globals m →

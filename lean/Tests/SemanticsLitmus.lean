@@ -8,7 +8,8 @@ Unit and end-to-end semantic Litmus tests covering C11 UB and memory-safety
 classes (signed overflow, cross-allocator free, unbounded stack recursion,
 float-to-int overflow, `strftime` format UB, printf `%n`, FD double-close,
 subobject bounds, strict fn-ptr calls, Cerberus PNVI provenance, N3322 zero-length operations, program
-termination by `exit`/`abort`, the `argc`/`argv` that `Tests.Run` gives `main`, and struct/union values).
+termination by `exit`/`abort`, the `argc`/`argv` that `Tests.Run` gives `main`, struct/union values,
+and POSIX asynchronous signal delivery with its handler-context restrictions).
 -/
 
 namespace Tests.SemanticsLitmus
@@ -24,6 +25,173 @@ private def tAlloc (m : Mem) (sz al : Nat) (perm : Perm) (dom : AllocDomain) (ba
     (init : Nat → MemByte) (hsz : sz < ptrDiffLimit := by decide) (hal : 0 < al := by decide) : BlockId × Mem :=
   let ⟨b, hpos, hba, hdisj⟩ := m.pickBase ba sz al hal
   m.alloc sz al perm dom b init hsz hal hpos hba hdisj
+
+/-- POSIX asynchronous signal delivery: `Semantics.deliverSignal`, `Semantics.sigCtxOk`, `OSState.sealSig`. -/
+def signalLitmus : List LitmusCase :=
+  let sigTy : CTy := .fnPtr .void [.int .i32] false
+  let hRef : Expr := .addrOfFn ⟨none, "h"⟩ .void [.int .i32] false
+  let writeH : Stmt := .call none (.addrOfFn ⟨none, "write"⟩ (.int .i64) [.int .i32, .ptr (.const_ .void), .int .u64] false)
+    [.intLit .i32 1, .strLit [72], .intLit .u64 1]
+  -- `main` optionally installs `h` for signal 10, then counts to 20 and returns the count.
+  let sigProg (install : Bool) (hLocals : List LocalDecl) (hBody : Stmt) : Program :=
+    linkTUs [{
+      tuId := "sig.c", cFile := "sig.c"
+      globals := [{ sym := ⟨none, "g"⟩, ty := .int .i32 }]
+      fns := [
+        { sym := ⟨none, "h"⟩, retTy := .void, params := [("sig", .int .i32)], variadic := false, locals := hLocals, body := hBody },
+        { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"i", .int .i32, false⟩]
+          body := .seq
+            (if install then .call none (.addrOfFn ⟨none, "signal"⟩ sigTy [.int .i32, sigTy] false) [.intLit .i32 10, hRef] else .skip)
+            (.seq (.setLocal "i" (.intLit .i32 0))
+              (.seq (.whileLoop (.binary .lt (.var "i" (.int .i32)) (.intLit .i32 20) (.int .i32))
+                  (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32))))
+                (.returnStmt (some (.var "i" (.int .i32)))))) }
+      ]
+    }]
+  let sigRun (prog : Program) (sigAt : Nat → Option Int) : ExecTrace :=
+    runProgramFull 400 prog ⟨none, "main"⟩ [] (sigAt := sigAt)
+  let isOk20 (tr : ExecTrace) (out : List UInt8) : Bool :=
+    (match tr.result with | .ok (.int .i32 v) => v.toInt == 20 | _ => false) && tr.stdout == out
+  let isUb (tr : ExecTrace) : Bool := match tr.result with | .ub _ => true | _ => false
+  let sig_deliver_resume :=
+    -- Delivered before step 2 and again before step 40: `h` runs twice and `main` still counts to 20.
+    let tr := sigRun (sigProg true [] writeH) fun i => if i == 2 || i == 40 then some 10 else none
+    { name := "SIG_01_oracle_delivery_runs_handler_and_resumes_interrupted_stmt", passed := isOk20 tr [72, 72],
+      detail := s!"result={repr tr.result}, stdout={tr.stdout}" }
+  let sig_no_handler :=
+    -- The signal arrives before every step, but no handler is installed (or the handler is for 10, not 12).
+    let tr := sigRun (sigProg false [] writeH) fun _ => some 10
+    let tr2 := sigRun (sigProg true [] writeH) fun _ => some 12
+    { name := "SIG_02_no_delivery_without_installed_handler", passed := isOk20 tr [] && isOk20 tr2 [],
+      detail := s!"noHandler={repr tr.result}/{tr.stdout}, otherSignal={repr tr2.result}/{tr2.stdout}" }
+  let sig_no_nested :=
+    -- Steps 3 and 4 are inside `h` (entered by the delivery before step 2): signal 10 is not delivered again.
+    let tr := sigRun (sigProg true [] writeH) fun i => if 2 ≤ i && i ≤ 4 then some 10 else none
+    { name := "SIG_03_no_nested_delivery_of_the_signal_being_handled", passed := isOk20 tr [72],
+      detail := s!"result={repr tr.result}, stdout={tr.stdout}" }
+  let sig_handler_ext_ub :=
+    let callMalloc : Stmt := .call none (.addrOfFn ⟨none, "malloc"⟩ (.ptr .void) [.int .u64] false) [.intLit .u64 8]
+    let tr := sigRun (sigProg true [] callMalloc) fun i => if i == 2 then some 10 else none
+    -- The same call outside a handler is defined.
+    let trMain := sigRun (sigProg true [] callMalloc) fun _ => none
+    { name := "SIG_04_handler_calling_non_async_signal_safe_external_is_ub",
+      passed := isUb tr && isOk20 trMain [], detail := s!"inHandler={repr tr.result}, noDelivery={repr trMain.result}" }
+  let sig_handler_global_ub :=
+    let gAddr : Expr := .addrOfGlobal ⟨none, "g"⟩ (.int .i32)
+    let trStore := sigRun (sigProg true [] (.store gAddr (.int .i32) (.intLit .i32 1))) fun i => if i == 2 then some 10 else none
+    let trLoad := sigRun (sigProg true [⟨"t", .int .i32, false⟩] (.load "t" gAddr (.int .i32))) fun i => if i == 2 then some 10 else none
+    -- `write` may read a string literal (read-only), not a writable object older than the handler.
+    let writeG : Stmt := .call none (.addrOfFn ⟨none, "write"⟩ (.int .i64) [.int .i32, .ptr (.const_ .void), .int .u64] false)
+      [.intLit .i32 1, .cast (.ptr (.const_ .void)) gAddr, .intLit .u64 1]
+    let trWrite := sigRun (sigProg true [] writeG) fun i => if i == 2 then some 10 else none
+    { name := "SIG_05_handler_access_to_storage_older_than_the_handler_is_ub",
+      passed := isUb trStore && isUb trLoad && isUb trWrite,
+      detail := s!"store={repr trStore.result}, load={repr trLoad.result}, write={repr trWrite.result}" }
+  let sig_handler_own_local_ok :=
+    let vAddr : Expr := .addrOfLocal "v" (.int .i32)
+    let body : Stmt := .seq (.store vAddr (.int .i32) (.var "sig" (.int .i32)))
+      (.seq (.load "t" vAddr (.int .i32)) (.ifElse (.binary .eq (.var "t" (.int .i32)) (.intLit .i32 10) (.int .i32)) writeH .skip))
+    let tr := sigRun (sigProg true [⟨"v", .int .i32, true⟩, ⟨"t", .int .i32, false⟩] body) fun i => if i == 2 then some 10 else none
+    { name := "SIG_06_handler_own_local_and_write_are_defined", passed := isOk20 tr [72],
+      detail := s!"result={repr tr.result}, stdout={tr.stdout}" }
+  let sig_sigaction_flags :=
+    -- `struct sigaction` (152 bytes): `sa_handler` at 0, `sa_flags` at 136. `SA_SIGINFO` = 4, `SA_RESTART` = 0x10000000.
+    let os0 : OSState := { errnoBlk := 0 }
+    let hVal : Val := .fnPtr ⟨none, "h"⟩ sigTy
+    let act (h : Val) (flags : Nat) : BlockId × Mem :=
+      let bytes := Libc.encodeValPtr h ++ List.replicate 128 (.byte 0) ++ Libc.leU32 flags ++ List.replicate 12 (.byte 0)
+      tAlloc Mem.empty 152 8 .rw .stack 0x1000 (fun i => bytes.getD i .undef)
+    let call (h : Val) (flags : Nat) : ExtOutcome :=
+      let (b, m) := act h flags
+      Libc.call {} "sigaction" [.int .i32 10, .ptr b 0 ⟨0, 152, by decide⟩, .null] m os0
+    let installed := match call hVal 0x10000000 with | .ok _ _ os' => os'.sigHandlers == [(10, hVal)] | _ => false
+    let siginfoUb := match call hVal 4 with | .ub => true | _ => false
+    let nodeferUb := match call hVal 0x40000000 with | .ub => true | _ => false
+    let ignWithFlags := match call (.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sigTy) 4 with
+      | .ok _ _ os' => os'.sigHandlers.isEmpty | _ => false
+    { name := "SIG_07_sigaction_unmodelled_sa_flags_with_handler_is_ub",
+      passed := installed && siginfoUb && nodeferUb && ignWithFlags,
+      detail := s!"installed={installed}, siginfoUb={siginfoUb}, nodeferUb={nodeferUb}, ignWithFlags={ignWithFlags}" }
+  let sig_table_and_seal :=
+    let os0 : OSState := { errnoBlk := 0 }
+    let hVal : Val := .fnPtr ⟨none, "h"⟩ sigTy
+    -- `signal` installs and returns the old disposition; `SIG_IGN` and `SIG_DFL` clear the entry.
+    let os1? := match Libc.call {} "signal" [.int .i32 10, hVal] Mem.empty os0 with | .ok _ _ os' => some os' | _ => none
+    let set := os1?.map (·.sigHandlers) == some [((10 : Int), hVal)]
+    let clear (d : Val) : Bool := match os1? with
+      | some os1 => (match Libc.call {} "signal" [.int .i32 10, d] Mem.empty os1 with
+        | .ok _ _ os' => os'.sigHandlers.isEmpty | _ => false)
+      | none => false
+    -- `alarm` returns the environment's choice and arms nothing; `kill` changes no signal state.
+    let alarmOk := match Libc.call { num := 7 } "alarm" [.int .u32 3] Mem.empty os0 with
+      | .ok (.int .u32 r) _ os' => r.toNat == 7 && os' == os0 | _ => false
+    let killOk := match Libc.call {} "kill" [.int .i32 1000, .int .i32 10] Mem.empty os0 with
+      | .ok _ _ os' => os' == os0 | _ => false
+    -- Whatever an external model returns, `step` keeps the running handlers, and keeps the handler table
+    -- unless the external is `signal`/`sigaction`.
+    let evil : ExtFn := fun _ _ _ m os => .ok .void m { os with sigHandlers := [(10, hVal)], sigActive := [(10, 0)] }
+    let stepExt (name : String) : Option (List (Int × Val) × List (Int × BlockId)) :=
+      let mainFn : FnDef := { sym := ⟨none, "main"⟩, retTy := .void, params := [], variadic := false, locals := [],
+                              body := .call none (.addrOfFn ⟨none, name⟩ .void [] false) [] }
+      let prog := linkTUs [{ tuId := "e.c", cFile := "e.c", fns := [mainFn] }]
+      match prog.findFn? ⟨none, "main"⟩ with
+      | some fn => match (entryState prog fn {} Mem.empty os0 []).map (step prog evil {}) with
+        | some (.running _ _ _ _ os') => some (os'.sigHandlers, os'.sigActive)
+        | _ => none
+      | none => none
+    let sealed := stepExt "getpid" == some ([], []) && stepExt "sigaction" == some ([(10, hVal)], [])
+    -- A handler that is not a program function `void (int)` is UB when its signal is delivered.
+    let badHandlerUb :=
+      let prog := sigProg false [] .skip
+      let bad (h : Val) : Bool := match prog.findFn? ⟨none, "main"⟩ with
+        | some fn => (match entryState prog fn {} Mem.empty { os0 with sigHandlers := [(10, h)] } [] with
+          | some s0 => (step prog Libc.call { sig := some 10 } s0).isUB
+          | none => false)
+        | none => false
+      bad (.fnPtr ⟨none, "h"⟩ (.fnPtr .void [] false)) && bad (.fnPtr ⟨none, "missing"⟩ sigTy) && bad .null && !bad hVal
+    let clearIgn := clear (.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sigTy)
+    let clearDfl := clear .null
+    { name := "SIG_08_handler_table_alarm_kill_sealing_and_bad_handler",
+      passed := set && clearIgn && clearDfl && alarmOk && killOk && sealed && badHandlerUb,
+      detail := s!"set={set}, clearIgn={clearIgn}, clearDfl={clearDfl}, alarm={alarmOk}, kill={killOk}, sealed={sealed}, badHandlerUb={badHandlerUb}" }
+  let sig_handler_va_list_ub :=
+    -- `f(int n, ...)` starts a `va_list` in the global `ap` and counts to 20 before `va_end`; `main`
+    -- installs `h` and calls `f(0, 7)`. `h` reads `va_arg(ap, int)`: defined when `f` calls `h`, UB
+    -- when `h` is the handler of a signal delivered while `f` counts (step 40).
+    let apAddr : Expr := .addrOfGlobal ⟨none, "ap"⟩ (.array (.int .u64) 3)
+    let vaFn (name : String) : Expr := .addrOfFn ⟨none, name⟩ .void [.ptr .void] false
+    let count : Stmt := .whileLoop (.binary .lt (.var "r" (.int .i32)) (.intLit .i32 20) (.int .i32))
+      (.setLocal "r" (.binary .add (.var "r" (.int .i32)) (.intLit .i32 1) (.int .i32)))
+    let prog (hBody fTail : Stmt) : Program := linkTUs [{
+      tuId := "va.c", cFile := "va.c"
+      globals := [{ sym := ⟨none, "ap"⟩, ty := .array (.int .u64) 3 }]
+      fns := [
+        { sym := ⟨none, "h"⟩, retTy := .void, params := [("sig", .int .i32)], variadic := false,
+          locals := [⟨"t", .int .i32, false⟩], body := hBody },
+        { sym := ⟨none, "f"⟩, retTy := .int .i32, params := [("n", .int .i32)], variadic := true,
+          locals := [⟨"r", .int .i32, false⟩]
+          body := .seq (.call none (vaFn "__builtin_va_start") [.cast (.ptr .void) apAddr])
+            (.seq (.setLocal "r" (.intLit .i32 0))
+              (.seq count (.seq fTail (.seq (.call none (vaFn "__builtin_va_end") [.cast (.ptr .void) apAddr])
+                (.returnStmt (some (.var "r" (.int .i32)))))))) },
+        { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+          body := .seq (.call none (.addrOfFn ⟨none, "signal"⟩ sigTy [.int .i32, sigTy] false) [.intLit .i32 10, hRef])
+            (.seq (.call (some "r") (.addrOfFn ⟨none, "f"⟩ (.int .i32) [.int .i32] true) [.intLit .i32 0, .intLit .i32 7])
+              (.returnStmt (some (.var "r" (.int .i32))))) }
+      ]
+    }]
+    let vaArgT : Stmt := .setLocal "t" (.vaArg apAddr (.int .i32))
+    let run (p : Program) (sig? : Option Int) : ExecResult :=
+      (runProgramFull 400 p ⟨none, "main"⟩ [] (sigAt := fun i => if i == 40 then sig? else none)).result
+    let called := run (prog vaArgT (.call none hRef [.intLit .i32 10])) none
+    let delivered := run (prog vaArgT .skip) (some 10)
+    let deliveredEmpty := run (prog .skip .skip) (some 10)
+    let is20 : ExecResult → Bool | .ok (.int .i32 v) => v.toInt == 20 | _ => false
+    let ok := is20 called && (match delivered with | .ub _ => true | _ => false) && is20 deliveredEmpty
+    { name := "SIG_09_handler_va_arg_on_older_va_list_is_ub", passed := ok,
+      detail := s!"called={repr called}, delivered={repr delivered}, deliveredEmptyHandler={repr deliveredEmpty}" }
+  [sig_deliver_resume, sig_no_handler, sig_no_nested, sig_handler_ext_ub, sig_handler_global_ub,
+   sig_handler_own_local_ok, sig_sigaction_flags, sig_table_and_seal, sig_handler_va_list_ub]
 
 def runLitmusSuite : List LitmusCase :=
   let m4 :=
@@ -1048,7 +1216,7 @@ def runLitmusSuite : List LitmusCase :=
    g2_n3322_memmove_memset, g3_va_list_ub, g6_heap_leak, callback_callFn,
    p0_dead_ptr_intptr_roundtrip_ub, p0_strict_flex_and_union_fieldAddr,
    p0_sealLocal_const_local_and_field_ub, p0_disjoint_nonzero_bases,
-   p0_libc_oracle_invariants]
+   p0_libc_oracle_invariants] ++ signalLitmus
 
 
 end Tests.SemanticsLitmus

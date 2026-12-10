@@ -19,7 +19,9 @@ Covers the full Core-IR statement set (`skip`, `seq`, `setLocal`, `load`, `store
 - Pointer `==`/`!=` requires every pointer operand to be live (a dead pointer is UB);
 - Float-to-int casts check `FloatVal.truncToInt?` and target `IntKind.inRange`;
 - Symbols are resolved by linkage-scoped `SymRef` `(Option TUId × String)`;
-- `free` enforces `AllocDomain` and calls enforce `stackDepth < maxStackDepth`.
+- `free` enforces `AllocDomain` and calls enforce `stackDepth < maxStackDepth`;
+- A signal the oracle delivers runs its installed handler before the next statement (`deliverSignal`);
+  while a handler runs, `sigCtxOk` confines it to its own storage and async-signal-safe externals.
 -/
 
 namespace Semantics
@@ -482,6 +484,53 @@ def applyExtOutcome (prog : Program) (o : Oracle) (dst? : Option String) (fr : F
     | none => .ub
   | .callFn _ _ _ _ _ => .ub
 
+/-- Externals a signal handler may call: the POSIX async-signal-safe functions the model admits. -/
+def asyncSignalSafe : List String := ["abort", "_Exit", "_exit", "write"]
+
+/-- The externals that install signal handlers (`OSState.sealSig`). -/
+def isSigExt (name : String) : Bool := name == "signal" || name == "sigaction"
+
+/-- Asynchronous delivery of signal `n` before `stmt`. `none`: `n` has no installed handler, or its
+handler is already running. Otherwise the handler, which must be a program function `void (int)`
+(anything else is UB), is called with argument `n` like an ordinary call; `stmt` stays on the
+interrupted frame's continuation and runs after the handler returns, which pops `sigActive`. -/
+def deliverSignal (prog : Program) (o : Oracle) (n : Int) (stmt : Stmt) (fr : Frame) (rest : List Frame)
+    (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : Option RunState :=
+  if os.sigActive.any (·.1 == n) then none
+  else (os.sigHandlers.lookup n).map fun h =>
+    match h with
+    | .fnPtr _ sig =>
+      if sig.unqual = .fnPtr .void [.int .i32] false then
+        applyExtOutcome prog o none { fr with rest := .stmt stmt :: fr.rest } rest globals
+          (.callFn h [.int .i32 (BitVec.ofInt 32 n)] m { os with sigActive := (n, m.nextBlock) :: os.sigActive }
+            fun _ m' os' => .ok .void m' { os' with sigActive := os'.sigActive.tail })
+      else .ub
+    | _ => .ub
+
+/-- ISO C 7.14.1.1p5 and POSIX async-signal-safety, checked on `stmt` while a signal handler runs:
+a `load`, `store` or `va_list` operation may only touch a block created since the outermost running
+handler was entered, and an external call must be in `asyncSignalSafe`, with every pointer argument
+into such a block or into a read-only one. -/
+def sigCtxOk (prog : Program) (stmt : Stmt) (fr : Frame) (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : Bool :=
+  match os.sigActive.getLast? with
+  | none => true
+  | some (_, lim) =>
+    let ev := Eval.evalExpr prog fr.locals fr.addrLocals globals m
+    let own (ro : Bool) (e : Expr) : Bool :=
+      match ev e with
+      | some (.ptr b _ _) => lim ≤ b || (ro && (m.blocks b).any (·.perm == .ro))
+      | _ => true
+    match stmt with
+    | .load _ addr _ | .store addr _ _ | .loadBitfield _ addr _ _ | .storeBitfield addr _ _ _
+    | .setLocal _ (.vaArg addr _) => own false addr
+    | .call _ callee args =>
+      match ev callee with
+      | some (.fnPtr sym _) =>
+        (prog.findFn? sym).isSome || (isVaBuiltin sym.name && args.all (own false))
+          || (asyncSignalSafe.contains sym.name && args.all (own true))
+      | _ => true
+    | _ => true
+
 /-- One step of statement `stmt` in top frame `fr`. Total: a violated side condition yields `.ub`. -/
 def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Frame)
     (rest : List Frame) (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : RunState :=
@@ -617,7 +666,7 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
               match dst?, stepVaBuiltin sym.name coerced fr.vaArgs m os with
               | none, some os' => .running .skip (fr :: rest) globals m os'
               | _, _ => .ub
-            else applyExtOutcome prog o dst? fr rest globals (ext o sym.name coerced m os)
+            else applyExtOutcome prog o dst? fr rest globals ((ext o sym.name coerced m os).sealSig (isSigExt sym.name) os)
           | none => .ub
         | _ => .ub
     | _, _ => .ub
@@ -638,7 +687,10 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
 /-- The small-step semantics of Core-IR: one executable, total transition function. Proofs reason
 about it and tests run it. `o` resolves the nondeterminism of this step. -/
 def step (prog : Program) (ext : ExtFn) (o : Oracle) : RunState → RunState
-  | .running stmt (fr :: rest) globals m os => stepStmt prog ext o stmt fr rest globals m os
+  | .running stmt (fr :: rest) globals m os =>
+    match o.sig.bind (deliverSignal prog o · stmt fr rest globals m os) with
+    | some s' => s'
+    | none => if sigCtxOk prog stmt fr globals m os then stepStmt prog ext o stmt fr rest globals m os else .ub
   | .running _ [] _ _ _ => .ub
   | s => s
 

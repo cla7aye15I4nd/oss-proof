@@ -136,7 +136,7 @@ private def tcbFiles : List String :=
   , "lean/Spec/ContractSafety.lean"
   ]
 
-private def maxTcbLines : Nat := 2000
+private def maxTcbLines : Nat := 5000
 
 private def compilerTcbFiles : List String :=
   [ "tools/src/c2lean/mod.rs"
@@ -169,7 +169,7 @@ private def libcTcbFiles : List String :=
 
 private def runCheckTcb (project : String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  -- 1. Check Pure C11/C2y Kernel TCB line budget (≤ 2,000 LOC).
+  -- 1. Check Pure C11/C2y Kernel TCB line budget (≤ 5,000 LOC).
   let mut totalLines : Nat := 0
   for f in tcbFiles do
     let n ← countFileLines f

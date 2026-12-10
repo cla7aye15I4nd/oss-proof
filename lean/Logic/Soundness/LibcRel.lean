@@ -110,7 +110,8 @@ inductive PosixFdOk :
   | signal_ign_ok (signum : BitVec 32) (sig : CTy) (ret : Val) (m : Mem) (os : OSState)
       (hsig : sig.unqual = .fnPtr .void [.int .i32] false)
       (hret : ret = .null ∨ ∃ sym, ret = .fnPtr sym sig) :
-      PosixFdOk "signal" [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os ret m os
+      PosixFdOk "signal" [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os ret m
+        (setSigHandler os signum.toInt (.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig))
   | signal_other (args : List Val) (m m' : Mem) (os os' : OSState) (ret : Val)
       (hnot : ∀ signum sig, args ≠ [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig])
       (hok : signalExtOk args = true)

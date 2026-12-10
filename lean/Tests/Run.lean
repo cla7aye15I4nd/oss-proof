@@ -9,7 +9,9 @@ Runs the trusted semantics itself: `runProgram` iterates `Semantics.step` with t
 model `Libc.call`. This file contains no semantic rules. It only builds the initial state
 (globals, string literals, and `argc`/`argv` for a `main` that takes parameters) and
 picks one `Oracle` per step (`refOracle`): fresh page-aligned block addresses, no failures, the
-lowest free descriptor for `open`, and the format string as the output of `snprintf`.
+lowest free descriptor for `open`, and the format string as the output of `snprintf`. The oracle
+delivers a signal only on the step after the program sends one to itself with `kill(getpid(), n)`
+(`selfKill?`), or where a test asks for one (`sigAt`).
 -/
 
 namespace Tests.Run
@@ -53,6 +55,20 @@ def refOracle (prog : Program) : RunState → Oracle
       else emptyRefOracle
     | _ => emptyRefOracle
   | _ => emptyRefOracle
+
+/-- The process id `getpid` returns under the reference oracle (`Libc.getPosixId`). -/
+def refPid : Int := 1000
+
+/-- Executor policy, not a semantic rule: the signal the reference environment delivers before the
+step after `s`. It is `n` exactly when `s` is the direct call `kill(selfPid, n)` of the external
+`kill`; the semantics itself lets any signal arrive at any step. -/
+def selfKill? (prog : Program) (selfPid : Int) : RunState → Option Int
+  | .running (.call _ (.addrOfFn ⟨none, "kill"⟩ ..) [pidE, sigE]) (fr :: _) globals m _ =>
+    let ev := Eval.evalExpr prog fr.locals fr.addrLocals globals m
+    match prog.findFn? ⟨none, "kill"⟩, ev pidE, ev sigE with
+    | none, some (.int _ pid), some (.int _ n) => if pid.toInt == selfPid then some n.toInt else none
+    | _, _, _ => none
+  | _ => none
 
 /-- `Libc.call` under the reference oracle, as an `Except` for test harnesses. -/
 def execExt (fn : String) (args : List Val) (m : Mem) (os : OSState) :
@@ -251,9 +267,11 @@ def initStdioStreams (globals : GlobalAddrEnv) (m : Mem) (os : OSState) :
     (globals.insert ⟨none, "in6addr_any"⟩ (ib, .array (.int .u8) 16), m', os)
 
 /-- Run a Core-IR program for up to `fuel` steps of `Semantics.step` under the reference oracle,
-returning the full `ExecTrace` (exit result, captured stdout/stderr, and leaked heap count). -/
+returning the full `ExecTrace` (exit result, captured stdout/stderr, and leaked heap count).
+`sigAt i` is a signal a test has the environment deliver before step `i` (none by default). -/
 def runProgramFull (fuel : Nat) (prog : Program) (fnSym : SymRef)
-    (args : List Val) (argv : List String := ["prog"]) (maxStackDepth : Nat := 128) : ExecTrace :=
+    (args : List Val) (argv : List String := ["prog"]) (maxStackDepth : Nat := 128)
+    (sigAt : Nat → Option Int := fun _ => none) : ExecTrace :=
   match prog.findFn? fnSym with
   | none => { result := .ub s!"entry function `{fnSym.name}` not found" }
   | some fn =>
@@ -275,7 +293,7 @@ def runProgramFull (fuel : Nat) (prog : Program) (fnSym : SymRef)
         else let (av, m') := buildArgv argv m3b; (av.take fn.params.length, m')
       match entryState prog fn globals m4 os1 args with
       | none => { result := .ub "entryState failed" }
-      | some s0 => go globals fuel s0
+      | some s0 => go globals fuel none s0
 where
   flushExit (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : Mem × OSState :=
     let exitCall? :=
@@ -294,20 +312,23 @@ where
     | _, .exited _ m' os', _ => (m', os')
     | _, .ub, fallback => fallback
     | n + 1, s, fallback => runFlush n (step prog Libc.call (refOracle prog s) s) fallback
-  go (globals : GlobalAddrEnv) : Nat → RunState → ExecTrace
-    | 0, _ => { result := .outOfFuel }
-    | _, .returned rv m os =>
+  go (globals : GlobalAddrEnv) : Nat → Option Int → RunState → ExecTrace
+    | 0, _, _ => { result := .outOfFuel }
+    | _, _, .returned rv m os =>
       let (m', os') := flushExit globals m os
       { result := .ok rv, stdout := os'.stdoutBuf, stderr := os'.stderrBuf, leakedHeap := countLiveHeap m' }
-    | _, .exited c m os =>
+    | _, _, .exited c m os =>
       { result := .exited c, stdout := os.stdoutBuf, stderr := os.stderrBuf, leakedHeap := countLiveHeap m }
-    | _, .ub => { result := .ub "reached ub" }
-    | n + 1, s =>
-      let o := refOracle prog s
+    | _, _, .ub => { result := .ub "reached ub" }
+    | n + 1, sent, s =>
+      let o := match sent <|> sigAt (fuel - (n + 1)) with
+        | none => refOracle prog s
+        | sig => { refOracle prog s with sig }
       let (ubTag, ubArg) := ubLocOfState prog s
+      let sent' := selfKill? prog refPid s
       match step prog Libc.call o s with
       | .ub => { result := .ub s!"undefined behaviour at {formatUbLoc ubTag ubArg}" }
-      | s' => go globals n s'
+      | s' => go globals n sent' s'
 
 /-- Run a Core-IR program for up to `fuel` steps of `Semantics.step` under the reference oracle.
 With `args = []` the entry function gets `hostedArgs`. -/
