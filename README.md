@@ -27,7 +27,7 @@ The default branch is `develop`; CI runs on it. (A branch named `main` exists an
 | libc | 236 musl translation units run as ordinary compiled C on the semantics |
 | Proofs | `DemoCli.Final.safety` (whole program); `Curl.Final.safety` for `main` with 18 curl functions proved and 4 callees still assumed; 0 `sorry`, standard axioms only |
 | Tests | 62 Rust unit tests · 79 semantic litmus tests · 81 local C programs and 1,333 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (879 of 894 tests pass, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
-| Next | program logic rebuilt on Iris; threads in the semantics; the 15 tests of curl's suite the model does not pass on curl-core, and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5, Phase 4) |
+| Next | program logic rebuilt on Iris; threads in the semantics; the 16 tests of curl's suite the model does not pass on curl-core, and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5, Phase 4) |
 
 ## How it fits together
 

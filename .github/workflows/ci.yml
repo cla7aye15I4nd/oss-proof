@@ -328,14 +328,14 @@ jobs:
       # Tests the model does not pass yet; docs/PLAN.md Phase 4 is the work list.
       #   20 241 1083 1084 1085    a host name is resolved in a second thread (no threads yet)
       #   61 73 977 1136 1476 1629 libpsl forms a pointer before the start of an array
-      #   1696                     mbedTLS masks a pointer through uintptr_t (UB-STANDARD PTR-18)
+      #   1696 5029                mbedTLS masks a pointer through uintptr_t (UB-STANDARD PTR-18)
       #   357 3228                 more than 120 s on the model (pass with --timeout 900)
       #   1679                     fails on the native reference binary too
       # The 51 tests that need stunnel are skipped by runtests.pl: stunnel is not installed here.
       CURL_CORE_KNOWN_GAPS: >-
         20 241 1083 1084 1085
         61 73 977 1136 1476 1629
-        1696
+        1696 5029
         357 3228
         1679
     steps:

@@ -81,7 +81,7 @@ done
 |---|---|---|
 | A host name is resolved in a second thread; the model has one thread ([docs/PLAN.md](../../docs/PLAN.md) S5). `pthread_create` fails, curl waits for the resolver: tests 20 and 241 end with "Resolving timed out", the `--interface <name>` tests block in `poll` | 20, 241, 1083, 1084, 1085 | 5 |
 | libpsl `psl_unregistrable_domain` decrements a pointer to one before the start of the domain string (`for (p = domain + strlen(domain) - 1; p >= domain; p--)`), undefined by C17 6.5.6p8 and reported by the model. The same tests pass under Release-mode ASan/UBSan, which has no check for it, so nothing is reported upstream ([AGENTS.md](../../AGENTS.md) §5) | 61, 73, 977, 1136, 1476, 1629 | 6 |
-| mbedTLS masks a pointer through `uintptr_t` as a Spectre v1 countermeasure (`MBEDTLS_CT_NULLIFY_IF_SPECULATING`); converting the masked integer back is rule PTR-18 of [docs/UB-STANDARD.md](../../docs/UB-STANDARD.md), where the model is stricter than C. Every TLS handshake reaches it | 1696 | 1 |
+| mbedTLS masks a pointer through `uintptr_t` as a Spectre v1 countermeasure (`MBEDTLS_CT_NULLIFY_IF_SPECULATING`); converting the masked integer back is rule PTR-18 of [docs/UB-STANDARD.md](../../docs/UB-STANDARD.md), where the model is stricter than C. Every TLS handshake reaches it (test 5029, above the range run locally, stops at the same macro in `mbedtls_psa_ecp_load_representation`: found by CI, reproduced locally with `CPROOF_UB_TRACE=1`) | 1696, 5029 | 2 |
 | More than 120 s on the model (1 MB upload with `--trace-ascii`; large request headers). Both pass with `--fuel 20000000000 --timeout 900`, in 634 s together | 357, 3228 | 2 |
 | Fails on the native reference binary too; the model's output is identical to the native one | 1679 | 1 |
 

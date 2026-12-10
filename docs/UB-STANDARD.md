@@ -181,7 +181,7 @@ upstream `curl/tests/runtests.pl`.
 | `Tests.SemanticsLitmus` and the linker litmus of `cproof test-sem` | `lake test` | 79/79 |
 | Local corpus `tests/sem-diff/` (81 programs), where any disagreement or extra UB fails | `lake test` | 81/81 (exit status + `stdout` + UB) |
 | Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,621 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,414 agree with Clang (1,280 value+`stdout`, 105 UB, 28 stricter, 1 N3322), 0 mismatches, 0 missed UB, 198 extra UB, 9 out of fuel (Lean eval: 26.1 s) |
-| `curl`'s own test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) on curl-core, the pinned reference image | CI `curl-core-build` (`1..19`) & 8-shard `curl-core-diff` matrix | 879 of 894 tests pass locally; the 15 others are listed by cause in [PLAN.md](PLAN.md) Phase 4 and excluded in CI |
+| `curl`'s own test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) on curl-core, the pinned reference image | CI `curl-core-build` (`1..19`) & 8-shard `curl-core-diff` matrix | 879 of 894 tests pass locally (tests 1 to 3500); CI runs the whole suite: 893 pass, the 16 others are listed by cause in [PLAN.md](PLAN.md) Phase 4 and excluded |
 | The same on `curl-full` (upstream head, glibc headers, every protocol) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs linked with the glibc bridge `Musl.Glibc` and `Musl.All` |
 
 On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
