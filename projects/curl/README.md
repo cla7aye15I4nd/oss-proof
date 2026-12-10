@@ -6,8 +6,8 @@ Three build configurations exist. Only the first is the program the final theore
 
 | Configuration | File | Role | State (2026-12-09) |
 |---|---|---|---|
-| **curl-core** | [Dockerfile](Dockerfile), [curl-core.cfg](curl-core.cfg) | **the proof object** and the differential-test reference for it | image builds; 236 / 236 curl source files translate; not yet executed on the model |
-| curl-full | [curl-full.cfg](curl-full.cfg) | what CI's differential test runs today: upstream head on the runner's glibc, every stand-alone protocol, no TLS, no zlib, single-threaded resolver | 16 CI shards green |
+| **curl-core** | [Dockerfile](Dockerfile), [curl-core.cfg](curl-core.cfg) | **the proof object** and the differential-test reference for it | image builds; curl and its three libraries translate (369 source files, 0 errors); the model passes 879 of the 894 tests of curl's suite the reference binary runs on a host without stunnel (2026-12-10, §1); CI jobs `curl-core-build` and `curl-core-diff` |
+| curl-full | [curl-full.cfg](curl-full.cfg) | audit tier: upstream head on the runner's glibc, every stand-alone protocol, no TLS, no zlib, single-threaded resolver; linked with the glibc bridge `Musl.Glibc` | 16 CI shards (`curl-cli-diff`) |
 | Profile 0 | [project.cfg](project.cfg) | early minimal HTTP/1.1 configuration picked up by `oss-proof diff --only projects` when `build/curl-profile0` exists | superseded by curl-core |
 
 ---
@@ -45,10 +45,49 @@ The build context is the repository root filtered by [Dockerfile.dockerignore](D
 | `bin/curl` | the native reference binary |
 | `curl.map` | linker map: which function of which library was linked |
 | `lib/*.a` | libcurl, mbedTLS, zlib, libpsl, musl libc |
-| `ir/curl/*.json` | Core-IR of every curl source file, translated inside the image by this repository's `c2lean` |
+| `ir/curl-core/`, `ir/mbedtls/`, `ir/zlib/`, `ir/libpsl/` | Core-IR (`*.json`) of every source file of curl (236), mbedTLS with TF-PSA-Crypto (116), zlib (15) and libpsl (2), translated inside the image by this repository's `c2lean` through [curl-core.cfg](curl-core.cfg), [mbedtls.cfg](../mbedtls/mbedtls.cfg), [zlib.cfg](../zlib/zlib.cfg), [libpsl.cfg](../libpsl/libpsl.cfg); 0 translation errors |
+| `curl/` | curl's source tree merged with its build tree: `tests/runtests.pl`, the test data, the static test servers (`tests/server/servers`), `src/curlinfo`, `curl-config`, the generated manual pages. `runtests.pl` runs from `curl/tests` |
 | `curl_config.h`, `VERSIONS` | configuration and resolved versions |
 
-The image is the **differential-test reference only**: no Lean build reads from it. Lean is not available inside the Alpine image; the image produces binaries and IR, and the host runs `cproof`.
+The image is the **differential-test reference only**: no proof build reads from it. Lean is not available inside the Alpine image; the image produces binaries and IR, and the host generates the differential test's Lean modules from that IR and runs `cproof`.
+
+**Run curl's test suite on the model.** The model executes the Core-IR of the same sources the reference binary was built from: curl-core, with mbedTLS, zlib and libpsl as archives linked on demand, then `Musl.All`. No glibc bridge is linked.
+
+```bash
+# 1. Lean modules from the image's Core-IR (all four directories are git-ignored):
+#    lean/Projects/Curl/Code/All/, lean/Mbedtls/All/, lean/Zlib/All/, lean/Libpsl/All/
+./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
+  --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+  --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
+
+# 2. Build them, one target at a time (AGENTS.md §4)
+for t in Musl cproof CurlAll Mbedtls Zlib Libpsl; do
+  ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 --timeout-secs 1800 -- \
+    env LEAN_NUM_THREADS=2 lake build $t
+done
+
+# 3. curl's own runtests.pl with the model standing in for the curl binary
+./tools/target/release/oss-proof diff-curl --module Curl.Code.All \
+  --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All \
+  --curl-tests build/curl-core-musl/curl/tests --ref-curl build/curl-core-musl/bin/curl \
+  --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
+```
+
+`lean/Projects/Curl/Code/All/` holds either this configuration or curl-full (§2), whichever was generated last. `CPROOF_UB_TRACE=1` in the environment makes every run a diagnosis run: slower, and undefined behaviour is reported with the statement and call stack it was reached at instead of `reached ub`. `--exclude "<numbers>"` leaves tests out of a run.
+
+**Result of 2026-12-10** (host without stunnel; `--fuel 3000000000 --timeout 120`; tests 1 to 3500). The native reference binary runs 894 of the 1,791 tests (the others need protocols, a debug build or stunnel) and passes 893. The model runs the same 894 and passes 879:
+
+| Cause | Tests | Count |
+|---|---|---|
+| A host name is resolved in a second thread; the model has one thread ([docs/PLAN.md](../../docs/PLAN.md) S5). `pthread_create` fails, curl waits for the resolver: tests 20 and 241 end with "Resolving timed out", the `--interface <name>` tests block in `poll` | 20, 241, 1083, 1084, 1085 | 5 |
+| libpsl `psl_unregistrable_domain` decrements a pointer to one before the start of the domain string (`for (p = domain + strlen(domain) - 1; p >= domain; p--)`), undefined by C17 6.5.6p8 and reported by the model. The same tests pass under Release-mode ASan/UBSan, which has no check for it, so nothing is reported upstream ([AGENTS.md](../../AGENTS.md) §5) | 61, 73, 977, 1136, 1476, 1629 | 6 |
+| mbedTLS masks a pointer through `uintptr_t` as a Spectre v1 countermeasure (`MBEDTLS_CT_NULLIFY_IF_SPECULATING`); converting the masked integer back is rule PTR-18 of [docs/UB-STANDARD.md](../../docs/UB-STANDARD.md), where the model is stricter than C. Every TLS handshake reaches it | 1696 | 1 |
+| More than 120 s on the model (1 MB upload with `--trace-ascii`; large request headers). Both pass with `--fuel 20000000000 --timeout 900`, in 634 s together | 357, 3228 | 2 |
+| Fails on the native reference binary too; the model's output is identical to the native one | 1679 | 1 |
+
+The 51 tests that need stunnel (HTTPS through curl's test servers) were skipped by `runtests.pl` on both sides. They would stop at the PTR-18 row: with mbedTLS translated with `-DMBEDTLS_SPECTRE_V1_COUNTERMEASURES=0` (an experiment outside the repository; the library calls that switch unsupported) the model completes a TLS 1.3 handshake and an HTTPS GET against `openssl s_server` in 31 s and under 300 million steps. Whether to model that conversion or to build the reference without the countermeasure is an open decision.
+
+A transfer that waits for a thread can block for ever in a host system call, and `diff-curl` has no wall-clock limit per invocation; CI leaves the tests of the table out with `--exclude` (`CURL_CORE_KNOWN_GAPS` in `.github/workflows/ci.yml`).
 
 **Checks made on the binary of 2026-12-09** (re-run them after changing a pin or a switch):
 
@@ -61,13 +100,13 @@ strace -f -e trace=clone,clone3,rt_sigaction build/curl-core-musl/bin/curl -s -o
 build/curl-core-musl/bin/curl -sS -o /dev/null -w '%{http_code}\n' --cacert /etc/ssl/certs/ca-certificates.crt https://example.com/
 ```
 
-**Not done yet:** mbedTLS, zlib and libpsl are not translated in the image; the model does not have threads, so a transfer that resolves a host name cannot run on it; CI does not test this configuration.
+**Not done yet:** the model does not have threads, so a transfer that resolves a host name cannot run on it; HTTPS stops at the pointer masking described above; CI does not install stunnel.
 
 ---
 
-## 2. curl-full: today's CI differential test
+## 2. curl-full: the audit tier
 
-Upstream curl head built natively with glibc headers; the model executes it through glibc ABI shims in `projects/musl/`.
+Upstream curl head built natively with glibc headers; the model executes it through the glibc ABI bridge `Musl.Glibc` (`projects/musl/musl-glibc.cfg`), an archive searched before `Musl.All`.
 
 ```bash
 git clone --depth 1 https://github.com/curl/curl.git build/upstream/curl
@@ -87,10 +126,10 @@ cmake --build build/curl-full --target curl curlinfo servers generate-curl.1 cur
   env LEAN_NUM_THREADS=2 lake build CurlAll
 
 # Run curl's own test suite with the model standing in for the curl binary
-./tools/target/release/oss-proof diff-curl --module Curl.Code.All --tests "1 to 20" --verbose
+./tools/target/release/oss-proof diff-curl --module Curl.Code.All --lib Musl.Glibc --tests "1 to 20" --verbose
 ```
 
-CI (`.github/workflows/ci.yml`) runs the whole suite in 16 shards with `--fuel 3000000000`. This configuration will be replaced by curl-core ([docs/PLAN.md](../../docs/PLAN.md) Phase 4).
+CI (`.github/workflows/ci.yml`, job `curl-cli-diff`) runs the whole suite in 16 shards with `--fuel 3000000000`. It stays beside curl-core as the audit tier ([docs/PLAN.md](../../docs/PLAN.md) T5): it covers the protocols curl-core is built without.
 
 ---
 
@@ -117,4 +156,4 @@ c_fn int main(int argc, char *argv[])
 
 Specifications of internal functions live in `lean/Projects/Curl/Proof/` and are not trusted.
 
-The five generated units the current proofs use (`ToolMain`, `ToolStderr`, `CurlxTimediff`, `CurlxStrcopy`, `CurlxDynbuf` under `lean/Projects/Curl/Code/`) belong to the curl-full configuration (`lean_existing_units` in `curl-full.cfg`), not to the curl-core image; regenerating them from the reference image is part of Phase 4.
+The five generated units the current proofs use (`ToolMain`, `ToolStderr`, `CurlxTimediff`, `CurlxStrcopy`, `CurlxDynbuf` under `lean/Projects/Curl/Code/`) belong to the curl-full configuration (`lean_existing_units` in `curl-full.cfg`), not to the curl-core image. The differential test of curl-core runs the image's translation of all 236 files and none of these five: `ToolMain` and `CurlxTimediff` are identical to it, `CurlxStrcopy` has the same function body, `ToolStderr` (both functions) and `CurlxDynbuf` (3 of 14 functions) differ (compared 2026-12-10). So "what runs is what is proved" does not hold for curl-core yet; regenerating the proof units from the reference image and re-proving them is part of Phase 4.

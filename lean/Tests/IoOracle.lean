@@ -1100,9 +1100,23 @@ private def runFastUntilExt (prog : Program) : Nat → RunState → Nat × RunSt
     | 0 => runFastUntilExt prog rem (Semantics.step prog Libc.call emptyOracle cur)
     | _ => (rem + 1, cur)
 
+/-- `runFastUntilExt` that also remembers where the last pure step was taken (statement, function,
+call stack). It is the executor of a diagnosis run (`CPROOF_UB_TRACE`): the same steps of the same
+`Semantics.step`, several times slower, and undefined behaviour inside a pure stretch is then
+reported with its location instead of the bare "reached ub". -/
+private def runTracedUntilExt (prog : Program) : Nat → RunState → String → Nat × RunState × String
+  | 0, cur, loc => (0, cur, loc)
+  | rem + 1, cur, loc =>
+    match classifyFastStep prog cur with
+    | 0 =>
+      let here := Tests.Run.describe prog cur ++ formatCallStack cur
+      runTracedUntilExt prog rem (Semantics.step prog Libc.call emptyOracle cur) here
+    | _ => (rem + 1, cur, loc)
+
 private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
     (inp out : IO.FS.Stream) (cur : RunState) (remFuel : Nat)
-    (flushExitCode? : Option Int := none) (selfPid : Int := Tests.Run.refPid) : IO IoRunResult := do
+    (flushExitCode? : Option Int := none) (selfPid : Int := Tests.Run.refPid)
+    (trace : Bool := false) : IO IoRunResult := do
   let finishReturn (exitCode : Int) (m : Mem) (os : OSState) : IO IoRunResult := do
     match flushExitCode? with
     | some savedCode =>
@@ -1118,11 +1132,16 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
           | some flushFn => Semantics.entryState pp.prog flushFn pp.globals m os []
           | none => none
       match exitCall? with
-      | some sf => runPreparedLoop pp fuel inp out sf 500000 (some exitCode) selfPid
+      | some sf => runPreparedLoop pp fuel inp out sf 500000 (some exitCode) selfPid trace
       | none =>
         let _ ← flushAndDrainOutputs os out
         return { status := "ok", exitCode, leakedHeap := Tests.Run.countLiveHeap m }
-  let (rem, cur) := runFastUntilExt pp.prog remFuel cur
+  let (rem, cur, ubAt) :=
+    if trace then runTracedUntilExt pp.prog remFuel cur ""
+    else
+      let (rem, cur) := runFastUntilExt pp.prog remFuel cur
+      (rem, cur, "")
+  let pureUb : String := if ubAt.isEmpty then "reached ub" else s!"undefined behaviour at {ubAt}"
   if rem == 0 then
     match cur with
     | .returned (.int .i32 bv) m os => finishReturn bv.toInt m os
@@ -1131,7 +1150,7 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
       let _ ← flushAndDrainOutputs os out
       return { status := "ok", exitCode := code, leakedHeap := Tests.Run.countLiveHeap m }
     | .ub =>
-      return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "reached ub" }
+      return { status := "ub", exitCode := 0, leakedHeap := 0, msg := pureUb }
     | .running .. =>
       return { status := "oof", exitCode := 0, leakedHeap := 0,
                msg := s!"out of fuel after {fuel} steps at {Tests.Run.describe pp.prog cur}{formatCallStack cur}" }
@@ -1143,7 +1162,7 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
       let _ ← flushAndDrainOutputs os out
       return { status := "ok", exitCode := code, leakedHeap := Tests.Run.countLiveHeap m }
     | .ub =>
-      return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "reached ub" }
+      return { status := "ub", exitCode := 0, leakedHeap := 0, msg := pureUb }
     | .running .. =>
       let info := inspectPreStep pp.prog cur
       let sent := Tests.Run.selfKill? pp.prog selfPid cur
@@ -1184,13 +1203,13 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
         return { status := "ub", exitCode := 0, leakedHeap := 0,
                  msg := s!"undefined behaviour at {loc} [{info.fnName}]" }
       | _ =>
-        runPreparedLoop pp fuel inp out next (rem - 1) flushExitCode? selfPid
+        runPreparedLoop pp fuel inp out next (rem - 1) flushExitCode? selfPid trace
 
 /-- Execute a `PreparedProgram` on `Semantics.step` + `Libc.call` for up to `fuel` steps using
 `argv`, servicing OS syscalls over `(inp, out)` in a tail-recursive loop with linear `RunState`
 ownership (`RC = 1`) for in-place `Mem` array updates. -/
 def runPreparedIO (pp : PreparedProgram) (fuel : Nat) (argv : List String)
-    (inp out : IO.FS.Stream) : IO IoRunResult := do
+    (inp out : IO.FS.Stream) (trace : Bool := false) : IO IoRunResult := do
   let (args, m0) :=
     if pp.entryFn.params.isEmpty then ([], pp.baseMem)
     else
@@ -1201,11 +1220,12 @@ def runPreparedIO (pp : PreparedProgram) (fuel : Nat) (argv : List String)
   | none =>
     return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "entryState failed" }
   | some s0 =>
-    runPreparedLoop pp fuel inp out s0 fuel none
+    runPreparedLoop pp fuel inp out s0 fuel none (trace := trace)
 
 /-- Persistent worker loop announcing `READY` and executing `START <fuel> <argc> <h:arg0> ...`
-commands from `stdin` until `QUIT` or EOF, emitting `DONE <status> <exit> <leaks> <h:msg>`. -/
-def runWorkerLoop (pp : PreparedProgram) : IO UInt32 := do
+commands from `stdin` until `QUIT` or EOF, emitting `DONE <status> <exit> <leaks> <h:msg>`.
+With `trace` every run is a diagnosis run (`runTracedUntilExt`). -/
+def runWorkerLoop (pp : PreparedProgram) (trace : Bool := false) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   stdout.putStr "READY\n"
@@ -1226,7 +1246,7 @@ def runWorkerLoop (pp : PreparedProgram) : IO UInt32 := do
         let fuel := fuelStr.toNat?.getD 50000000
         let argc := argcStr.toNat?.getD 0
         let argv := (argToks.take argc).map fun tok => bytesToStringSafe (decodeHex tok)
-        let res ← runPreparedIO pp fuel argv stdin stdout
+        let res ← runPreparedIO pp fuel argv stdin stdout trace
         stdout.putStr s!"DONE {res.status} {res.exitCode} {res.leakedHeap} {fmtBytes (Libc.stringToBytes res.msg)}\n"
         stdout.flush
       | _ =>

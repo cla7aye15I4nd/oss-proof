@@ -41,7 +41,7 @@ name = "Libc"
 
 [[lean_lib]]
 name = "Musl"
-roots = ["Musl.All"]
+roots = ["Musl.All", "Musl.Glibc"]
 
 [[lean_lib]]
 name = "Spec"
@@ -67,6 +67,18 @@ srcDir = "Projects"
 name = "CurlAll"
 srcDir = "Projects"
 roots = ["Curl.Code.All"]
+
+[[lean_lib]]
+name = "Mbedtls"
+roots = ["Mbedtls.All"]
+
+[[lean_lib]]
+name = "Zlib"
+roots = ["Zlib.All"]
+
+[[lean_lib]]
+name = "Libpsl"
+roots = ["Libpsl.All"]
 
 [[lean_exe]]
 name = "cproof"

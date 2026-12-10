@@ -4,7 +4,7 @@ use std::io::Cursor;
 
 use super::clang_ast::{
     const_int, declarations_with_sources, fold_initialisers, load_ast_from_reader,
-    scan_preprocessed_offsetofs_with_locs,
+    scan_preprocessed_asm, scan_preprocessed_offsetofs_with_locs,
 };
 use super::emit_core::{self, CoreConfig};
 use super::json::{parse_str, JsonValue};
@@ -128,6 +128,40 @@ fn test_parse_offsetof_from_preprocessed() {
         entries[0].2,
         Some(("struct Foo".to_string(), "bar.baz".to_string()))
     );
+}
+
+#[test]
+fn test_lean_unit_raises_recursion_depth_only_for_long_lists() {
+    use super::emit_lean::{longest_json_array, wrap_core_json_as_lean};
+    assert_eq!(longest_json_array("{\"a\":[1,[2,3,4],{\"k\":[],\"s\":\"x,]\\\"[,,\"}],\"b\":[]}"), 3);
+    assert_eq!(longest_json_array("[[],[ ]]"), 2);
+    let small = format!("{{\"tuId\":\"t.c\",\"xs\":[{}]}}", vec!["1"; 4096].join(","));
+    let unit = wrap_core_json_as_lean(&small, "t.c", "T.U", "tu");
+    assert!(!unit.contains("maxRecDepth"));
+    let big = format!("{{\"tuId\":\"t.c\",\"xs\":[{}]}}", vec!["1"; 5000].join(","));
+    let unit = wrap_core_json_as_lean(&big, "t.c", "T.U", "tu");
+    assert!(unit.contains("namespace T.U\n\nset_option maxRecDepth 11024 in\ncore_tu tu r###\"{\"tuId\""));
+}
+
+#[test]
+fn test_scan_preprocessed_asm_no_op_only_for_empty_template_without_outputs() {
+    let pre = "# 7 \"z.c\"\n\
+        void z(void *b, unsigned long n) {\n\
+        __asm__ __volatile__ (\"\" : : \"m\" (*(char (*)[n]) b) :);\n\
+        asm volatile (\"\" \"\" : : \"r\"(b) : \"memory\");\n\
+        __asm__(\"\");\n\
+        __asm__ (\"nop\" : : \"r\"(b));\n\
+        __asm__ (\"\" : \"=r\"(n) : \"r\"(b));\n\
+        const char *s = \"asm (\\\"\\\")\";\n\
+        }\n\
+        extern int f(void) __asm__ (\"g\");\n";
+    let found = scan_preprocessed_asm(pre);
+    let flags: Vec<(u64, bool)> = found.iter().map(|(_, l, n)| (*l, *n)).collect();
+    assert_eq!(
+        flags,
+        vec![(8, true), (9, true), (10, true), (11, false), (12, false), (15, false)]
+    );
+    assert!(found.iter().all(|(f, _, _)| f.ends_with("z.c")));
 }
 
 #[test]

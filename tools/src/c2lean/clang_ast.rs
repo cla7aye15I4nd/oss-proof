@@ -500,6 +500,7 @@ fn trim_bytes(b: &[u8]) -> &[u8] {
     trim_end_bytes(trim_start_bytes(b))
 }
 
+/// Source position of one AST node of a tracked kind (`OffsetOfExpr`, `GCCAsmStmt`).
 struct OffsetOfLoc {
     id: String,
     file: String,
@@ -510,6 +511,7 @@ struct OffsetOfLoc {
 
 fn track_ast_loc(
     node: &JsonValue,
+    kind: &str,
     cur_file: &mut Option<String>,
     cur_line: &mut Option<u64>,
     out: &mut Vec<OffsetOfLoc>,
@@ -517,11 +519,11 @@ fn track_ast_loc(
     match node {
         JsonValue::Array(items) => {
             for c in items {
-                track_ast_loc(c, cur_file, cur_line, out);
+                track_ast_loc(c, kind, cur_file, cur_line, out);
             }
         }
         JsonValue::Object(entries) => {
-            let is_offsetof = node.get_str("kind") == Some("OffsetOfExpr");
+            let is_offsetof = node.get_str("kind") == Some(kind);
             if is_offsetof {
                 let id = node.get_str("id").unwrap_or("").to_string();
                 let mut begin_file = cur_file.clone();
@@ -535,7 +537,7 @@ fn track_ast_loc(
                     if k == "range" {
                         if let Some(rentries) = v.as_object() {
                             for (rk, rv) in rentries {
-                                track_ast_loc(rv, cur_file, cur_line, out);
+                                track_ast_loc(rv, kind, cur_file, cur_line, out);
                                 if rk == "begin" {
                                     begin_file = cur_file.clone();
                                     begin_line = *cur_line;
@@ -554,7 +556,7 @@ fn track_ast_loc(
                             *cur_line = Some(l as u64);
                         }
                     } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
-                        track_ast_loc(v, cur_file, cur_line, out);
+                        track_ast_loc(v, kind, cur_file, cur_line, out);
                     }
                 }
                 out.push(OffsetOfLoc {
@@ -579,7 +581,7 @@ fn track_ast_loc(
                         *cur_line = Some(l as u64);
                     }
                 } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
-                    track_ast_loc(v, cur_file, cur_line, out);
+                    track_ast_loc(v, kind, cur_file, cur_line, out);
                 }
             }
         }
@@ -597,6 +599,184 @@ fn parse_line_marker(line: &str) -> Option<(u64, String)> {
     Some((num, realpath_string(&after[..end_q])))
 }
 
+/// Per-line `(start_byte, file, line_num)` table of preprocessed C, built from its
+/// `# <line> "<file>"` markers.
+fn preprocessed_line_table(pre: &str) -> Vec<(usize, String, u64)> {
+    let mut line_starts: Vec<(usize, String, u64)> = Vec::new();
+    let mut cur_file = String::new();
+    let mut cur_line: u64 = 1;
+    let mut pos: usize = 0;
+    for raw in pre.split_inclusive('\n') {
+        let trimmed = raw.trim_end_matches(['\r', '\n']);
+        if let Some((num, file)) = parse_line_marker(trimmed) {
+            cur_file = file;
+            cur_line = num;
+        } else {
+            line_starts.push((pos, cur_file.clone(), cur_line));
+            cur_line += 1;
+        }
+        pos += raw.len();
+    }
+    line_starts
+}
+
+fn loc_in_line_table(line_starts: &[(usize, String, u64)], byte_pos: usize) -> (String, u64) {
+    match line_starts.binary_search_by_key(&byte_pos, |x| x.0) {
+        Ok(i) => (line_starts[i].1.clone(), line_starts[i].2),
+        Err(0) => (String::new(), 0),
+        Err(i) => (line_starts[i - 1].1.clone(), line_starts[i - 1].2),
+    }
+}
+
+/// Find every `asm` / `__asm__` construct of preprocessed C and report `(file, line, no_op)`.
+/// `no_op` holds when the template is the empty string and there is no output operand: the
+/// compiler emits no instruction for it and nothing is written (`asm("" : : "r"(p) : "memory")`,
+/// the barrier libraries put after a `memset` they do not want optimised away).
+pub fn scan_preprocessed_asm(pre: &str) -> Vec<(String, u64, bool)> {
+    let line_starts = preprocessed_line_table(pre);
+    let bytes = pre.as_bytes();
+    let skip_ws = |mut p: usize| {
+        while p < bytes.len() && bytes[p].is_ascii_whitespace() {
+            p += 1;
+        }
+        p
+    };
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' {
+            // Skip string and character literals.
+            i += 1;
+            while i < bytes.len() && bytes[i] != b {
+                i += if bytes[i] == b'\\' { 2 } else { 1 };
+            }
+            i += 1;
+            continue;
+        }
+        if !is_word_byte(b) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_word_byte(bytes[i]) {
+            i += 1;
+        }
+        if !matches!(&pre[start..i], "asm" | "__asm__" | "__asm") {
+            continue;
+        }
+        // Qualifiers, then `(`.
+        let mut p = skip_ws(i);
+        loop {
+            let q = p;
+            while p < bytes.len() && is_word_byte(bytes[p]) {
+                p += 1;
+            }
+            if p == q {
+                break;
+            }
+            p = skip_ws(p);
+        }
+        if bytes.get(p) != Some(&b'(') {
+            continue;
+        }
+        // The template: adjacent string literals.
+        p = skip_ws(p + 1);
+        let mut template_empty = true;
+        let mut saw_literal = false;
+        while bytes.get(p) == Some(&b'"') {
+            saw_literal = true;
+            p += 1;
+            while p < bytes.len() && bytes[p] != b'"' {
+                template_empty = false;
+                p += if bytes[p] == b'\\' { 2 } else { 1 };
+            }
+            p = skip_ws(p + 1);
+        }
+        // Output operands: the text between the first `:` and the next `:` or `)`.
+        let mut no_outputs = true;
+        if bytes.get(p) == Some(&b':') {
+            p += 1;
+            while p < bytes.len() && bytes[p] != b':' && bytes[p] != b')' {
+                if !bytes[p].is_ascii_whitespace() {
+                    no_outputs = false;
+                }
+                p += 1;
+            }
+        }
+        let (file, line) = loc_in_line_table(&line_starts, start);
+        found.push((file, line, saw_literal && template_empty && no_outputs));
+        i = p;
+    }
+    found
+}
+
+/// Replace by a `NullStmt` every `GCCAsmStmt` with operands that the source shows to be a
+/// no-op (`scan_preprocessed_asm`): all `asm` constructs of its source line have an empty
+/// template and no output operand. Any other asm statement with operands is left in place
+/// and rejected by the lowering.
+pub fn erase_noop_asm(clang: &str, extra: &[String], c_file: &str, ast: &mut JsonValue) {
+    let mut locs: Vec<OffsetOfLoc> = Vec::new();
+    let mut cur_file: Option<String> = None;
+    let mut cur_line: Option<u64> = None;
+    track_ast_loc(ast, "GCCAsmStmt", &mut cur_file, &mut cur_line, &mut locs);
+    if locs.is_empty() {
+        return;
+    }
+    let Ok(output) = Command::new(clang).args(["-E"]).args(extra).arg(c_file).output() else {
+        return;
+    };
+    let pre = String::from_utf8_lossy(&output.stdout);
+    let mut by_line: HashMap<(String, u64), bool> = HashMap::new();
+    for (file, line, no_op) in scan_preprocessed_asm(&pre) {
+        let e = by_line.entry((file, line)).or_insert(true);
+        *e = *e && no_op;
+    }
+    let ids: Vec<String> = locs
+        .into_iter()
+        .filter(|l| by_line.get(&(l.file.clone(), l.line)) == Some(&true))
+        .map(|l| l.id)
+        .collect();
+    if !ids.is_empty() {
+        null_out_stmts(ast, &ids);
+    }
+}
+
+fn null_out_stmts(node: &mut JsonValue, ids: &[String]) {
+    match node {
+        JsonValue::Array(items) => {
+            for c in items {
+                null_out_stmts(c, ids);
+            }
+        }
+        JsonValue::Object(entries) => {
+            let hit = node_is(entries, "kind", "GCCAsmStmt")
+                && entries
+                    .iter()
+                    .any(|(k, v)| k == "id" && v.as_str().is_some_and(|s| ids.iter().any(|i| i == s)));
+            if hit {
+                entries.retain(|(k, _)| k != "inner");
+                for (k, v) in entries.iter_mut() {
+                    if k == "kind" {
+                        *v = JsonValue::Str("NullStmt".into());
+                    }
+                }
+                return;
+            }
+            for (_, v) in entries.iter_mut() {
+                if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
+                    null_out_stmts(v, ids);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn node_is(entries: &[(String, JsonValue)], key: &str, val: &str) -> bool {
+    entries.iter().any(|(k, v)| k == key && v.as_str() == Some(val))
+}
+
 /// Recover `{node_id: (type_text, member)}` for every `OffsetOfExpr` from preprocessed C,
 /// matching by `(canonical_file, line, col)` so AST reordering inside designated initializers
 /// (`InitListExpr`) never scrambles `offsetof` entries.
@@ -609,7 +789,7 @@ pub fn offsetof_args(
     let mut locs: Vec<OffsetOfLoc> = Vec::new();
     let mut cur_file: Option<String> = None;
     let mut cur_line: Option<u64> = None;
-    track_ast_loc(ast, &mut cur_file, &mut cur_line, &mut locs);
+    track_ast_loc(ast, "OffsetOfExpr", &mut cur_file, &mut cur_line, &mut locs);
     if locs.is_empty() {
         return HashMap::new();
     }
@@ -672,30 +852,8 @@ pub fn offsetof_args(
 pub fn scan_preprocessed_offsetofs_with_locs(
     pre: &str,
 ) -> Vec<(String, u64, Option<(String, String)>)> {
-    // Build per-line `(start_byte, file, line_num)` table from `# <line> "<file>"` markers.
-    let mut line_starts: Vec<(usize, String, u64)> = Vec::new();
-    let mut cur_file = String::new();
-    let mut cur_line: u64 = 1;
-    let mut pos: usize = 0;
-    for raw in pre.split_inclusive('\n') {
-        let trimmed = raw.trim_end_matches(['\r', '\n']);
-        if let Some((num, file)) = parse_line_marker(trimmed) {
-            cur_file = file;
-            cur_line = num;
-        } else {
-            line_starts.push((pos, cur_file.clone(), cur_line));
-            cur_line += 1;
-        }
-        pos += raw.len();
-    }
-
-    let loc_at = |byte_pos: usize| -> (String, u64) {
-        match line_starts.binary_search_by_key(&byte_pos, |x| x.0) {
-            Ok(i) => (line_starts[i].1.clone(), line_starts[i].2),
-            Err(0) => (String::new(), 0),
-            Err(i) => (line_starts[i - 1].1.clone(), line_starts[i - 1].2),
-        }
-    };
+    let line_starts = preprocessed_line_table(pre);
+    let loc_at = |byte_pos: usize| loc_in_line_table(&line_starts, byte_pos);
 
     let bytes = pre.as_bytes();
     let needle = b"__builtin_offsetof";

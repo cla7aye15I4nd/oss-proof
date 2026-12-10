@@ -81,6 +81,9 @@ jobs:
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake test -- diff --only corpus
 
+      # Audit tier (docs/PLAN.md T5): upstream curl head with every protocol, translated against the
+      # runner's glibc headers and linked with the glibc bridge `Musl.Glibc` in front of `Musl.All`.
+      # The proof object is tested by the `curl-core-*` jobs below.
       - name: Build upstream curl + test servers and compile unified Curl.Code.All .olean modules
         env:
           LEAN_NUM_THREADS: "2"
@@ -116,7 +119,7 @@ jobs:
       - name: Smoke-test upstream curl CLI HTTP/1.1 suite (tests 1..20) on Curl.Code.All .olean
         run: |
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 180 --verbose -- \
-            ./tools/target/release/oss-proof diff-curl --module Curl.Code.All --tests "1 to 20" --fuel 10000000 --timeout 90 --out-dir build/curl-diff-smoke --verbose
+            ./tools/target/release/oss-proof diff-curl --module Curl.Code.All --lib Musl.Glibc --tests "1 to 20" --fuel 10000000 --timeout 90 --out-dir build/curl-diff-smoke --verbose
           rm -rf build/curl-full/tests/log
 
       - name: Upload prebuilt artifacts for curl CLI test matrix
@@ -130,8 +133,8 @@ jobs:
             .lake/build/lib/lean/Core/**/*.olean
             .lake/build/lib/lean/CoreLoader.olean
             .lake/build/lib/lean/CoreLoader/**/*.olean
-            .lake/build/lib/lean/Musl/All.olean
-            .lake/build/lib/lean/Musl/All/**/*.olean
+            .lake/build/lib/lean/Musl/*.olean
+            .lake/build/lib/lean/Musl/**/*.olean
             .lake/build/lib/lean/Curl/Code.olean
             .lake/build/lib/lean/Curl/Code/**/*.olean
             tools/target/release/oss-proof
@@ -187,6 +190,7 @@ jobs:
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 2400 --verbose -- \
             ./tools/target/release/oss-proof diff-curl \
               --module Curl.Code.All \
+              --lib Musl.Glibc \
               --shard "${{ matrix.shard }}/16" \
               --fuel 3000000000 \
               --timeout 1200 \
@@ -203,3 +207,198 @@ jobs:
             build/curl-diff-s${{ matrix.shard }}/summary.json
             build/curl-diff-s${{ matrix.shard }}/ub_log.jsonl
             build/curl-diff-s${{ matrix.shard }}/runtests.log
+
+  # The proof object (docs/PLAN.md T3): the pinned static musl build of projects/curl/Dockerfile.
+  # The image builds the native reference `curl`, curl's test servers, and translates curl-core,
+  # mbedTLS, zlib and libpsl with this repository's `c2lean`; the runner generates the Lean modules
+  # from the exported Core-IR (Lean does not run inside the Alpine image) and builds them.
+  curl-core-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install curl test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq perl libio-socket-ssl-perl
+
+      - name: Cache elan & Lean toolchain
+        id: cache-elan
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+
+      - name: Install elan & Lean toolchain
+        if: steps.cache-elan.outputs.cache-hit != 'true'
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Configure Lean PATH & sysroot
+        run: |
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          echo "LEAN_SYSROOT=$("$HOME/.elan/bin/lean" --print-prefix)" >> "$GITHUB_ENV"
+
+      - name: Restore .lake/build
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lean/Core/**', 'lean/CoreLoader/**', 'lean/Semantics/**', 'lean/Libc/**', 'lean/Libc.lean', 'lean/Musl/**', 'lean/Spec/**', 'lean/Logic/**') }}
+          restore-keys: |
+            lake-build-${{ runner.os }}-
+
+      - name: Build pure-std Rust CLI (`oss-proof`)
+        env:
+          RUSTFLAGS: "-D warnings"
+        run: |
+          cargo build --release --manifest-path tools/Cargo.toml -j 2
+
+      - name: Cache Docker layers of the reference image
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/buildx-cache
+          key: curl-core-image-${{ hashFiles('projects/curl/Dockerfile', 'projects/curl/Dockerfile.dockerignore', 'projects/curl/curl-core.cfg', 'projects/mbedtls/mbedtls.cfg', 'projects/zlib/zlib.cfg', 'projects/libpsl/libpsl.cfg', 'projects/musl/musl-ub.patch', 'tools/src/**', 'tools/Cargo.toml') }}
+          restore-keys: |
+            curl-core-image-
+
+      - name: Build the reference image and export binary, test tree and Core-IR
+        run: |
+          docker buildx create --name curl-core --driver docker-container --use
+          docker buildx build -f projects/curl/Dockerfile \
+            --cache-from "type=local,src=${{ runner.temp }}/buildx-cache" \
+            --cache-to "type=local,dest=${{ runner.temp }}/buildx-cache-new,mode=max" \
+            --output type=local,dest=build/curl-core-musl .
+          rm -rf "${{ runner.temp }}/buildx-cache"
+          mv "${{ runner.temp }}/buildx-cache-new" "${{ runner.temp }}/buildx-cache"
+          cat build/curl-core-musl/VERSIONS
+
+      - name: Generate and build the Lean modules of curl-core, mbedTLS, zlib and libpsl
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: |
+          ./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
+            --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+            --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
+          for target in CoreLoader Musl cproof CurlAll Mbedtls Zlib Libpsl; do
+            ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --timeout-secs 1800 --verbose -- \
+              lake build "$target"
+          done
+
+      - name: Smoke-test curl's HTTP suite (tests 1..19) on curl-core
+        run: |
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 900 --verbose -- \
+            ./tools/target/release/oss-proof diff-curl --module Curl.Code.All \
+              --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All \
+              --curl-tests build/curl-core-musl/curl/tests --ref-curl build/curl-core-musl/bin/curl \
+              --tests "1 to 19" --fuel 3000000000 --timeout 120 --out-dir build/curl-core-smoke --verbose
+          rm -rf build/curl-core-musl/curl/tests/log
+
+      - name: Upload prebuilt artifacts for the curl-core test matrix
+        uses: actions/upload-artifact@v4
+        with:
+          name: curl-core-bundle
+          retention-days: 1
+          path: |
+            .lake/build/bin/cproof
+            .lake/build/lib/lean/Core.olean
+            .lake/build/lib/lean/Core/**/*.olean
+            .lake/build/lib/lean/CoreLoader.olean
+            .lake/build/lib/lean/CoreLoader/**/*.olean
+            .lake/build/lib/lean/Musl/All.olean
+            .lake/build/lib/lean/Musl/All/**/*.olean
+            .lake/build/lib/lean/Curl/Code/All.olean
+            .lake/build/lib/lean/Curl/Code/All/**/*.olean
+            .lake/build/lib/lean/Mbedtls/**/*.olean
+            .lake/build/lib/lean/Zlib/**/*.olean
+            .lake/build/lib/lean/Libpsl/**/*.olean
+            tools/target/release/oss-proof
+            build/curl-core-musl/bin/curl
+            build/curl-core-musl/VERSIONS
+            build/curl-core-musl/curl
+
+  curl-core-diff:
+    needs: curl-core-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      # Tests the model does not pass yet; docs/PLAN.md Phase 4 is the work list.
+      #   20 241 1083 1084 1085    a host name is resolved in a second thread (no threads yet)
+      #   61 73 977 1136 1476 1629 libpsl forms a pointer before the start of an array
+      #   1696                     mbedTLS masks a pointer through uintptr_t (UB-STANDARD PTR-18)
+      #   357 3228                 more than 120 s on the model (pass with --timeout 900)
+      #   1679                     fails on the native reference binary too
+      # The 51 tests that need stunnel are skipped by runtests.pl: stunnel is not installed here.
+      CURL_CORE_KNOWN_GAPS: >-
+        20 241 1083 1084 1085
+        61 73 977 1136 1476 1629
+        1696
+        357 3228
+        1679
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore elan & Lean toolchain for .olean loading
+        id: cache-elan
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+
+      - name: Install elan fallback (if cache miss)
+        if: steps.cache-elan.outputs.cache-hit != 'true'
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Configure Lean PATH & sysroot
+        run: |
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          echo "LEAN_SYSROOT=$("$HOME/.elan/bin/lean" --print-prefix)" >> "$GITHUB_ENV"
+
+      - name: Install curl test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq perl libio-socket-ssl-perl
+
+      - name: Download prebuilt bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: curl-core-bundle
+
+      - name: Restore executable permissions
+        run: |
+          chmod +x .lake/build/bin/cproof tools/target/release/oss-proof \
+            build/curl-core-musl/bin/curl build/curl-core-musl/curl/src/curl \
+            build/curl-core-musl/curl/src/curlinfo build/curl-core-musl/curl/curl-config \
+            build/curl-core-musl/curl/tests/server/servers
+          find build/curl-core-musl/curl/tests -type f \( -name '*.pl' -o -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
+
+      - name: Run curl's test suite, shard ${{ matrix.shard }}/8, on curl-core
+        run: |
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 3000 --verbose -- \
+            ./tools/target/release/oss-proof diff-curl \
+              --module Curl.Code.All \
+              --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All \
+              --curl-tests build/curl-core-musl/curl/tests \
+              --ref-curl build/curl-core-musl/bin/curl \
+              --shard "${{ matrix.shard }}/8" \
+              --exclude "$CURL_CORE_KNOWN_GAPS" \
+              --fuel 3000000000 \
+              --timeout 120 \
+              --out-dir "build/curl-core-diff-s${{ matrix.shard }}" \
+              --verbose
+
+      - name: Upload shard summary and UB log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: curl-core-diff-shard-${{ matrix.shard }}
+          retention-days: 7
+          path: |
+            build/curl-core-diff-s${{ matrix.shard }}/summary.json
+            build/curl-core-diff-s${{ matrix.shard }}/ub_log.jsonl
+            build/curl-core-diff-s${{ matrix.shard }}/runtests.log

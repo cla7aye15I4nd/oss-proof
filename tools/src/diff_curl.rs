@@ -26,10 +26,12 @@ const DEFAULT_TIMEOUT_SECS: u64 = 30;
 struct DiffCurlArgs {
     ir: Option<PathBuf>,
     module: Option<String>,
+    libs: Vec<String>,
     curl_tests: Option<PathBuf>,
     ref_curl: Option<PathBuf>,
     tests: Option<String>,
     shard: Option<(usize, usize)>,
+    exclude: Vec<u32>,
     fuel: u64,
     max_stack: u64,
     timeout: u64,
@@ -42,10 +44,12 @@ impl Default for DiffCurlArgs {
         Self {
             ir: None,
             module: None,
+            libs: Vec::new(),
             curl_tests: None,
             ref_curl: None,
             tests: None,
             shard: None,
+            exclude: Vec::new(),
             fuel: DEFAULT_FUEL,
             max_stack: DEFAULT_MAX_STACK,
             timeout: DEFAULT_TIMEOUT_SECS,
@@ -64,11 +68,16 @@ Run curl's native test suite (`runtests.pl`) against a persistent Lean Core-IR w
 
 Options:
   --module <Lean.Mod>     Compiled Lean .olean module to execute (default: Curl.Code.All when built)
+  --lib <Lean.Mod>        Library archive linked on demand before `Musl.All` (repeatable, in link
+                          order): `Mbedtls.All`, `Zlib.All`, `Libpsl.All` for curl-core; `Musl.Glibc`
+                          for a program translated against glibc headers
   --ir <dir_or_manifest>  Core-IR JSON directory/manifest override (fallback if --module unset)
   --curl-tests <dir>      Curl tests directory (default: build/curl-full/tests or build/upstream-latest/curl/tests)
   --ref-curl <bin>        Reference curl binary for `-vc` (default: build/curl-full/src/curl or build/optA-noasm/obj/curl/src/curl)
   --tests <spec>          Test spec passed to runtests.pl (e.g. \"1 to 50\" or \"1 2 3\")
   --shard <i/N>           1-indexed shard over sorted numeric test<num> files in tests/data
+  --exclude <nums>        Test numbers left out of the run (\"20 61 73\"): removed from the shard,
+                          or passed to runtests.pl as `!<num>` after --tests
   --fuel <N>              Step fuel per curl invocation (default: {DEFAULT_FUEL})
   --max-stack <N>         Max Lean call stack depth (default: {DEFAULT_MAX_STACK})
   --timeout <secs>        Per-test timeout passed to runtests.pl -m=<secs> (default: {DEFAULT_TIMEOUT_SECS})
@@ -125,11 +134,20 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffCurlArgs>, String> {
         };
         match flag {
             "--module" => cfg.module = Some(next_val(&mut i)?),
+            "--lib" => cfg.libs.push(next_val(&mut i)?),
             "--ir" => cfg.ir = Some(PathBuf::from(next_val(&mut i)?)),
             "--curl-tests" => cfg.curl_tests = Some(PathBuf::from(next_val(&mut i)?)),
             "--ref-curl" => cfg.ref_curl = Some(PathBuf::from(next_val(&mut i)?)),
             "--tests" => cfg.tests = Some(next_val(&mut i)?),
             "--shard" => cfg.shard = Some(parse_shard(&next_val(&mut i)?)?),
+            "--exclude" => {
+                for tok in next_val(&mut i)?.split_whitespace() {
+                    let n = tok
+                        .parse::<u32>()
+                        .map_err(|_| format!("invalid test number `{tok}` in --exclude"))?;
+                    cfg.exclude.push(n);
+                }
+            }
             "--fuel" => {
                 let v = next_val(&mut i)?;
                 cfg.fuel = v
@@ -346,8 +364,10 @@ fn parse_runtests_am_output(lines: &[String]) -> RuntestsSummary {
             .or_else(|| line.strip_prefix("SKIPPED:"))
         {
             sum.skipped.push(rest.trim().to_string());
-        } else if line.ends_with(" FAILED") {
-            // `runtests.pl -am` reports exit-code / server mismatches as `<num>: <reason> FAILED`.
+        } else if line.ends_with(" FAILED") || line.ends_with(" FAILED!") {
+            // `runtests.pl -am` reports exit-code / server mismatches as `<num>: <reason> FAILED`,
+            // and a comparison with nothing to compare (the transfer never reached the server)
+            // as `<num>: <reason> FAILED!`.
             if let Some((lhs, _)) = line.split_once(':') {
                 if !lhs.is_empty() && lhs.bytes().all(|b| b.is_ascii_digit()) {
                     sum.failed.push(line.to_string());
@@ -498,7 +518,10 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
     };
 
     let test_args: Vec<String> = if let Some(ref spec) = cfg.tests {
-        spec.split_whitespace().map(String::from).collect()
+        spec.split_whitespace()
+            .map(String::from)
+            .chain(cfg.exclude.iter().map(|n| format!("!{n}")))
+            .collect()
     } else if let Some((sidx, stot)) = cfg.shard {
         let data_dir = match find_data_dir(&root, &curl_tests_dir, &runtests_pl) {
             Ok(d) => d,
@@ -514,11 +537,14 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let slice = compute_shard(&all_nums, sidx, stot);
+        let mut slice = compute_shard(&all_nums, sidx, stot);
+        let in_shard = slice.len();
+        slice.retain(|n| !cfg.exclude.contains(n));
         println!(
-            "[diff-curl] Shard {sidx}/{stot}: {} tests (out of {})",
+            "[diff-curl] Shard {sidx}/{stot}: {} tests (out of {}; {} excluded)",
             slice.len(),
-            all_nums.len()
+            all_nums.len(),
+            in_shard - slice.len()
         );
         slice.into_iter().map(|n| n.to_string()).collect()
     } else {
@@ -578,6 +604,7 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
     };
     let mut worker = match Command::new(&cproof)
         .args(["run-curl-worker", worker_source.0, &worker_source.1])
+        .args(cfg.libs.iter().flat_map(|l| ["--lib", l.as_str()]))
         .args(["--max-stack", &cfg.max_stack.to_string()])
         .env("LEAN_PATH", &lean_path)
         .stdin(Stdio::piped())
@@ -779,6 +806,12 @@ mod tests {
             "build/curl-full/src/curl",
             "--shard",
             "2/4",
+            "--lib",
+            "Mbedtls.All",
+            "--lib=Zlib.All",
+            "--exclude",
+            "20 61",
+            "--exclude=73",
             "--fuel=1000",
             "--max-stack",
             "128",
@@ -791,6 +824,9 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(cfg.shard, Some((2, 4)));
+        assert_eq!(cfg.libs, vec!["Mbedtls.All", "Zlib.All"]);
+        assert_eq!(cfg.exclude, vec![20, 61, 73]);
+        assert!(parse_args(&s(&["--exclude", "20 x"])).is_err());
         assert_eq!(cfg.fuel, 1000);
         assert_eq!(cfg.max_stack, 128);
         assert_eq!(cfg.timeout, 15);
@@ -833,10 +869,16 @@ mod tests {
             "SKIP: 3 - requires IPv6",
             "SKIPPED: 4 - disabled",
             "PASS: 5 - headers",
+            " 20: exit FAILED",
+            " 241: protocol FAILED!",
+            " Server glitch? Total curl failure? Returned: 28",
         ]);
         let rt = parse_runtests_am_output(&lines);
         assert_eq!(rt.passed.len(), 2);
-        assert_eq!(rt.failed, vec!["2 - HTTP POST - data"]);
+        assert_eq!(
+            rt.failed,
+            vec!["2 - HTTP POST - data", "20: exit FAILED", "241: protocol FAILED!"]
+        );
         assert_eq!(rt.skipped.len(), 2);
 
         let ub_jsonl = "\
@@ -849,7 +891,7 @@ mod tests {
         let js = format_summary_json(&rt, &ub, 1);
         let parsed = parse_str(&js).unwrap();
         assert_eq!(parsed.get_i64("pass"), Some(2));
-        assert_eq!(parsed.get_i64("fail"), Some(1));
+        assert_eq!(parsed.get_i64("fail"), Some(3));
         assert_eq!(parsed.get_i64("skip"), Some(2));
         assert_eq!(parsed.get_i64("ub"), Some(1));
         assert_eq!(parsed.get_i64("oof"), Some(1));

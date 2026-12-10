@@ -441,7 +441,9 @@ fn parse_param_list(inner: &str, typedefs: &HashMap<String, CTy>) -> Result<(Vec
         if p == "..." {
             variadic = true;
         } else if !p.is_empty() {
-            params.push(parse_ctype_with(p, typedefs)?);
+            // The type of a function takes each parameter unqualified (C17 6.7.6.3p15):
+            // `int (*)(const int)` is `int (*)(int)`. Clang prints the type as written.
+            params.push(parse_ctype_with(p, typedefs)?.unqual().clone());
         }
     }
     Ok((params, variadic))

@@ -18,16 +18,16 @@ Formal memory-safety verification and executable differential testing of real, u
 
 The default branch is `develop`; CI runs on it. (A branch named `main` exists and holds an older, unrelated code base.)
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 
 | | |
 |---|---|
 | Semantics | one total, executable `Semantics.step` + `Libc.call`; asynchronous signals modelled; threads not yet |
-| Trusted base, measured by `lake test` | kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator **8,286 LOC** · libc/syscall model **2,500 LOC** |
-| libc | 235 musl translation units run as ordinary compiled C on the semantics |
+| Trusted base, measured by `lake test` | kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator **8,526 LOC** · libc/syscall model **2,500 LOC** |
+| libc | 236 musl translation units run as ordinary compiled C on the semantics |
 | Proofs | `DemoCli.Final.safety` (whole program); `Curl.Final.safety` for `main` with 18 curl functions proved and 4 callees still assumed; 0 `sorry`, standard axioms only |
-| Tests | 58 Rust unit tests · 78 semantic litmus tests · 79 local C programs and 1,407 external ones agreeing with Clang, 0 mismatches · curl's own test suite in 16 CI shards |
-| Next | program logic rebuilt on Iris; threads in the semantics; the differential test moved onto curl-core ([docs/PLAN.md](docs/PLAN.md) §5) |
+| Tests | 62 Rust unit tests · 79 semantic litmus tests · 81 local C programs and 1,333 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (879 of 894 tests pass, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
+| Next | program logic rebuilt on Iris; threads in the semantics; the 15 tests of curl's suite the model does not pass on curl-core, and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5, Phase 4) |
 
 ## How it fits together
 
@@ -84,11 +84,24 @@ $W env LEAN_NUM_THREADS=2 lake test -- diff --only corpus  # C corpora vs Clang
 docker build -f projects/curl/Dockerfile --output build/curl-core-musl .
 ```
 
-This builds the pinned static `curl` and translates the same sources with this repository's `c2lean`. Output: `bin/curl`, the linker map, the libraries, the Core-IR of every curl source file, and `VERSIONS`. The image is the **differential-test reference only**; no Lean build reads from it.
+This builds the pinned static `curl` and curl's test servers, and translates the sources of curl, mbedTLS, zlib and libpsl with this repository's `c2lean`. Output: `bin/curl`, the linker map, the libraries, the Core-IR of every source file (`ir/<project>/`), curl's test tree (`curl/`), and `VERSIONS`. The image is the **differential-test reference only**; no proof build reads from it.
 
 ## Running curl's test suite on the model
 
-Today CI runs the suite on an older configuration (`curl-full`: glibc headers, no TLS, single-threaded resolver); moving it to curl-core is in progress. Commands for the current setup are in [projects/curl/README.md](projects/curl/README.md).
+The model stands in for the `curl` binary in curl's own `runtests.pl`. It executes the Core-IR the image exported — curl-core with mbedTLS, zlib and libpsl, linked with the compiled musl — and the native binary of the same image is the reference:
+
+```bash
+./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
+  --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+  --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg      # Lean modules from the IR
+# lake build Musl, cproof, CurlAll, Mbedtls, Zlib, Libpsl — one at a time under the watchdog, then:
+./tools/target/release/oss-proof diff-curl --module Curl.Code.All \
+  --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All \
+  --curl-tests build/curl-core-musl/curl/tests --ref-curl build/curl-core-musl/bin/curl \
+  --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
+```
+
+On 2026-12-10 the model passed 879 of the 894 tests the reference binary runs on a host without stunnel (the reference passes 893). The other 15 need a second thread (5), stop at undefined behaviour in libpsl (6) or at mbedTLS's pointer masking (1), are too slow (2), or fail on the reference too (1); HTTPS tests need stunnel and stop at the pointer masking as well. Details, and the older `curl-full` configuration that CI keeps running for the other protocols, are in [projects/curl/README.md](projects/curl/README.md).
 
 ## Repository layout
 
@@ -96,7 +109,7 @@ Today CI runs the suite on an older configuration (`curl-full`: glibc headers, n
 |---|---|
 | `lean/Core`, `lean/Semantics`, `lean/Spec` | IR, operational semantics, theorem statement — **trusted** |
 | `lean/Libc*.lean` | allocator, byte primitives, Linux syscalls — **trusted** |
-| `lean/Musl/All` | compiled musl C (generated) |
+| `lean/Musl/All`, `lean/Musl/Glibc` | compiled musl C, and the glibc ABI bridge linked in front of it for programs translated against glibc headers (generated) |
 | `lean/Logic/Interface`, `lean/Logic/Soundness` | the first-order program logic and its soundness proof (in use; to be replaced) |
 | `lean/Logic/{Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` | the program logic on Iris and its symbolic executor (being built, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2; `DemoCli` is proved on it in `DemoCli/IrisProof.lean`, four `dynbuf` functions of curl in `Curl/IrisProof/`) |
 | `lean/Projects/<P>` | generated code, specifications, proofs and final theorem of project `P` |

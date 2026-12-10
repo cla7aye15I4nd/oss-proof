@@ -56,6 +56,7 @@ fn needs_cproof(only: OnlyMode) -> bool {
 struct DiffArgs {
     only: OnlyMode,
     project_cfgs: Vec<PathBuf>,
+    ir_root: Option<PathBuf>,
     suites: Vec<String>,
     limit: usize,
     fuel: u64,
@@ -68,6 +69,7 @@ impl Default for DiffArgs {
         Self {
             only: OnlyMode::All,
             project_cfgs: Vec::new(),
+            ir_root: None,
             suites: vec![
                 "local",
                 "ci",
@@ -96,6 +98,8 @@ Usage: oss-proof diff [OPTIONS]
 Options:
   --only <all|corpus|projects>  Subset to run (default: all)
   --project <path/to/cfg>    Project config to translate (repeatable; default: projects/*/project.cfg)
+  --ir-root <dir>            Do not translate C: generate each project's Lean modules from the
+                             Core-IR JSON in <dir>/<name>/ (the export of its reference image)
   --suites <s1,s2,...>       Corpus suites (local,ci,pnvi,suite,bytes,tcc,gcc-torture,csmith)
   --limit <N>                Optional cap on corpus files
   --fuel <N>                 Step fuel per corpus test (default: 200000)
@@ -133,6 +137,10 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffArgs>, String> {
             "--project" => {
                 let v = next_val(&mut i, "--project")?;
                 args.project_cfgs.push(PathBuf::from(v));
+            }
+            "--ir-root" => {
+                let v = next_val(&mut i, "--ir-root")?;
+                args.ir_root = Some(PathBuf::from(v));
             }
             "--suites" => {
                 let v = next_val(&mut i, "--suites")?;
@@ -796,7 +804,9 @@ fn prep_corpus_one(
     if !has_call_ident(&src, "main") {
         return Err("no_main".into());
     }
-    if has_unsupported_c_ext(&src) {
+    // The textual pre-filter is for third-party corpora. The repository's own regression
+    // tests are never skipped: each of them must translate and run.
+    if !item.name.starts_with("local/") && has_unsupported_c_ext(&src) {
         return Err("unsupported_c_ext".into());
     }
     if item.name.starts_with("gcc-torture/") && has_gnu_nested_fn(&src) {
@@ -1350,6 +1360,31 @@ fn lean_mod_ident(rel_c: &str) -> String {
     cleaned
 }
 
+/// The flags of a CMake `flags.make` that decide what the preprocessor sees: `C_DEFINES`,
+/// `C_INCLUDES`, and the `-D`, `-U` and `-std=` words of `C_FLAGS` (a build type or
+/// `CFLAGS` puts `-DNDEBUG` and library switches such as `-DZ_NO_ADLER32_SIMD` there).
+/// The translation then reads the source the compiler read.
+fn cmake_preprocessor_flags(flags_make: &str) -> Vec<String> {
+    let mut cflags = Vec::new();
+    for line in flags_make.lines() {
+        if let Some(rest) = line
+            .strip_prefix("C_DEFINES =")
+            .or_else(|| line.strip_prefix("C_INCLUDES ="))
+        {
+            if let Ok(toks) = shlex_split(rest) {
+                cflags.extend(toks);
+            }
+        } else if let Some(rest) = line.strip_prefix("C_FLAGS =") {
+            if let Ok(toks) = shlex_split(rest) {
+                cflags.extend(toks.into_iter().filter(|t| {
+                    t.starts_with("-D") || t.starts_with("-U") || t.starts_with("-std=")
+                }));
+            }
+        }
+    }
+    cflags
+}
+
 fn collect_cmake_tus(
     src_dir: &Path,
     build_dir: &Path,
@@ -1373,18 +1408,7 @@ fn collect_cmake_tus(
         let (Ok(btxt), Ok(ftxt)) = (fs::read_to_string(&bm), fs::read_to_string(&fm)) else {
             continue;
         };
-        let mut cflags = Vec::new();
-        for line in ftxt.lines() {
-            if let Some(rest) = line.strip_prefix("C_DEFINES =") {
-                if let Ok(toks) = shlex_split(rest) {
-                    cflags.extend(toks);
-                }
-            } else if let Some(rest) = line.strip_prefix("C_INCLUDES =") {
-                if let Ok(toks) = shlex_split(rest) {
-                    cflags.extend(toks);
-                }
-            }
-        }
+        let mut cflags = cmake_preprocessor_flags(&ftxt);
         cflags.extend(extra_cflags.iter().cloned());
 
         for line in btxt.lines() {
@@ -1552,15 +1576,7 @@ fn translate_project_lean_code(
         }
     }
 
-    // Prune stale generated `.lean` files from previous builds.
-    if let Ok(rd) = fs::read_dir(&code_dir) {
-        for ent in rd.flatten() {
-            let fname = ent.file_name().to_string_lossy().into_owned();
-            if fname.ends_with(".lean") && !expected_files.contains(&fname) {
-                let _ = fs::remove_file(ent.path());
-            }
-        }
-    }
+    prune_stale_lean_units(&code_dir, &expected_files);
 
     if !gen_jobs.is_empty() {
         println!(
@@ -1630,6 +1646,26 @@ fn translate_project_lean_code(
         );
     }
 
+    write_lean_aggregator(root, cfg, all_imports)
+}
+
+/// Remove generated `.lean` units of `code_dir` that the current translation no longer has.
+fn prune_stale_lean_units(code_dir: &Path, expected_files: &HashSet<String>) {
+    if let Ok(rd) = fs::read_dir(code_dir) {
+        for ent in rd.flatten() {
+            let fname = ent.file_name().to_string_lossy().into_owned();
+            if fname.ends_with(".lean") && !expected_files.contains(&fname) {
+                let _ = fs::remove_file(ent.path());
+            }
+        }
+    }
+}
+
+fn write_lean_aggregator(
+    root: &Path,
+    cfg: &ProjectConfig,
+    mut all_imports: Vec<String>,
+) -> Result<(), String> {
     if let Some(ref agg_rel) = cfg.lean_aggregator {
         let agg_path = root.join(agg_rel);
         all_imports.sort();
@@ -1645,24 +1681,125 @@ fn translate_project_lean_code(
             cfg.name
         ));
         agg.push_str("Shared identically by both proofs and `cproof run-curl-worker --module`.\n-/\n");
-        let unchanged = fs::read_to_string(&agg_path).map(|old| old == agg).unwrap_or(false);
-        if !unchanged {
-            fs::write(&agg_path, agg)
-                .map_err(|e| format!("failed to write {}: {e}", agg_path.display()))?;
-        }
+        write_if_changed(&agg_path, &agg)?;
     }
     Ok(())
 }
 
+fn write_if_changed(path: &Path, text: &str) -> Result<(), String> {
+    if fs::read_to_string(path).map(|old| old == text).unwrap_or(false) {
+        return Ok(());
+    }
+    fs::write(path, text).map_err(|e| format!("failed to write {}: {e}", path.display()))
+}
+
+/// Generate the Lean `core_tu` modules of a project from Core-IR JSON files `<stem>.json`
+/// (`stem` = the C file's path relative to the project with `/` written `__`): the files
+/// `translate_project_tus` just wrote, or the export of the project's reference image
+/// (`--ir-root`). A module is the JSON wrapped by `c2lean::wrap_core_json_as_lean`, the
+/// same text `c2lean --core` emits, so no compiler and no source tree is needed here.
+fn lean_code_from_ir(
+    root: &Path,
+    cfg: &ProjectConfig,
+    ir_files: &[(String, PathBuf)],
+    code_dir_rel: &Path,
+) -> Result<(), String> {
+    let code_dir = root.join(code_dir_rel);
+    fs::create_dir_all(&code_dir).map_err(|e| format!("mkdir lean_code_dir failed: {e}"))?;
+    let base_ns = cfg.lean_namespace.as_deref().unwrap_or("Curl.Code.All");
+    let existing: HashMap<String, &String> = cfg
+        .lean_existing_units
+        .iter()
+        .map(|(rel_c, m)| (tu_stem(rel_c), m))
+        .collect();
+    let mut all_imports: Vec<String> = Vec::new();
+    let mut expected_files: HashSet<String> = HashSet::new();
+    let mut written = 0usize;
+    for (stem, json_path) in ir_files {
+        if let Some(existing_mod) = existing.get(stem) {
+            all_imports.push((*existing_mod).clone());
+            continue;
+        }
+        let mod_ident = lean_mod_ident(stem);
+        let full_ns = format!("{base_ns}.{mod_ident}");
+        let file_name = format!("{mod_ident}.lean");
+        if !expected_files.insert(file_name.clone()) {
+            return Err(format!("two translation units map to the Lean module `{full_ns}`"));
+        }
+        let json = fs::read_to_string(json_path)
+            .map_err(|e| format!("failed to read {}: {e}", json_path.display()))?;
+        let json = json.trim_end();
+        let c_name = json
+            .strip_prefix("{\"tuId\":\"")
+            .and_then(|rest| rest.split_once('"'))
+            .map(|(id, _)| id)
+            .ok_or_else(|| format!("{} is not a Core-IR translation unit", json_path.display()))?;
+        let lean = crate::c2lean::wrap_core_json_as_lean(json, c_name, &full_ns, "tu");
+        let out_lean = code_dir.join(&file_name);
+        if !fs::read_to_string(&out_lean).map(|old| old == lean).unwrap_or(false) {
+            fs::write(&out_lean, lean)
+                .map_err(|e| format!("failed to write {}: {e}", out_lean.display()))?;
+            written += 1;
+        }
+        all_imports.push(full_ns);
+    }
+    prune_stale_lean_units(&code_dir, &expected_files);
+    println!(
+        "[diff/project:{}] {} Lean Code TUs under {} from Core-IR JSON ({written} written, {} unchanged, {} existing units kept).",
+        cfg.name,
+        expected_files.len(),
+        code_dir_rel.display(),
+        expected_files.len() - written,
+        all_imports.len() - expected_files.len(),
+    );
+    write_lean_aggregator(root, cfg, all_imports)
+}
+
+/// The Core-IR JSON files of one project in an exported IR tree: `<ir_root>/<name>/*.json`.
+fn exported_ir_files(ir_root: &Path, name: &str) -> Result<Vec<(String, PathBuf)>, String> {
+    let dir = ir_root.join(name);
+    let rd = fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+    let mut files: Vec<(String, PathBuf)> = rd
+        .flatten()
+        .map(|ent| ent.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_string(), p)))
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        return Err(format!("no Core-IR JSON files in {}", dir.display()));
+    }
+    Ok(files)
+}
+
+/// `lib/curlx/dynbuf.c` -> `lib__curlx__dynbuf`: the file stem of a translation unit's IR.
+fn tu_stem(rel_c: &str) -> String {
+    rel_c.strip_suffix(".c").unwrap_or(rel_c).replace('/', "__")
+}
+
 /// Translate every C translation unit of a configured project build.
-/// When `lean_code_dir` is set, directly emits Lean `core_tu` modules under `Code/`
-/// so execution and proof share the exact same kernel-checked `.olean` modules.
+/// - `ir_dir` receives the Core-IR JSON of every unit (`c2lean --core-json`);
+/// - `lean_code_dir` receives the Lean `core_tu` modules, so execution and proof share the
+///   exact same kernel-checked `.olean` modules. With an `ir_dir` they are that JSON wrapped;
+///   without one (`projects/musl/musl.cfg`) `c2lean --core` writes them directly.
+///
+/// With `ir_root` nothing is translated: the modules are generated from `<ir_root>/<name>/`,
+/// the JSON the project's reference image exported. The host needs neither the image's
+/// compiler nor its source trees and runs what the image translated.
 fn translate_project(
     root: &Path,
     cfg: &ProjectConfig,
     oss_proof: &Path,
     require_present: bool,
+    ir_root: Option<&Path>,
 ) -> Result<(), String> {
+    if let Some(ir_root) = ir_root {
+        let code_dir_rel = cfg.lean_code_dir.as_ref().ok_or_else(|| {
+            format!("[diff/project:{}] --ir-root needs `lean_code_dir` in the project config", cfg.name)
+        })?;
+        let files = exported_ir_files(ir_root, &cfg.name)?;
+        return lean_code_from_ir(root, cfg, &files, code_dir_rel);
+    }
     let out_dir = root.join(&cfg.ir_dir);
     let jobs = if !cfg.c_files.is_empty() {
         let src_dir = root.join(&cfg.src_dir);
@@ -1729,10 +1866,19 @@ fn translate_project(
             &out_dir,
         )
     };
-    if let Some(ref code_dir_rel) = cfg.lean_code_dir {
-        translate_project_lean_code(root, cfg, &jobs, oss_proof, code_dir_rel)
-    } else {
-        translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)
+    match &cfg.lean_code_dir {
+        Some(code_dir_rel) if cfg.ir_dir.as_os_str().is_empty() => {
+            translate_project_lean_code(root, cfg, &jobs, oss_proof, code_dir_rel)
+        }
+        Some(code_dir_rel) => {
+            translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)?;
+            let files: Vec<(String, PathBuf)> = jobs
+                .iter()
+                .map(|j| (j.stem.clone(), j.out_json.clone()))
+                .collect();
+            lean_code_from_ir(root, cfg, &files, code_dir_rel)
+        }
+        None => translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir),
     }
 }
 
@@ -1790,7 +1936,12 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
             };
             match ProjectConfig::load(&full_path) {
                 Ok(cfg) => {
-                    if let Err(e) = translate_project(&root, &cfg, &oss_proof, require_present) {
+                    let ir_root = args.ir_root.as_ref().map(|p| {
+                        if p.is_absolute() { p.clone() } else { root.join(p) }
+                    });
+                    if let Err(e) =
+                        translate_project(&root, &cfg, &oss_proof, require_present, ir_root.as_deref())
+                    {
                         eprintln!("[diff/project:{}] {e}", cfg.name);
                         ok = false;
                     }
@@ -1884,6 +2035,76 @@ lean_code_dir = lean/Musl/All
         let mcfg = ProjectConfig::parse(direct).unwrap();
         assert_eq!(mcfg.c_files, vec!["src/string/strstr.c", "src/stdlib/atoi.c", "src/stdlib/bsearch.c"]);
         assert_eq!(mcfg.extra_cflags, vec!["-U__GNUC__", "-Iprojects/musl/shim"]);
+    }
+
+    #[test]
+    fn test_cmake_preprocessor_flags_take_defines_from_c_flags() {
+        let fm = "\
+# CMAKE generated file: DO NOT EDIT!
+C_DEFINES = -DHAVE_HIDDEN -D_LARGEFILE64_SOURCE=1 \"-DNAME=\\\"a b\\\"\"
+
+C_INCLUDES = -I/work/build/dep/zlib -isystem /opt/prefix/include
+
+C_FLAGS = -O2 -DNDEBUG -ffunction-sections -DZ_NO_ADLER32_SIMD -O3 -std=c99 -Wall -UFOO -fPIC
+";
+        assert_eq!(
+            cmake_preprocessor_flags(fm),
+            vec![
+                "-DHAVE_HIDDEN",
+                "-D_LARGEFILE64_SOURCE=1",
+                "-DNAME=\"a b\"",
+                "-I/work/build/dep/zlib",
+                "-isystem",
+                "/opt/prefix/include",
+                "-DNDEBUG",
+                "-DZ_NO_ADLER32_SIMD",
+                "-std=c99",
+                "-UFOO",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_lean_code_from_exported_ir() {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let root = env::temp_dir().join(format!("cproof_ir_root_{}_{nanos}", std::process::id()));
+        let ir = root.join("ir/demo");
+        fs::create_dir_all(&ir).unwrap();
+        let tu = |id: &str| format!("{{\"tuId\":\"{id}\",\"cFile\":\"{id}\",\"fns\":[]}}\n");
+        fs::write(ir.join("lib__a-b.json"), tu("a-b.c")).unwrap();
+        fs::write(ir.join("src__main.json"), tu("main.c")).unwrap();
+        fs::write(ir.join("src__kept.json"), tu("kept.c")).unwrap();
+        fs::write(ir.join("notes.txt"), "not IR").unwrap();
+        let cfg = ProjectConfig::parse(
+            "name = demo\nsrc_dir = s\nbuild_dir = b\nir_dir = i\ncmake_targets = t\n\
+             lean_code_dir = lean/Demo/All\nlean_namespace = Demo.All\n\
+             lean_aggregator = lean/Demo/All.lean\n\
+             lean_existing_units = src/kept.c:Demo.Kept\n",
+        )
+        .unwrap();
+        let code = root.join("lean/Demo/All");
+        fs::create_dir_all(&code).unwrap();
+        fs::write(code.join("Stale.lean"), "old").unwrap();
+
+        let files = exported_ir_files(&root.join("ir"), "demo").unwrap();
+        assert_eq!(files.len(), 3);
+        lean_code_from_ir(&root, &cfg, &files, Path::new("lean/Demo/All")).unwrap();
+
+        let unit = fs::read_to_string(code.join("Lib__a_b.lean")).unwrap();
+        assert_eq!(
+            unit,
+            crate::c2lean::wrap_core_json_as_lean(tu("a-b.c").trim_end(), "a-b.c", "Demo.All.Lib__a_b", "tu")
+        );
+        assert!(unit.contains("namespace Demo.All.Lib__a_b\n\ncore_tu tu r###\"{\"tuId\":\"a-b.c\""));
+        assert!(code.join("Src__main.lean").is_file());
+        assert!(!code.join("Src__kept.lean").exists());
+        assert!(!code.join("Stale.lean").exists());
+        let agg = fs::read_to_string(root.join("lean/Demo/All.lean")).unwrap();
+        assert!(agg.starts_with(
+            "import Demo.All.Lib__a_b\nimport Demo.All.Src__main\nimport Demo.Kept\n"
+        ));
+        assert!(exported_ir_files(&root.join("ir"), "absent").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

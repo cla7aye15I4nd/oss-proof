@@ -373,6 +373,8 @@ impl<'a> FnLowerCtx<'a> {
             "GCCAsmStmt" => {
                 // Zero-operand asm hints such as `__asm__("nop")`, `__asm__(".p2align 6")`,
                 // or compiler barriers `__asm__("")` have no data operands and act as no-ops.
+                // An asm statement with operands reaches this point only when its template is
+                // not empty or it has outputs (`clang_ast::erase_noop_asm` removed the others).
                 let has_operands = node
                     .get_array("inner")
                     .map(|v| !v.is_empty())
