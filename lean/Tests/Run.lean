@@ -29,17 +29,18 @@ inductive ExecResult where
 def extOracle (fn : String) (_args : List Val) (m : Mem) (os : OSState) : Oracle :=
   let base (idx : Nat) : UInt64 := UInt64.ofNat (m.freshBase 4096 + idx * 4096)
   match fn with
-  | "open" | "open64" =>
+  | "open" | "open64" | "socket" | "dup" | "epoll_create1" | "eventfd" | "inotify_init1" =>
     let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
     { base, num := fd.getD (-1) }
   | _ => { base }
 
 private def emptyRefOracle : Oracle := {}
 
-/-- The reference oracle for the next step of `s` (zero allocation on non-`open` steps). -/
+/-- The reference oracle for the next step of `s` (zero allocation on non-fd-allocating steps). -/
 def refOracle (prog : Program) : RunState → Oracle
   | .running (.call _ (.addrOfFn ⟨none, name⟩ ..) _) _ _ _ os =>
-    if name == "open" || name == "open64" then
+    if name == "open" || name == "open64" || name == "socket" || name == "dup" ||
+       name == "epoll_create1" || name == "eventfd" || name == "inotify_init1" then
       let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
       { num := fd.getD (-1) }
     else emptyRefOracle

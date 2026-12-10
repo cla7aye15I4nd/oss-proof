@@ -9,11 +9,13 @@ import Libc.PosixSys
 import Libc.Builtins
 
 /-!
-# Composed C11 / POSIX / glibc External-Call Model (`Libc`)
+# Composed C11 / POSIX / Linux Syscall External-Call Model (`Libc`)
 
-`Libc.call` is the executable model of every external function the semantics knows, and the
-`Semantics.ExtFn` that safety theorems and test runs both instantiate. A call to any other name,
-or with arguments of the wrong shape, is undefined behaviour.
+`Libc.call` is the slimmed executable TCB of core allocators, hot memory/string primitives, C11
+atomics/builtins, and thin Linux x86-64 kernel syscalls. User-space libc algorithms (`stdio`,
+`vfprintf`/`vfscanf`, `stdlib`, `string`, `ctype`, `time`, `<math.h>`, `regex`, `glob`, `pthread`,
+`iconv`, `locale`, `gethostby*`, `getservby*`, `mkstemp`, `atexit`/`exit`, etc.) run via compiled
+`Musl` on `Semantics.step` (0 TCB).
 -/
 
 namespace Libc
@@ -23,20 +25,16 @@ open Core Semantics
 /-- Full `fcntl` dispatch preserving the refined 2-arg `F_GETFD` branch in `Libc.PosixFd.fcntl`. -/
 def fcntlFull (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | [.int .i32 _, .int .i32 cmd] =>
-    if cmd.toNat = posixFGetfd.toNat then fcntl o args m os
-    else fcntlExt o args m os
+  | [.int .i32 _, .int .i32 cmd] => if cmd.toNat = posixFGetfd.toNat then fcntl o args m os else fcntlExt o args m os
   | _ => fcntlExt o args m os
 
 /-- Full `signal` dispatch preserving the refined `SIG_IGN` branch in `Libc.PosixFd.signal`. -/
 def signalFull (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
-  | [.int .i32 _, .fnPtr sym _] =>
-    if sym = ⟨some "__posix__", "SIG_IGN"⟩ then signal o args m os
-    else signalExt args m os
+  | [.int .i32 _, .fnPtr sym _] => if sym = ⟨some "__posix__", "SIG_IGN"⟩ then signal o args m os else signalExt args m os
   | _ => signalExt args m os
 
-/-- The C11/POSIX/glibc/builtin external-call model. -/
+/-- The slimmed C11/POSIX/Linux external-call model. -/
 def call : ExtFn := fun o fn args m os =>
   match fn with
   -- Heap & memory management
@@ -44,7 +42,6 @@ def call : ExtFn := fun o fn args m os =>
   | "calloc" => calloc o args m os
   | "free" => free args m os
   | "realloc" => realloc o args m os
-  | "reallocarray" => reallocarray o args m os
   | "posix_memalign" => posixMemalign o args m os
   | "aligned_alloc" => alignedAlloc o args m os
   | "mmap" => mmap o args m os
@@ -52,7 +49,7 @@ def call : ExtFn := fun o fn args m os =>
   | "mprotect" => mprotect args m os
   | "madvise" => madvise args m os
   | "mlock" => mlock args m os
-  -- Core memory & string primitives (hot primitives; extended strings run via compiled `Musl`)
+  -- Hot memory & string primitives
   | "memcpy" | "__builtin_memcpy" => memcpy args m os
   | "memmove" | "__builtin_memmove" => memmove args m os
   | "memset" | "__builtin_memset" => memset args m os
@@ -64,7 +61,6 @@ def call : ExtFn := fun o fn args m os =>
   | "strcspn" => strcspn args m os
   | "strpbrk" => strpbrk args m os
   -- POSIX file descriptors, filesystem, directories & tty
-  -- (stdlib/string/ctype/qsort/fnmatch/strtod/regex/glob/printf/scanf/stdio run via compiled `Musl`)
   | "open" | "open64" => «open» o args m os
   | "close" => close o args m os
   | "read" => read o args m os
@@ -77,7 +73,6 @@ def call : ExtFn := fun o fn args m os =>
   | "sync" => sync args m os
   | "dup" => dup o args m os
   | "dup2" => dup2 o args m os
-  | "pipe" => pipe o args m os
   | "pipe2" => pipe2 o args m os
   | "fcntl" => fcntlFull o args m os
   | "fcntl64" => fcntlExt o args m os
@@ -104,7 +99,6 @@ def call : ExtFn := fun o fn args m os =>
   | "utimes" => utimes o args m os
   | "futimens" => futimens o args m os
   | "umask" => umask args m os
-  | "mkstemp" => mkstemp o args m os
   | "opendir" => opendir o args m os
   | "readdir" | "readdir64" => readdir args m os
   | "closedir" => closedir args m os
@@ -114,7 +108,7 @@ def call : ExtFn := fun o fn args m os =>
   | "eventfd" => eventfd o args m os
   | "inotify_init1" => inotify_init1 o args m os
   | "inotify_add_watch" => inotify_add_watch o args m os
-  -- Sockets, polling & DNS (htons/inet_*/ns_* run via compiled `Musl`)
+  -- Sockets, polling & DNS syscalls
   | "socket" => socket o args m os
   | "socketpair" => socketpair o args m os
   | "bind" => sockBind o args m os
@@ -123,9 +117,7 @@ def call : ExtFn := fun o fn args m os =>
   | "shutdown" => shutdown o args m os
   | "accept" => accept o args m os
   | "accept4" => accept4 o args m os
-  | "send" => send o args m os
   | "sendto" => sendto o args m os
-  | "recv" => recv o args m os
   | "recvfrom" => recvfrom o args m os
   | "sendmsg" => sendmsg o args m os
   | "sendmmsg" => sendmmsg o args m os
@@ -139,7 +131,6 @@ def call : ExtFn := fun o fn args m os =>
   | "ppoll" => ppoll o args m os
   | "select" => select o args m os
   | "pselect" => pselect o args m os
-  | "epoll_create" => epollCreate o args m os
   | "epoll_create1" => epollCreate1 o args m os
   | "epoll_ctl" => epollCtl o args m os
   | "epoll_wait" => epollWait o args m os
@@ -152,40 +143,19 @@ def call : ExtFn := fun o fn args m os =>
   | "if_nametoindex" => ifNametoindex o args m os
   | "if_indextoname" => ifIndextoname o args m os
   | "gethostname" => gethostname o args m os
-  | "gethostbyname" => gethostbyname o args m os
-  | "gethostbyaddr" => gethostbyaddr o args m os
-  | "gethostbyname_r" => gethostbynameR o args m os
-  | "gethostbyaddr_r" => gethostbyaddrR o args m os
-  | "getservbyname" => getservbyname o args m os
-  | "getservbyport" => getservbyport o args m os
-  | "getservbyname_r" => getservbynameR o args m os
-  | "getservbyport_r" => getservbyportR o args m os
   | "__res_ninit" => resNinit o args m os
   | "__res_nclose" => resNclose args m os
-  | "res_nsearch" => resNsearch o args m os
-  | "res_nquery" => resNquery o args m os
-  -- Errno, assert, clock/sleep, env, process/user/sys, random, lifecycle, signals
-  -- (gmtime/localtime/mktime/timegm/ctime_r/strftime/strptime/rand/random run via compiled `Musl`)
+  | "res_nsearch" | "res_nquery" => resNsearch o args m os
+  -- System, clock, env, user/rlimit, randomness & signals
   | "__errno_location" => errnoLocation args m os
-  | "__assert_fail" => assertFail args m os
-  | "time" => time o args m os
-  | "gettimeofday" => gettimeofday o args m os
   | "clock_gettime" => clockGettime o args m os
   | "nanosleep" => nanosleep args m os
   | "getenv" => getenv o args m os
-  | "secure_getenv" => secureGetenv o args m os
   | "setenv" => setenv o args m os
   | "unsetenv" => unsetenv args m os
-  | "putenv" => putenv o args m os
-  | "getpid" => getpid o args m os
-  | "getppid" => getppid o args m os
-  | "getuid" => getuid o args m os
-  | "geteuid" => geteuid o args m os
-  | "getgid" => getgid o args m os
-  | "getegid" => getegid o args m os
-  | "getpwuid" => getpwuid o args m os
+  | "getpid" | "getppid" => getPosixId true o args m os
+  | "getuid" | "geteuid" | "getgid" | "getegid" => getPosixId false o args m os
   | "getpwuid_r" => getpwuidR o args m os
-  | "getpwnam" => getpwnam o args m os
   | "getpwnam_r" => getpwnamR o args m os
   | "sysconf" => sysconf o args m os
   | "uname" => uname o args m os
@@ -193,19 +163,15 @@ def call : ExtFn := fun o fn args m os =>
   | "setrlimit" => setrlimit o args m os
   | "syscall" => linuxSyscall o args m os
   | "getrandom" => getrandom o args m os
-  | "getentropy" => getentropy o args m os
-  | "arc4random" => arc4random o args m os
-  | "arc4random_buf" => arc4randomBuf o args m os
   | "exit" | "_exit" | "_Exit" => match args with | [.int .i32 c] => .exit c.toInt m os | _ => .ub
   | "abort" => match args with | [] => .exit abortStatus m os | _ => .ub
   | "signal" => signalFull o args m os
   | "__sigsetjmp" | "setjmp" | "_setjmp" => sigsetjmp args m os
   | "sigaction" => sigaction args m os
   | "sigprocmask" => sigprocmask args m os
-  | "raise" => raise args m os
   | "kill" => kill args m os
   | "alarm" => alarm args m os
-  -- C11 atomics & compiler builtins (sleep/sigset/pthread/iconv/locale/dl/math run via compiled `Musl`)
+  -- C11 atomics & compiler builtins
   | "__c11_atomic_init" => atomicInit args m os
   | "__c11_atomic_load" => atomicLoadExt args m os
   | "__c11_atomic_store" => atomicStore args m os

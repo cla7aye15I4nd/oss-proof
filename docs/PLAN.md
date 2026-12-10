@@ -22,42 +22,38 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 
 ---
 
-## 2. Current State Snapshot (2026-12-09)
+## 2. Current State Snapshot (2026-12-10)
 
 | Area | Status | Verified Facts |
 |---|---|---|
 | **Kernel TCB** | **Green** | **1,990 / 2,000 LOC** (`Core` + `Semantics` + `Spec`); all P0 soundness fixes landed (dead-ptr roundtrip, strict `isFlexField` + C17 §6.7.2.1p16 union bounds, `const`/`roRanges`, pairwise-disjoint `baseAddr`, scoped `goto`); O(1) FBIP `RC = 1` memory writes |
-| **Unified `.olean` IR** | **Green** | `CoreLoader` (`core_tu` + `exprToTU`) compiles all **236** `curl` TUs into `Curl.Code.All` `.olean` in ~50 s; execution (`diff-curl`) and proofs use the exact same kernel-checked definitions |
-| **Compiler & Libc TCB** | **Audited (needs slimming)** | Compiler `tools/src/c2lean/*.rs`: **7,968 LOC**; `lean/Libc*.lean`: **11,185 LOC** (416 externals) — both explicitly reported in `[check-tcb]` |
-| **Differential Testing** | **Green** | Rust unit tests **52/52**; Litmus **69/69**; local `tests/sem-diff/` **73/73**; Cerberus + GCC-Torture **1,400 / 1,606** pass in **1.01 s** (**0 mismatches, 0 missed UB**, 199 strict/unmodelled extra UB, 7 OOF) |
-| **Standalone `curl` CLI Suite** | **Verifying in CI** | All 27 previously failed IPv6/UDS/`--create-dirs` regressions + all 15 heavy/OOF cases pass locally (**0 UB, 0 OOF, 0 leaks**); 16-shard `Curl.Code.All` CI active |
-| **Formal Proofs (`Curl`)** | **Early Stage** | **6 functions** proved & gated (`main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`, `curlx_strcopy`); `curlx/dynbuf` has math model (`Curl/Math/Dynbuf.lean`); 4 open-world callees remain in `ToolMainInternalDeps`; 12 externals in `LibcRel`; struct-by-value contracts & piecewise `VCGen` not yet built |
+| **Unified `.olean` IR** | **Green** | `CoreLoader` (`core_tu` + `exprToTU`) compiles all **236** `curl` TUs (`Curl.Code.All`) and **235** `musl` TUs (`Musl.All`, 0 TCB) into kernel-checked `.olean`s; execution (`diff-curl`) and proofs share identical definitions |
+| **Compiler & Libc TCB** | **Phase 2 Done** | Compiler `tools/src/c2lean/*.rs`: **8,270 LOC**; `lean/Libc*.lean`: **2,477 LOC** (**-77.9%**, down from **11,185 LOC** across 10 slimmed files: `Alloc`, `MemStr`, `Builtins`, and thin Linux x86-64 syscalls) |
+| **Differential Testing** | **Green** | Rust unit tests **56/56**; Litmus **69/69**; local `tests/sem-diff/` **77/77**; Cerberus + GCC-Torture **1,405 / 1,611** pass in **27.9 s** (**0 mismatches, 0 missed UB**, 197 strict/unmodelled extra UB, 9 OOF) |
+| **Standalone `curl` CLI Suite** | **Green (17/17 CI)** | All **16 `curl-cli-diff` shards** + `verify` green in CI on `Curl.Code.All` + `Musl.All`; live `diff-curl` smoke (`30` tests): **30/30 PASS (0 UB, 0 OOF, 0 leaks, 236 MiB RSS)** |
+| **Formal Proofs (`Curl`)** | **Phase 4a Next** | **6 functions** proved & gated (`main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`, `curlx_strcopy`); `curlx/dynbuf` math model (`Curl/Math/Dynbuf.lean`); next: `WPRules` upgrades + heap-aware MetaM `wp_auto`/`sep_cancel` engine + `curlx/dynbuf` pilot |
 
 ---
 
 ## 3. Phased Roadmap (Strict Execution Order)
 
-### Phase 1 — Rock-Solid Grounded Baseline *(Current — Completing Now)*
-1. Verify 100% green CI across `verify` + all **16 `curl-cli-diff` shards** on `Curl.Code.All` `.olean`.
-2. Reclaim ~30–40 LOC of additional headroom in the Kernel TCB (`1,990 → ~1,950 / 2,000`) when next editing `Semantics/`.
+### Phase 1 — Rock-Solid Grounded Baseline *(Completed)*
+- 17/17 green CI across `verify` + all **16 `curl-cli-diff` shards** on `Curl.Code.All` `.olean`.
 
-### Phase 2 — TCB Slimming via Compiled musl C *(Next Priority)*
-Move pure user-space C logic out of the Lean `Libc` TCB (`11,185 → ~1,500–2,000 LOC`) while preserving our strict Block memory model:
-- **Keep in Lean `Libc` TCB (~1.5k–2k LOC):**
-  - `Alloc.lean` (68 LOC: `malloc`/`calloc`/`realloc`/`free` — block-creation primitives; never compile `mallocng`),
-  - `MemStr.lean` (128 LOC: hot byte primitives — avoids musl's 8-byte SWAR OOB reads),
-  - ~50 thin Linux syscall primitives (`openat`, `read`, `write`, `close`, `lseek`, `fstat`, `socket`, `connect`, `sendto`/`recvfrom`, `poll`, `clock_gettime`, `exit`, ...).
-- **Replace with compiled musl C (`Core.IR` `.olean`s, 0 `Libc` TCB LOC) in 3 incremental slices:**
-  1. **Slice 2a — `c2lean` prep + pure algorithms**: add ~15-line `AliasAttr` (`weak_alias`) support in `c2lean`, replace `syscall_arch.h` (no inline asm) & single-threaded `__pthread_self()`, compile musl `string` (non-SWAR), `stdlib` (`strtol`/`strtod`/`qsort`/`bsearch`), `ctype`, `fnmatch`, `time` (`gmtime`/`mktime`/`strftime`), and `inet_pton`/`inet_ntop` → delete ~4,500 LOC from `Libc/`.
-  2. **Slice 2b — `Stdio` + `Format`**: compile musl `stdio` (`FILE*` buffering) and `vfprintf`/`snprintf`/`sscanf` (`LDBL_MANT_DIG == 53` double path) → delete ~2,300 LOC from `Libc/`.
-  3. **Slice 2c — Thin POSIX syscalls**: slim remaining `PosixFs`/`PosixNet`/`PosixSys` wrappers down to raw syscall contracts → `Libc` TCB ≤ 2,000 LOC.
+### Phase 2 — TCB Slimming via Compiled musl C *(Completed — 11,185 → 2,477 LOC, -77.9%)*
+Replaced pure user-space C logic in `lean/Libc/` with **235 compiled musl C `.olean` TUs** (`lean/Musl/All/*.lean`, 0 TCB) running on `Semantics.step` while preserving strict Block memory & provenance:
+- **Retained in Lean `Libc` TCB (`2,477 LOC`, 10 files):** `Alloc.lean` (68 LOC: `malloc`/`calloc`/`realloc`/`free`), `AllocExt.lean` (`mmap`/atomics), `MemStr.lean` (128 LOC: hot byte primitives), `Builtins.lean` (83 LOC), and thin Linux x86-64 syscall primitives (`PosixFd`/`PosixFs`/`PosixNet`/`PosixSys`).
+- **Completed slices:**
+  1. **Slice 2a (`11,185 → 8,536 LOC`)**: `AliasAttr` (`weak_alias`) support in `c2lean`, 119 musl TUs (`string`, `stdlib`, `ctype`, `fnmatch`, `time`, `inet_*`/`ns_*`, `qsort`/`bsearch`).
+  2. **Slice 2b (`8,536 → 6,661 LOC`)**: +52 musl TUs (IEEE-754 `<math.h>`, `strtod`/`floatscan`, TRE `regex`, `glob`, `sleep`/`usleep`, `sig*set`, single-threaded `pthread_*`/`iconv*`/`setlocale`/`gettext`/`dl*`).
+  3. **Slice 2c (`6,661 → 2,477 LOC`)**: +64 musl TUs (real `<stdio.h>` `FILE*`, `vfprintf`/`vfscanf`/`snprintf`/`sscanf`/`fmemopen`/`getline`, `atexit`/`exit`, and pure-C POSIX wrappers for `reallocarray`, `time`/`gettimeofday`, `getentropy`/`arc4random*`, `putenv`/`secure_getenv`, `getpw*`, `pipe`, `mkstemp`, `send`/`recv`, `epoll_create`, `gethostby*`/`getservby*`).
 
 ### Phase 3 — Full-Stack Option-A Attack Surface & Bug Hunting
 1. Build and translate latest-commit Linux x86-64 **no-asm** dependencies (OpenSSL, zlib, brotli, zstd, nghttp2, nghttp3, ngtcp2, libssh2, libpsl, libidn2, libunistring, c-ares, gsasl, krb5, openldap) directly into `.olean` modules via `oss-proof footprint` + `CoreLoader`.
 2. Run expanded `curl` CLI test suites (HTTP/2, HTTP/3, TLS, SSH, KRB5, LDAP, compression) and Core-IR hazard/reachability audits to discover genuine Release-mode ASan/UBSan/LSan-reproducible bugs; emit upstream-format patches under `patch/`.
 
-### Phase 4 — Automated Bottom-Up Proof Engine → `Curl.Final.safety` (`extraTUs = []`)
-1. **Logic upgrades**: add struct/union-by-value contracts (`PureEval.hasAbsVal`), prove `LibcSound` summaries for the slimmed ~50-syscall + allocator `Libc` TCB, and implement compositional / piecewise `VCGen` (T5) for large functions (`operate`, `getparameter`, `Curl_http`).
+### Phase 4 — Automated Bottom-Up Proof Engine → `Curl.Final.safety` (`extraTUs = []`) *(In Progress — Phase 4a)*
+1. **Logic & Automation (`Phase 4a`)**: extend `Logic.Interface.WPRules` + `Logic.Soundness` (`do { } while(0)`, `goto`/CFG, bitfields, struct/union copy, multi-local `scope_addr`, `.exit`), build 0-TCB heap-aware MetaM `wp_auto`/`sep_cancel` tactics in `Logic/Interface/Auto.lean`, and validate on real `Curl.Code.CurlxDynbuf`.
 2. **Bottom-up verification**: prove `curlx/dynbuf` → containers (`llist`/`hash`/`slist`/`bufq`) → URL/HTTP/1.1/transfer core → `src/tool_*` CLI frontend → retire all 4 assumptions in `ToolMainInternalDeps` until `Curl.Final.safety` holds with `extraTUs = []`.
 
 ---

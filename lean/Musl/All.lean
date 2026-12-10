@@ -1,5 +1,8 @@
 import Musl.All.Projects__musl__exit_abi
 import Musl.All.Projects__musl__glibc_abi
+import Musl.All.Projects__musl__posix_fs_wrappers
+import Musl.All.Projects__musl__posix_net_wrappers
+import Musl.All.Projects__musl__posix_sys_wrappers
 import Musl.All.Projects__musl__posix_userspace
 import Musl.All.Projects__musl__stdio_glibc_abi
 import Musl.All.Projects__musl__stdio_io
@@ -233,6 +236,6 @@ import Musl.All.Src__unistd__usleep
 
 /-!
 # Auto-generated Whole-Program Code Aggregator
-Imports all 232 kernel-verified `Core.TranslationUnit` modules for `musl`.
+Imports all 235 kernel-verified `Core.TranslationUnit` modules for `musl`.
 Shared identically by both proofs and `cproof run-curl-worker --module`.
 -/

@@ -29,11 +29,12 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 `lake test` (`cproof check-tcb` and `cproof check-arch`) enforces the opaque import barrier, verifies `0 sorry` and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and audits all three TCB tiers:
 
-| Layer / Path | Trust Tier | Size (2026-12-09) | Responsibility |
+| Layer / Path | Trust Tier | Size (2026-12-10) | Responsibility |
 |---|---|---|---|
 | `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **1,990 / 2,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step`, `ContractSafety` |
-| `tools/src/c2lean/*.rs` | **Compiler TCB** | **7,968 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
-| `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **11,185 LOC** (416 fns) | Executable C11/POSIX/glibc externals (`Alloc`, `MemStr`, `Format`, `Stdio`, `Posix*`, `Builtins`); Phase 2 target: **~2,000 LOC** via compiled musl C |
+| `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,270 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
+| `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **2,477 LOC** (10 files; `-77.9%` vs 11.2k) | Thin C11 allocators (`Alloc`), hot byte primitives (`MemStr`), C11 atomics/builtins, and Linux x86-64 syscalls |
+| `lean/Musl/All/*.lean` | Not trusted | 0 TCB (**235** `.olean` TUs) | Compiled musl C (`stdio`, `vfprintf`/`vfscanf`, `stdlib`, `string`, `math`, `regex`, `glob`, `time`, `inet_*`, POSIX wrappers) running directly on `Semantics.step` |
 | `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
 | `lean/Logic/Interface/` | Not trusted | 0 TCB | Pure-math separation algebra (`SepAlg`), `WPRules`, `LibcAxioms`, `VCGen` |
 | `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel`/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` |
@@ -43,10 +44,10 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 ## 3. Verification & Differential Testing Gate
 
-| Command | Coverage | Verified Result (2026-12-09) |
+| Command | Coverage | Verified Result (2026-12-10) |
 |---|---|---|
-| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **52/52** Rust, **69/69** Litmus, **4/4** `.olean` fixtures, **73/73** local C, `0` warnings / `0` sorry |
-| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,400 / 1,606** agree (**1.01 s**, `0` mismatches, `0` missed UB, 199 strict/unmodelled extra UB, 7 OOF) |
-| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over all **236** `Curl.Code.All` `.olean` TUs | Smoke `1..20`: **20/20** in 6 s; all 27 IPv6/UDS/`--create-dirs` + 15 heavy/OOF cases pass (`0` UB, `0` leaks); 16-shard CI matrix |
+| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **56/56** Rust, **69/69** Litmus, **4/4** `.olean` fixtures, **77/77** local C, `0` warnings / `0` sorry |
+| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,405 / 1,611** agree (**27.9 s**, `0` mismatches, `0` missed UB, 197 strict/unmodelled extra UB, 9 OOF) |
+| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over **236** `Curl.Code.All` + **97** `Musl.All` `.olean` TUs | Smoke (`30` tests): **30/30** in **14.7 s** (`0` UB, `0` OOF, `0` leaks, 236 MiB RSS); 16-shard CI matrix **17/17 green** |
 
-See [PLAN.md](PLAN.md) §3 for the upcoming Phase 2 musl-C integration (shrinking `Libc` TCB by ~80%), Phase 3 full-stack dependency expansion, and Phase 4 compositional proof engine.
+See [PLAN.md](PLAN.md) §3 for the completed Phase 2 musl-C TCB slimming, Phase 3 full-stack dependency expansion, and Phase 4 compositional proof engine.

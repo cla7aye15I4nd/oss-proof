@@ -432,10 +432,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         some s!"REQ dup2 {oldfd.toInt} {newfd.toInt}"
       else none
     | _ => none
-  | "pipe" =>
-    match args with
-    | [_] => some "REQ pipe2 0"
-    | _ => none
   | "pipe2" =>
     match args with
     | [_, .int .i32 flags] => some s!"REQ pipe2 {flags.toInt}"
@@ -586,18 +582,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     match args with
     | [.int .u32 mask] => some s!"REQ umask {mask.toNat}"
     | _ => none
-  | "mkstemp" =>
-    match args with
-    | [.ptr bt ot st] =>
-      match Libc.cstrBytes m bt ot st false with
-      | some tmplBs =>
-        let len := tmplBs.length
-        if decide (len ≥ 6) && tmplBs.drop (len - 6) == [88, 88, 88, 88, 88, 88] &&
-           Libc.writableAt m (.ptr bt ot st) (len + 1) then
-          some s!"REQ mkstemp {fmtBytes tmplBs}"
-        else none
-      | none => none
-    | _ => none
   | "opendir" =>
     match args with
     | [.ptr bp op sp] =>
@@ -693,14 +677,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     | [.int .i32 fd, _, _, .int .i32 flags] =>
       if fdIsOpen os fd then some s!"REQ accept4 {fd.toInt} {flags.toInt}" else none
     | _ => none
-  | "send" =>
-    match args with
-    | [.int .i32 fd, bufVal, .int .u64 len, .int .i32 flags] =>
-      if !fdIsOpen os fd then none
-      else
-        (readConcreteBytes m bufVal len.toNat).map fun data =>
-          s!"REQ sendto {fd.toInt} {fmtBytes data} {flags.toInt} nil"
-    | _ => none
   | "sendto" =>
     match args with
     | [.int .i32 fd, bufVal, .int .u64 len, .int .i32 flags, dstVal, .int .u32 alen] =>
@@ -717,13 +693,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         | some data, some addrBs? =>
           some s!"REQ sendto {fd.toInt} {fmtBytes data} {flags.toInt} {fmtOptBytes addrBs?}"
         | _, _ => none
-    | _ => none
-  | "recv" =>
-    match args with
-    | [.int .i32 fd, _, .int .u64 len, .int .i32 flags] =>
-      if fdIsOpen os fd then
-        some s!"REQ recvfrom {fd.toInt} {min len.toNat 65536} {flags.toInt} 0"
-      else none
     | _ => none
   | "recvfrom" =>
     match args with
@@ -828,11 +797,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     | [.int .i32 nfds, rfds, wfds, efds, tmoVal, _] =>
       buildSelectReq? true nfds rfds wfds efds tmoVal m
     | _ => none
-  | "epoll_create" =>
-    match args with
-    | [.int .i32 sz] =>
-      if decide (sz.toInt > (0 : Int)) then some "REQ epoll_create1 0" else none
-    | _ => none
   | "epoll_create1" =>
     match args with
     | [.int .i32 flags] => some s!"REQ epoll_create1 {flags.toInt}"
@@ -886,32 +850,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     match args with
     | [_, _] => some "REQ gethostname"
     | _ => none
-  | "gethostbyname" | "gethostbyname_r" =>
-    match args with
-    | .ptr bn on sn :: _ =>
-      (Libc.cstrBytes m bn on sn false).map fun nameBs =>
-        s!"REQ gethostbyname {fmtBytes nameBs}"
-    | _ => none
-  | "gethostbyaddr" | "gethostbyaddr_r" =>
-    match args with
-    | .ptr ba oa sa :: .int .u32 len :: .int .i32 af :: _ =>
-      (readConcreteBytes m (.ptr ba oa sa) len.toNat).map fun addrBs =>
-        s!"REQ gethostbyaddr {fmtBytes addrBs} {af.toInt}"
-    | _ => none
-  | "getservbyname" | "getservbyname_r" =>
-    match args with
-    | .ptr bn on sn :: protoVal :: _ =>
-      match Libc.cstrBytes m bn on sn false, readOptCstr m protoVal with
-      | some nameBs, some proto? =>
-        some s!"REQ getservbyname {fmtBytes nameBs} {fmtOptBytes proto?}"
-      | _, _ => none
-    | _ => none
-  | "getservbyport" | "getservbyport_r" =>
-    match args with
-    | .int .i32 port :: protoVal :: _ =>
-      (readOptCstr m protoVal).map fun proto? =>
-        s!"REQ getservbyport {port.toInt} {fmtOptBytes proto?}"
-    | _ => none
   | "res_nsearch" | "res_nquery" =>
     match args with
     | [_, .ptr bd od sd, .int .i32 cls, .int .i32 ty, _, .int .i32 anslen] =>
@@ -920,15 +858,7 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         (Libc.cstrBytes m bd od sd false).map fun dnameBs =>
           s!"REQ res_query {fmtBytes dnameBs} {cls.toInt} {ty.toInt} {min anslen.toInt.toNat 4096}"
     | _ => none
-  -- Time, environment, process/user/sys info & randomness
-  | "time" =>
-    match args with
-    | [_] => some "REQ time"
-    | _ => none
-  | "gettimeofday" =>
-    match args with
-    | [_, _] => some "REQ gettimeofday"
-    | _ => none
+  -- Clock, sleep, environment, process/user/sys info & randomness
   | "clock_gettime" =>
     match args with
     | [.int .i32 clk, _] => some s!"REQ clock_gettime {clk.toInt}"
@@ -944,26 +874,7 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         else none
       | _, _ => none
     | _ => none
-  | "usleep" =>
-    match args with
-    | [uVal] =>
-      match Libc.argAsInt? uVal with
-      | some u =>
-        if decide (u ≥ (0 : Int)) then
-          let us := u.toNat
-          some s!"REQ nanosleep {us / 1000000} {(us % 1000000) * 1000}"
-        else none
-      | none => none
-    | _ => none
-  | "sleep" =>
-    match args with
-    | [sVal] =>
-      match Libc.argAsInt? sVal with
-      | some s =>
-        if decide (s ≥ (0 : Int)) then some s!"REQ nanosleep {s.toNat} 0" else none
-      | none => none
-    | _ => none
-  | "getenv" | "secure_getenv" =>
+  | "getenv" =>
     match args with
     | [.ptr bn on sn] =>
       match Libc.cstrBytes m bn on sn false with
@@ -998,7 +909,7 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     match args with | [] => some "REQ getgid" | _ => none
   | "getegid" =>
     match args with | [] => some "REQ getegid" | _ => none
-  | "getpwuid" | "getpwuid_r" =>
+  | "getpwuid_r" =>
     match args with
     | uidVal :: _ =>
       match Libc.argAsInt? uidVal with
@@ -1006,7 +917,7 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         if decide (uid ≥ (0 : Int)) then some s!"REQ getpwuid {uid.toNat}" else none
       | none => none
     | _ => none
-  | "getpwnam" | "getpwnam_r" =>
+  | "getpwnam_r" =>
     match args with
     | .ptr bn on sn :: _ =>
       (Libc.cstrBytes m bn on sn false).map fun nameBs => s!"REQ getpwnam {fmtBytes nameBs}"
@@ -1032,19 +943,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
           some s!"REQ getrandom {min lenI.toNat 4096} {flI.toNat}"
         else none
       | _, _ => none
-    | _ => none
-  | "getentropy" =>
-    match args with
-    | [_, .int .u64 len] =>
-      if decide (len.toNat ≤ 256) then some s!"REQ getrandom {min len.toNat 4096} 0" else none
-    | _ => none
-  | "arc4random" =>
-    match args with
-    | [] => some "REQ getrandom 4 0"
-    | _ => none
-  | "arc4random_buf" =>
-    match args with
-    | [_, .int .u64 len] => some s!"REQ getrandom {min len.toNat 4096} 0"
     | _ => none
   | "syscall" =>
     match args with
