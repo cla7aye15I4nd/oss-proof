@@ -33,10 +33,10 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 | Layer / Path | Trust Tier | Size (2026-12-09) | Responsibility |
 |---|---|---|---|
 | `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **2,063 / 5,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step` (incl. signal delivery), `ContractSafety` |
-| `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,286 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
+| `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,526 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
 | `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **2,500 LOC** (10 files; `-77.6%` vs 11.2k) | Thin C11 allocators (`Alloc`), hot byte primitives (`MemStr`), C11 atomics/builtins, and Linux x86-64 syscalls |
-| `lean/Musl/All/*.lean` | Not trusted | 0 TCB (**235** `.olean` TUs) | Compiled musl C (`stdio`, `vfprintf`/`vfscanf`, `stdlib`, `string`, `math`, `regex`, `glob`, `time`, `inet_*`, POSIX wrappers) running directly on `Semantics.step` |
-| `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
+| `lean/Musl/All/*.lean`, `lean/Musl/Glibc/*.lean` | Not trusted | 0 TCB (**236** + **3** `.olean` TUs; the 3 are the glibc ABI bridge, linked only for programs translated against glibc headers) | Compiled musl C (`stdio`, `vfprintf`/`vfscanf`, `stdlib`, `string`, `math`, `regex`, `glob`, `time`, `inet_*`, POSIX wrappers) running directly on `Semantics.step` |
+| `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor; the executor's linker `linkTUArray` (archives searched on demand; a unit's record type that differs from the one already linked under its tag keeps a name of its own — `Core.linkTUs` does not do this, [PLAN.md](PLAN.md) §4 row E8) |
 | `lean/Logic/Interface/` | Not trusted | 0 TCB | Pure-math separation algebra (`SepAlg`), `WPRules`, `LibcAxioms`, `VCGen` |
 | `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel` (statement rules `StmtRel` + signal rules)/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` (carries "no handler installed, none running") |
 | `lean/Tests/`, `tools/src/{diff*,os_bridge,watchdog}.rs` | Not trusted | test harness | `Tests.Run`, `Tests.IoOracle` + Linux syscall proxy, differential runners, memory watchdog |
@@ -45,10 +45,11 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 ## 3. Verification & Differential Testing Gate
 
-| Command | Coverage | Verified Result (2026-12-09) |
+| Command | Coverage | Verified Result (2026-12-10) |
 |---|---|---|
-| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **58/58** Rust, **78/78** Litmus, **4/4** `.olean` fixtures, **79/79** local C, `0` warnings / `0` sorry |
-| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,407 / 1,613** agree (**27.0 s**, `0` mismatches, `0` missed UB, 197 strict/unmodelled extra UB, 9 OOF) |
-| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over **236** `Curl.Code.All` + **235** `Musl.All` `.olean` TUs (the `curl-full` configuration, see [projects/curl/README.md](../projects/curl/README.md)) | Smoke (`30` tests): **30/30** in **14.7 s** (`0` UB, `0` OOF, `0` leaks, 236 MiB RSS); 16-shard CI matrix **17/17 green** |
+| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **62/62** Rust, **79/79** Litmus, **4/4** `.olean` fixtures, **81/81** local C, `0` warnings / `0` sorry |
+| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,414 / 1,621** agree (**26.1 s**, `0` mismatches, `0` missed UB, 198 strict/unmodelled extra UB, 9 OOF) |
+| `oss-proof diff-curl --module Curl.Code.All --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All` | curl-core, the proof object: curl's `runtests.pl` from the reference image, executed live on `Semantics.step` + `Libc.call` over **236** curl + **116** mbedTLS + **15** zlib + **2** libpsl `.olean` TUs and `Musl.All`; the native binary of the same image is the reference ([projects/curl/README.md](../projects/curl/README.md) §1) | **879 / 894** tests pass (2026-12-10, host without stunnel; the reference passes 893); the 15 are listed by cause in [PLAN.md](PLAN.md) Phase 4; CI: 8 shards with those 15 excluded |
+| `oss-proof diff-curl --module Curl.Code.All --lib Musl.Glibc` | The `curl-full` configuration (upstream head, glibc headers, every protocol; audit tier) over `Curl.Code.All` + the glibc bridge + `Musl.All` | 16-shard CI matrix |
 
-The differential test does not yet run the proof object (curl-core: musl headers, mbedTLS, threaded resolver); moving it there is Phase 4 of [PLAN.md](PLAN.md) §5. What is trusted and which gaps are open is the soundness ledger, [PLAN.md](PLAN.md) §4.
+The differential test runs the proof object (curl-core: musl headers, mbedTLS, threaded resolver) since 2026-12-10; what it does not pass yet is the work list of Phase 4 in [PLAN.md](PLAN.md) §5. What is trusted and which gaps are open is the soundness ledger, [PLAN.md](PLAN.md) §4.

@@ -1,6 +1,8 @@
-/* Minimal pure-C glibc ABI bridge for compiling unmodified musl C alongside
- * glibc-header-compiled callers (`curl` and `tests/sem-diff/`).
- * Executes on `Semantics.step` (0 TCB). */
+/* Minimal pure-C glibc ABI bridge for running programs translated against glibc
+ * headers (`tests/sem-diff/`, the differential corpus) on the compiled musl of
+ * `Musl.All`. It is its own archive, `Musl.Glibc` (projects/musl/musl-glibc.cfg),
+ * searched before `Musl.All`: a program translated against musl headers (curl-core)
+ * links none of it. Executes on `Semantics.step` (0 TCB). */
 
 #include <errno.h>
 #include <stddef.h>
@@ -11,9 +13,6 @@
 extern char *strerror(int);
 extern size_t strlen(const char *);
 extern void *memcpy(void *, const void *, size_t);
-extern void *memset(void *, int, size_t);
-extern int strncmp(const char *, const char *, size_t);
-extern const char __utc[];
 
 /* glibc >= 2.38 C23 redirects for strtol family */
 long __isoc23_strtol(const char *s, char **p, int base)
@@ -34,12 +33,6 @@ long long __isoc23_strtoll(const char *s, char **p, int base)
 unsigned long long __isoc23_strtoull(const char *s, char **p, int base)
 {
 	return strtoull(s, p, base);
-}
-
-/* Pure-C explicit_bzero without inline assembly barrier */
-void explicit_bzero(void *s, size_t n)
-{
-	memset(s, 0, n);
 }
 
 /* GNU `char *strerror_r(int, char *, size_t)` (used by `_GNU_SOURCE` callers)
@@ -140,29 +133,4 @@ const int32_t **__ctype_tolower_loc(void)
 const int32_t **__ctype_toupper_loc(void)
 {
 	return (const int32_t **)&glibc_toupper_ptr;
-}
-
-/* Deterministic UTC timezone hooks for musl `localtime_r`/`mktime`/`strftime`/`strptime`. */
-void __secs_to_zone(long long t, int local, int *isdst, long *offset, long *oppoff, const char **zonename)
-{
-	(void)t;
-	(void)local;
-	*isdst = 0;
-	*offset = 0;
-	if (oppoff) *oppoff = 0;
-	*zonename = __utc;
-}
-
-const char *__tm_to_tzname(const struct tm *tm)
-{
-	return tm->__tm_zone ? tm->__tm_zone : __utc;
-}
-
-int __tzname_to_isdst(const char *restrict *s)
-{
-	if (strncmp(*s, "UTC", 3) == 0 || strncmp(*s, "GMT", 3) == 0) {
-		*s += 3;
-		return 0;
-	}
-	return -1;
 }

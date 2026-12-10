@@ -11,7 +11,7 @@ Operating manual for everyone who changes this repository — people and coding 
 **The five things most often gotten wrong:**
 - running two builds at once, or a build outside the watchdog (§4);
 - changing a semantic rule without its UB-STANDARD row, soundness proof and test in the same change (§3);
-- hand-editing generated code under `lean/Projects/<P>/Code/` or `lean/Musl/All/` (§3);
+- hand-editing generated code under `lean/Projects/<P>/Code/` or `lean/Musl/` (§3);
 - committing files that belong to someone else's uncommitted work (§6);
 - leaving a document stale (§7).
 
@@ -23,7 +23,7 @@ Operating manual for everyone who changes this repository — people and coding 
   - **Lean 4** (`lean/`, `lakefile.toml`): Core IR, `CoreLoader`, operational semantics, `Libc`, opaque program logic, soundness proofs, project proofs, `cproof` test driver.
   - **Pure-`std` Rust** (`tools/`, empty `[dependencies]`): CLI (`oss-proof c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog`), zero warnings under `RUSTFLAGS="-D warnings"`, zero `#[allow(dead_code)]`, colocated `#[cfg(test)]`.
   - **C** (`tests/sem-diff/`): Target-language differential test inputs only.
-  - **`projects/<P>/Dockerfile`**: differential-test reference build only (pinned native binary + its translation with the repository's own `c2lean`); never an input of a Lean build.
+  - **`projects/<P>/Dockerfile`**: differential-test reference build only (pinned native binary, its test servers, and the Core-IR of its sources translated with the repository's own `c2lean`); never an input of a proof build. Only the differential test's own git-ignored modules (`CurlAll`, `Mbedtls`, `Zlib`, `Libpsl`) are generated from the Core-IR it exports (`oss-proof diff --only projects --ir-root`).
   - **Forbidden:** Python scripts, shell wrappers, `Makefile`s, or external Rust crates.
 - **Lean 4 conventions:** `lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true`. Use 2-space indent, `/-! ... -/` headers, `/-- ... -/` public docstrings, `private` helpers, explicit `namespace ... end`.
 - **Mandatory invariants:** **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **Kernel TCB ≤ 5,000 LOC**, **0 dead code**, never touch untracked user files, never rewrite pushed git history.
@@ -44,6 +44,7 @@ Operating manual for everyone who changes this repository — people and coding 
 | `lean/Logic/Interface/` | Opaque separation logic, `WPRules`, `LibcAxioms`, pure-math `VCGen` (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec` |
 | `lean/Logic/Soundness/` | Only bridge between `Semantics`/`Libc` and `Logic/Interface` + `Spec` (`StepRel`/`LibcRel` + `Adequacy`) | *(Bridge layer)* |
 | `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
+| `lean/Musl/All/`, `lean/Musl/Glibc/` | Generated units of the compiled musl (`projects/musl/musl.cfg`) and of the glibc ABI bridge searched before it for programs translated against glibc headers (`projects/musl/musl-glibc.cfg`); curl-core links `Musl.All` alone | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
 | `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
 | `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec` |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
@@ -104,7 +105,7 @@ When verification or testing uncovers a candidate bug in upstream `curl` (or a d
 - **Never rewrite pushed history** (no force push, no amend of a pushed commit).
 - **One logical change per commit**, with a message that says what changed and why, and gives the test numbers the change produced. A semantic change names the UB-STANDARD rows it touches.
 - **After pushing, look at CI** for that commit. A red run is yours to fix or revert before starting something else.
-- **Generated code** (`lean/Projects/<P>/Code/`, `lean/Musl/All/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `lean/Projects/Curl/Code/All/` is git-ignored and regenerated in CI.
+- **Generated code** (`lean/Projects/<P>/Code/`, `lean/Musl/All/`, `lean/Musl/Glibc/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `lean/Projects/Curl/Code/All/`, `lean/Mbedtls/`, `lean/Zlib/` and `lean/Libpsl/` are git-ignored and regenerated in CI.
 
 ---
 

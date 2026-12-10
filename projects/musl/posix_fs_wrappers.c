@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/random.h>
@@ -34,4 +35,13 @@ int mkstemp(char *tmpl)
 	}
 	errno = EEXIST;
 	return -1;
+}
+
+/* musl's `remove` on the `unlink` and `rmdir` of `Libc.call` instead of raw syscalls. */
+int remove(const char *path)
+{
+	int r = unlink(path);
+	if (r && errno == EISDIR)
+		r = rmdir(path);
+	return r;
 }

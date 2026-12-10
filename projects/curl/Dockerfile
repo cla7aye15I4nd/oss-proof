@@ -4,9 +4,11 @@
 # HTTP/1 curl linked against musl libc, with every input pinned by commit.
 #
 # This image is used for differential testing only. The proof object is the generated
-# Lean code checked into the repository; no Lean build reads anything from here. The
+# Lean code checked into the repository; no proof build reads anything from here. The
 # image builds the native binary the model is compared against and translates the same
 # preprocessed sources with the repository's own c2lean, so both come from one input.
+# Only the differential test's own Lean modules (git-ignored) are generated from the
+# Core-IR this image exports.
 #
 #   docker build -f projects/curl/Dockerfile --output build/curl-core-musl .
 #
@@ -14,10 +16,20 @@
 # Output (build/curl-core-musl/):
 #   bin/curl            the native reference binary
 #   curl.map            linker map (which function of which library was linked)
-#   ir/curl/*.json      Core-IR of every curl translation unit (curl-core.cfg)
+#   ir/<name>/*.json    Core-IR of every translation unit of curl-core, mbedtls, zlib and
+#                       libpsl (projects/curl/curl-core.cfg, projects/<name>/<name>.cfg)
+#   curl/               curl's source tree with the build's test files laid over it
+#                       (tests/server/servers, src/curlinfo, generated test configuration
+#                       and manual pages): what tests/runtests.pl needs, in one tree
 #   lib/*.a             libcurl, the three dependency libraries and musl libc
 #   curl_config.h       the configuration curl was compiled with
 #   VERSIONS            resolved toolchain and source versions
+#
+# Lean does not run in this image (there is no musl build of it). The host turns the
+# exported Core-IR into Lean modules and runs the test suite on them:
+#   oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
+#     --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+#     --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
 #
 # Scope and build switches are documented in curl-core.cfg. Apart from the reduced
 # protocol and library set, one thing differs from an untouched upstream build:
@@ -103,8 +115,8 @@ RUN git init -q build/upstream/curl && cd build/upstream/curl \
       -DCMAKE_PREFIX_PATH=${PREFIX} \
       -DZLIB_ROOT=${PREFIX} -DZLIB_USE_STATIC_LIBS=ON \
       "-DCMAKE_EXE_LINKER_FLAGS=-static -Wl,--gc-sections -Wl,-Map=/work/build/curl-core/curl.map" \
-      -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF \
-      -DBUILD_EXAMPLES=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
+      -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=ON \
+      -DBUILD_EXAMPLES=OFF \
       -DCURL_USE_OPENSSL=OFF -DCURL_USE_MBEDTLS=ON -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=ON \
       -DUSE_NGHTTP2=OFF -DUSE_LIBIDN2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
       -DCURL_USE_LIBSSH2=OFF -DCURL_DISABLE_WEBSOCKETS=ON \
@@ -114,22 +126,44 @@ RUN git init -q build/upstream/curl && cd build/upstream/curl \
       -DCURL_DISABLE_SMTP=ON -DCURL_DISABLE_TELNET=ON -DCURL_DISABLE_TFTP=ON \
       -DCURL_DISABLE_IPFS=ON \
  && cmake --build build/curl-core --target curl -j${JOBS} \
+ && cp build/curl-core/curl.map build/curl.map \
  && build/curl-core/src/curl -V
 
-# Translate curl to Core-IR with the repository's own translator, through the same
-# project configuration the host uses.
+# What curl's own test suite needs besides the tool, from the same tree and as static
+# musl binaries: the test servers, `curlinfo`, and the generated manual pages some tests
+# read. (The linker map of `curl` was saved above: these links write the same file.)
+RUN cmake --build build/curl-core -j${JOBS} --target curlinfo servers \
+      generate-curl.1 curl-man curl-opts-man curl-generate-curl-config.1 \
+      curl-generate-mk-ca-bundle.1 curl-generate-wcurl.1
+
+# Translate curl and the three libraries to Core-IR with the repository's own translator,
+# through the same project configurations the host uses. Every translation unit of each
+# build is translated, linked into `curl` or not.
 COPY tools/Cargo.toml tools/Cargo.toml
 COPY tools/src tools/src
 RUN cargo build --release --manifest-path tools/Cargo.toml -j ${JOBS}
 COPY lakefile.toml lakefile.toml
 COPY projects/curl/curl-core.cfg projects/curl/curl-core.cfg
-RUN tools/target/release/oss-proof diff --only projects --project projects/curl/curl-core.cfg
+COPY projects/mbedtls/mbedtls.cfg projects/mbedtls/mbedtls.cfg
+COPY projects/zlib/zlib.cfg projects/zlib/zlib.cfg
+COPY projects/libpsl/libpsl.cfg projects/libpsl/libpsl.cfg
+RUN tools/target/release/oss-proof diff --only projects \
+      --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+      --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
 
 RUN mkdir -p /out/bin /out/lib /out/ir \
  && cp build/curl-core/src/curl /out/bin/curl \
- && cp build/curl-core/curl.map build/curl-core/lib/curl_config.h /out/ \
+ && cp build/curl.map build/curl-core/lib/curl_config.h /out/ \
  && cp build/curl-core/lib/libcurl.a ${PREFIX}/lib/*.a /usr/lib/libc.a /out/lib/ \
- && cp -r build/curl-core-ir /out/ir/curl \
+ && for p in curl-core mbedtls zlib libpsl; do cp -r build/$p-ir /out/ir/$p; done \
+ && cp -r build/upstream/curl /out/curl && rm -rf /out/curl/.git \
+ && cp -r build/curl-core/tests build/curl-core/docs /out/curl/ \
+ && find /out/curl -name CMakeFiles -prune -exec rm -rf {} + \
+ && cp build/curl-core/curl-config /out/curl/ \
+ && cp build/curl-core/src/curl build/curl-core/src/curlinfo /out/curl/src/ \
+ && cp build/curl-core/lib/curl_config.h /out/curl/lib/ \
+ && sed -i -e 's#-I/work/build/upstream/curl/#-I../#g' -e 's#-I/work/build/curl-core/#-I../#g' \
+      /out/curl/tests/configurehelp.pm \
  && { echo "alpine $(cat /etc/alpine-release)"; clang --version | head -n 1; \
       for p in musl zlib mbedtls libpsl curl; do \
         echo "$p $(git -C build/upstream/$p rev-parse HEAD)"; done; \

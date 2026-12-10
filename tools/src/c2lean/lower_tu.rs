@@ -450,11 +450,15 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 let mut extra_locals = Vec::new();
                 for (idx, (pname, pty)) in params.iter_mut().enumerate() {
                     let is_at = ctx.addr_taken.contains(pname.as_str());
+                    // The `const` of `f(const size_t n)` belongs to the object `n`, not to the
+                    // type `f` is called through (C17 6.7.6.3p15): the parameter is passed
+                    // unqualified, and an address-taken `n` is spilled to a `const` local.
+                    let decl_ty = pty.clone();
+                    *pty = decl_ty.unqual().clone();
                     let sig_ty_opt = sig_params.get(idx).filter(|st| *st != pty).cloned();
                     if let Some(sig_ty) = sig_ty_opt {
                         collect_tags_in_ty(&sig_ty, ctx.used_tags);
                         let orig_name = pname.clone();
-                        let decl_ty = pty.clone();
                         let reg_name = format!("__knr_{orig_name}");
                         *pname = reg_name.clone();
                         *pty = sig_ty.clone();
@@ -489,15 +493,15 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         *pname = reg_name.clone();
                         extra_locals.push(LocalDecl {
                             name: orig_name.clone(),
-                            ty: pty.clone(),
+                            ty: decl_ty.clone(),
                             is_address_taken: true,
                         });
                         spill_stmts.push(Stmt::Store(
-                            Expr::AddrOfLocal(orig_name.clone(), pty.clone()),
-                            pty.unqual().clone(),
+                            Expr::AddrOfLocal(orig_name.clone(), decl_ty.clone()),
+                            pty.clone(),
                             Expr::Var(reg_name, pty.clone()),
                         ));
-                        if ctx.ty_needs_seal(pty) {
+                        if ctx.ty_needs_seal(&decl_ty) {
                             spill_stmts.push(Stmt::SealLocal(orig_name));
                         }
                     }

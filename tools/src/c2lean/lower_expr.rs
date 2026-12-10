@@ -1499,6 +1499,16 @@ impl<'a> FnLowerCtx<'a> {
                             }
                             terms.push(cur);
                         }
+                        // `0 && e` never evaluates `e` (C17 6.5.13p4), so `e` is not lowered.
+                        // `e` may hold what only an evaluated context can lower: the anonymous
+                        // record of a `0 && sizeof(struct { int a : N; })` static assertion
+                        // has no layout in Clang's record-layout dump.
+                        let first = self.unwrap_parens(terms[0]);
+                        if first.get_str("kind") == Some("IntegerLiteral")
+                            && parse_c_int_literal(first.get_str("value").unwrap_or("1")) == 0
+                        {
+                            return Ok((vec![], Expr::IntLit("i32", 0)));
+                        }
                         let tmp = self.fresh_tmp(CTy::Int("i32"));
                         if terms.len() == 2 {
                             let (mut stmts, le) = self.lower_expr(terms[0])?;

@@ -36,16 +36,17 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 
 ---
 
-## 2. Current State Snapshot (2026-12-09)
+## 2. Current State Snapshot (2026-12-10)
 
 | Area | Status | Verified Facts |
 |---|---|---|
 | **Kernel TCB** | Green | **2,063 / 5,000 LOC** (`Core` + `Semantics` + `Spec`); asynchronous signal delivery modelled; single-threaded |
-| **Compiler & Libc TCB** | Green | `tools/src/c2lean/*.rs` **8,286 LOC**; `lean/Libc*.lean` **2,500 LOC**; 235 compiled musl TUs; `projects/musl/*.c` (1,845 lines of hand-written replacements) is trusted in practice, see E2 |
-| **Gate** | Green | `lake build` (CoreLoader, DemoCli, Curl), `lake test` (Rust 58/58, Litmus 78/78, `tests/sem-diff` 79/79, `check-arch`, `check-tcb`: both final theorems use only standard axioms), corpus 1,407 passed / 0 mismatches |
-| **Standalone curl CLI suite** | Green in CI | 16 `curl-cli-diff` shards on `Curl.Code.All` + `Musl.All` (glibc-header translation, not yet curl-core) |
+| **Compiler & Libc TCB** | Green | `tools/src/c2lean/*.rs` **8,526 LOC**; `lean/Libc*.lean` **2,500 LOC**; 236 compiled musl TUs in `Musl.All` and 3 in the glibc bridge `Musl.Glibc` (linked only for programs translated against glibc headers); `projects/musl/*.c` (1,881 lines of hand-written replacements) is trusted in practice, see E2 |
+| **Gate** | Green | `lake build` (CoreLoader, DemoCli, Curl), `lake test` (Rust 62/62, Litmus 79/79, `tests/sem-diff` 81/81, `check-arch`, `check-tcb`: both final theorems use only standard axioms), corpus 1,414 passed / 0 mismatches (2026-12-10) |
+| **curl's test suite on curl-core** | 879 / 894 locally (2026-12-10); CI jobs `curl-core-build`, `curl-core-diff` not yet run | the model runs the image's translation of curl (236 TUs) with mbedTLS (116), zlib (15), libpsl (2) and `Musl.All`, no glibc bridge; the native reference passes 893 of the same 894 tests (host without stunnel). The 15 are the work list of Phase 4 |
+| **curl's test suite on curl-full** (audit tier, T5) | CI: 16 `curl-cli-diff` shards | upstream head, glibc-header translation, linked with `Musl.Glibc` + `Musl.All` |
 | **Existing logic & proofs** | To be replaced | first-order `Heap → Prop` logic (`Logic/Soundness` 10,388 lines); 18 curl functions proved at ≈ 10 proof lines per IR statement; `Curl.Final.safety` holds with 4 internal assumptions |
-| **curl-core reference build** | Builds & translates | curl `b3ade9c1` (8.24.1-DEV), mbedTLS `ae4c2b25` (4.3.0, development head), zlib `358aaf67`, libpsl `06ea770d`, musl `7813e91`, all pinned by commit; HTTP/1 only; threaded resolver on; 236 / 236 curl TUs translate (0 errors), the libraries are not translated in the image yet |
+| **curl-core reference build** | Builds, translates, exports its test tree | curl `b3ade9c1` (8.24.1-DEV), mbedTLS `ae4c2b25` (4.3.0, development head), zlib `358aaf67`, libpsl `06ea770d`, musl `7813e91`, all pinned by commit; HTTP/1 only; threaded resolver on; translated in the image with 0 errors: curl 236 / 236, mbedTLS with TF-PSA-Crypto 116 / 116, zlib 15 / 15, libpsl 2 / 2 TUs; the image also builds curl's test servers and exports `runtests.pl` with them |
 
 **Measured size of the proof.**
 
@@ -99,7 +100,7 @@ Policy changes this requires (made in the same commit as the first Iris code): p
 |---|---|---|
 | C source → Core-IR (`c2lean`) | **trusted** | differential tests vs Clang `-O0` ASan/UBSan and `-O2`; **not yet audited** |
 | Core-IR → `.olean` (`CoreLoader`) | kernel-checked | one definition per unit |
-| what runs = what is proved | by construction | executor and proofs import the same `.olean`s; one executor |
+| what runs = what is proved | by construction for the units a proof imports; **not yet for curl-core** | executor and proofs import the same `.olean`s; one executor. The curl-core test run uses the image's translation; the five units the proofs use are an older glibc-header translation (2 of them identical to it), and the two link differently (row E8) |
 | `Semantics.step` | **trusted** | UB-STANDARD rows with tests; corpus: 0 missed UB |
 | `Libc.call` | **trusted** | differential tests; audited 2026-12-09 (row E6) |
 | libc user-space code | not trusted, except E2 | compiled musl C |
@@ -122,7 +123,9 @@ Policy changes this requires (made in the same commit as the first Iris code): p
 | **E7** | `volatile` is dropped by `c2lean`; needed for the `sig_atomic_t` exception of S1 | open |
 | **S2** | Model libc vs binary libc: start-up, syscall wrappers, allocator, stdio internals, thread primitives are modelled, not translated | open; a gate lists every musl object of the reference binary as compiled, modelled, or boundary |
 | **S4** | `relaxed` rows of UB-STANDARD (misaligned pointer formation, strict aliasing, unsequenced side effects, `restrict`) | accepted, stated with the theorem |
-| **S6** | Assembly is not translated | accepted; curl-core is built without assembly, musl's assembly objects are modelled |
+| **S6** | Assembly is not translated | accepted; curl-core is built without assembly, musl's assembly objects are modelled. One exception: an `asm` statement with an empty template and no output operand is translated as a no-op (mbedTLS's `mbedtls_platform_zeroize` optimisation barrier) |
+| **E8** | **Linking.** A C record type has no linkage, and curl-core with mbedTLS and musl completes 19 tags differently in different units (`psa_global_data_t` is 568 bytes in one file and 368 in another; `MBEDTLS_PRIVATE` member names; musl's public `struct _IO_FILE`). The executor's linker (`CoreLoader.Macro.linkTUArray`) keeps such a record under a name of its own in its unit; `Core.linkTUs`, which the theorems are stated over, takes the first record per tag, so the same units linked by it are a different program. Units with the same file name also share a `static` name space (a `static` symbol is named by file base name): 11 names such as `md5.c`, `psl.c`, `strerror.c` occur twice among curl, its libraries and musl; no two of those units define the same `static` name today, and nothing checks it | open — found 2026-12-10 |
+| **E9** | **Integer to pointer.** mbedTLS masks pointers through `uintptr_t` (Spectre v1 countermeasure, on by default); rule PTR-18 makes the conversion back undefined, so every TLS handshake stops there | open — decide between modelling the conversion and building the reference with `-DMBEDTLS_SPECTRE_V1_COUNTERMEASURES=0` (the model then completes a TLS 1.3 handshake) |
 
 ---
 
@@ -166,6 +169,20 @@ Symbolic executor over the proof mode; call tactic with specification lookup and
 ### Phase 4 — Run = prove → T3
 Generate `Code/` from the reference image (musl headers) for curl and its three libraries; run curl's test suite on the semantics with a deterministic scheduler in the harness and compare with the native binary; CI switches its proof object to curl-core. Runs beside Phases 2–3.
 
+*Done 2026-12-10:* the image translates curl, mbedTLS, zlib and libpsl and exports the IR, the native binary and curl's test tree; `oss-proof diff --only projects --ir-root` generates the Lean modules; `run-curl-worker --lib` links the three libraries as archives in front of `Musl.All`; CI has the jobs `curl-core-build` and `curl-core-diff` (8 shards). Commands and the result table are in [projects/curl/README.md](../projects/curl/README.md) §1.
+
+*Work list* (tests of curl's suite the model does not pass, 15 of 894; the list CI excludes):
+
+| Tests | Cause | Closed by |
+|---|---|---|
+| 20, 241, 1083, 1084, 1085 | name resolution runs in a second thread | Phase 1 (S5); the harness then needs the deterministic scheduler and a wall-clock limit per invocation |
+| 61, 73, 977, 1136, 1476, 1629 | libpsl forms a pointer before the start of an array (C17 6.5.6p8); not visible to ASan/UBSan, so not reportable under AGENTS.md §5 | owner's decision: keep as a documented finding, or carry a patch in the reference build |
+| 1696, and the 51 HTTPS tests once stunnel is installed | row E9 | owner's decision on E9 |
+| 357, 3228 | more than 120 s on the model; both pass with `--fuel 20000000000 --timeout 900` (634 s together) | executor speed, or a CI step of their own with that limit |
+| 1679 | fails on the native reference too | nothing to do in the model |
+
+*Still open for T3:* row E8; the proof units are not the image's translation (2 of 5 identical); `__builtin_assume` (mbedTLS `cmac.c`) and `__builtin_ia32_pause` (curl's spin lock, x86 intrinsic, reached only under contention) are called by linked code and have no rule in `Libc.call`; no test reaches either.
+
 ### Phase 5 — curl's own code → T4a
 Demand flows down from `main`, proofs flow up from the leaves. The work list is the list of function specifications `Curl.Final.safety` still assumes beyond the library functions; progress is its length. Continuous assembly: after every module the final theorem is re-instantiated against the real linked program.
 1. Layers 0–9 (1,666 functions on no call cycle), `curlx/` first.
@@ -200,5 +217,5 @@ A proof that gets stuck, a hazard-scan hit or a sanitizer report is a candidate;
 
 - Functional correctness beyond what a public contract's `ensures` states.
 - Weak-memory behaviour of atomics (non-`seq_cst` orders are treated as plain accesses, which is stricter than C11), or verifying Clang itself (see [UB-STANDARD.md](UB-STANDARD.md) §4).
-- Any second interpreter, policy switches on `Semantics.step`, or glue languages outside Lean 4 and pure-`std` Rust. The one exception is `projects/<P>/Dockerfile`, which defines the differential-test reference build and is not an input of any Lean build.
+- Any second interpreter, policy switches on `Semantics.step`, or glue languages outside Lean 4 and pure-`std` Rust. The one exception is `projects/<P>/Dockerfile`, which defines the differential-test reference build and is not an input of any proof build (the differential test's own git-ignored Lean modules are generated from the Core-IR it exports).
 - Non-reproducible hardening patches: an upstream bug is patched **only** if directly reproducible via the `curl` CLI under Release-mode ASan/UBSan/LSan ([AGENTS.md](../AGENTS.md) §5).

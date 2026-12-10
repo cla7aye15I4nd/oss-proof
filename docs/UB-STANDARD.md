@@ -91,7 +91,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | ID | Behaviour | C17 ref | Model | Status | Tests |
 |---|---|---|---|---|---|
 | FN-1 | Call through a null or non-function pointer | 6.5.2.2 | `stepStmt`, `.call` arm | `enforced` | — |
-| FN-2 | Call through a function pointer whose type differs from the definition (converting a function pointer to another function-pointer type is defined per 6.3.2.3p8; calling through an incompatible type is UB) | 6.3.2.3p8, 6.5.2.2p9 | `Eval.evalCast` allows fnPtr casts; `stepStmt` enforces exact signature match at calls | `enforced` | litmus `M2_*` |
+| FN-2 | Call through a function pointer whose type differs from the definition (converting a function pointer to another function-pointer type is defined per 6.3.2.3p8; calling through an incompatible type is UB) | 6.3.2.3p8, 6.5.2.2p9 | `Eval.evalCast` allows fnPtr casts; `stepStmt` enforces exact signature match at calls. A function type takes its parameters unqualified (6.7.6.3p15): `c2lean` drops the top-level qualifiers of parameter types, so `f(const size_t n)` is called through `(*)(size_t)` | `enforced` | litmus `M2_*`, `80_fn_type_ignores_param_qualifiers` |
 | FN-3 | Wrong argument count, or an argument that cannot be converted to the parameter type | 6.5.2.2p6 | `Eval.coerceArgs` | `enforced` | — |
 | FN-4 | Reaching the `}` of a non-`void` function other than `main` | 6.9.1p12 | `stepStmt`, `.skip` arm, whether or not the value is used | `stricter` | — |
 | FN-5 | Call depth exceeding `Mem.maxStackDepth` | outside the standard | `Mem.pushFrame` | `stricter` | — |
@@ -176,12 +176,13 @@ translated by `c2lean`, and run on `Tests.Run`. The harness compares the exit st
 `oss-proof diff-curl` (`Tests.IoOracle` + `tools/src/os_bridge.rs` Linux syscall proxy) against
 upstream `curl/tests/runtests.pl`.
 
-| Suite | In the gate | Result on 2026-12-09 |
+| Suite | In the gate | Result on 2026-12-10 |
 |---|---|---|
-| `Tests.SemanticsLitmus` | `lake test` | 78/78 |
-| Local corpus `tests/sem-diff/` (79 programs), where any disagreement or extra UB fails | `lake test` | 79/79 (exit status + `stdout` + UB) |
-| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,606 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,400 agree with Clang (1,267 value+`stdout`, 105 UB, 27 stricter, 1 N3322), 0 mismatches, 0 missed UB, 199 extra UB, 7 out of fuel (Lean eval: 1.01 s) |
-| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl --module Curl.Code.All`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs compiled into unified kernel-checked `.olean`s (`Projects/Curl/Code/`) shared identically by proofs and live execution |
+| `Tests.SemanticsLitmus` and the linker litmus of `cproof test-sem` | `lake test` | 79/79 |
+| Local corpus `tests/sem-diff/` (81 programs), where any disagreement or extra UB fails | `lake test` | 81/81 (exit status + `stdout` + UB) |
+| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,621 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,414 agree with Clang (1,280 value+`stdout`, 105 UB, 28 stricter, 1 N3322), 0 mismatches, 0 missed UB, 198 extra UB, 9 out of fuel (Lean eval: 26.1 s) |
+| `curl`'s own test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) on curl-core, the pinned reference image | CI `curl-core-build` (`1..19`) & 8-shard `curl-core-diff` matrix | 879 of 894 tests pass locally; the 15 others are listed by cause in [PLAN.md](PLAN.md) Phase 4 and excluded in CI |
+| The same on `curl-full` (upstream head, glibc headers, every protocol) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs linked with the glibc bridge `Musl.Glibc` and `Musl.All` |
 
 On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
 and the model misses fails the gate. There are none. The 199 extra UB reports do not fail the gate;

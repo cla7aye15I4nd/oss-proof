@@ -1,11 +1,14 @@
 /* Pure-C user-space implementations (0 TCB, runs on `Semantics.step`) of:
  *   - Bit-pattern IEEE-754 `__math_divzero` / `__math_invalid` / `isnan` / `isinf`
  *     (avoids float division by 0.0 under UB rule FLT-2)
- *   - Single-threaded POSIX `pthread_*` matching glibc x86-64 ABI
+ *   - Single-threaded POSIX `pthread_once`, keys and `pthread_exit` (the rest of
+ *     `pthread_*` is in pthread_single.c)
  *   - Pure-C `iconv_open` / `iconv` / `iconv_close` (UTF-8, ASCII, ISO-8859-1, UTF-16LE/BE, CP1252)
  *   - C-locale `setlocale` / `gettext` / `dgettext` / `bindtextdomain`
  *   - Static-build `dlopen` / `dlsym` / `dlclose` / `dladdr` / `dlerror`
- *   - `ZSTD_trace_decompress_{begin,end}` no-op hooks. */
+ *   - `ZSTD_trace_decompress_{begin,end}` no-op hooks
+ *   - UTC-only time-zone hooks `__secs_to_zone` / `__tm_to_tzname` / `__tzname_to_isdst`
+ *     behind musl's `localtime_r` / `mktime` / `strftime` / `strptime`. */
 
 #include <errno.h>
 #include <stddef.h>
@@ -15,6 +18,7 @@
 #include <time.h>
 
 extern void _exit(int);
+extern const char __utc[];
 
 /* -------------------------------------------------------------------------
  * 1. Bit-pattern IEEE-754 helpers (no float div-by-zero)
@@ -62,20 +66,12 @@ int __isinf(double x)
 }
 
 /* -------------------------------------------------------------------------
- * 2. Single-threaded POSIX `pthread_*` (exact glibc x86-64 ABI tags & sizes)
+ * 2. Single-threaded POSIX `pthread_*` whose type is the same in musl and glibc
+ *    (the functions whose type names a thread type are in pthread_single.c)
  * ------------------------------------------------------------------------- */
 
-typedef unsigned long pthread_t;
 typedef int pthread_once_t;
 typedef unsigned int pthread_key_t;
-
-typedef union { int __i[1]; } pthread_mutexattr_t;
-typedef union { int __i[10]; } pthread_mutex_t;
-typedef union { int __i[2]; } pthread_rwlockattr_t;
-typedef union { int __i[14]; } pthread_rwlock_t;
-typedef union { int __i[1]; } pthread_condattr_t;
-typedef union { int __i[12]; } pthread_cond_t;
-typedef union { unsigned long __s[7]; } pthread_attr_t;
 
 int pthread_once(pthread_once_t *once_control, void (*init_routine)(void))
 {
@@ -127,243 +123,6 @@ void *pthread_getspecific(pthread_key_t key)
 	if (key >= MAX_PTHREAD_KEYS)
 		return NULL;
 	return g_pkey_vals[key];
-}
-
-int pthread_mutexattr_init(pthread_mutexattr_t *attr)
-{
-	*(int *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_mutexattr_destroy(pthread_mutexattr_t *attr)
-{
-	*(int *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type)
-{
-	*(int *)(void *)attr = type;
-	return 0;
-}
-
-int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
-{
-	int *m = (int *)(void *)mutex;
-	int kind = attr ? *(const int *)(const void *)attr : 0;
-	m[0] = 0;
-	m[4] = kind;
-	return 0;
-}
-
-int pthread_mutex_destroy(pthread_mutex_t *mutex)
-{
-	int *m = (int *)(void *)mutex;
-	m[0] = 0;
-	m[4] = 0;
-	return 0;
-}
-
-int pthread_mutex_lock(pthread_mutex_t *mutex)
-{
-	int *m = (int *)(void *)mutex;
-	m[0] = m[0] + 1;
-	return 0;
-}
-
-int pthread_mutex_trylock(pthread_mutex_t *mutex)
-{
-	int *m = (int *)(void *)mutex;
-	if (m[0] > 0 && m[4] != 1)
-		return EBUSY;
-	m[0] = m[0] + 1;
-	return 0;
-}
-
-int pthread_mutex_unlock(pthread_mutex_t *mutex)
-{
-	int *m = (int *)(void *)mutex;
-	if (m[0] > 0)
-		m[0] = m[0] - 1;
-	return 0;
-}
-
-int pthread_rwlock_init(pthread_rwlock_t *rwlock, const pthread_rwlockattr_t *attr)
-{
-	int *r = (int *)(void *)rwlock;
-	if (attr)
-		(void)*(const volatile unsigned char *)(const void *)attr;
-	r[0] = 0;
-	r[1] = 0;
-	return 0;
-}
-
-int pthread_rwlock_destroy(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	r[0] = 0;
-	r[1] = 0;
-	return 0;
-}
-
-int pthread_rwlock_rdlock(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	r[0] = r[0] + 1;
-	return 0;
-}
-
-int pthread_rwlock_tryrdlock(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	if (r[1] > 0)
-		return EBUSY;
-	r[0] = r[0] + 1;
-	return 0;
-}
-
-int pthread_rwlock_wrlock(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	r[1] = r[1] + 1;
-	return 0;
-}
-
-int pthread_rwlock_trywrlock(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	if (r[0] > 0 || r[1] > 0)
-		return EBUSY;
-	r[1] = 1;
-	return 0;
-}
-
-int pthread_rwlock_unlock(pthread_rwlock_t *rwlock)
-{
-	int *r = (int *)(void *)rwlock;
-	if (r[1] > 0)
-		r[1] = r[1] - 1;
-	else if (r[0] > 0)
-		r[0] = r[0] - 1;
-	return 0;
-}
-
-int pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr)
-{
-	if (attr)
-		(void)*(const volatile unsigned char *)(const void *)attr;
-	*(unsigned char *)(void *)cond = 0;
-	return 0;
-}
-
-int pthread_cond_destroy(pthread_cond_t *cond)
-{
-	*(unsigned char *)(void *)cond = 0;
-	return 0;
-}
-
-int pthread_cond_signal(pthread_cond_t *cond)
-{
-	*(unsigned char *)(void *)cond = 0;
-	return 0;
-}
-
-int pthread_cond_broadcast(pthread_cond_t *cond)
-{
-	*(unsigned char *)(void *)cond = 0;
-	return 0;
-}
-
-int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex)
-{
-	*(unsigned char *)(void *)cond = 0;
-	(void)*(volatile unsigned char *)(void *)mutex;
-	return 0;
-}
-
-int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
-			   const struct timespec *abstime)
-{
-	*(unsigned char *)(void *)cond = 0;
-	(void)*(volatile unsigned char *)(void *)mutex;
-	(void)*(const volatile time_t *)&abstime->tv_sec;
-	(void)*(const volatile long *)&abstime->tv_nsec;
-	return ETIMEDOUT;
-}
-
-int pthread_attr_init(pthread_attr_t *attr)
-{
-	*(unsigned char *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_attr_destroy(pthread_attr_t *attr)
-{
-	*(unsigned char *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_attr_setdetachstate(pthread_attr_t *attr, int detachstate)
-{
-	(void)detachstate;
-	*(unsigned char *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_attr_setguardsize(pthread_attr_t *attr, size_t guardsize)
-{
-	(void)guardsize;
-	*(unsigned char *)(void *)attr = 0;
-	return 0;
-}
-
-int pthread_attr_setstacksize(pthread_attr_t *attr, size_t stacksize)
-{
-	(void)stacksize;
-	*(unsigned char *)(void *)attr = 0;
-	return 0;
-}
-
-pthread_t pthread_self(void)
-{
-	return 1UL;
-}
-
-int pthread_equal(pthread_t t1, pthread_t t2)
-{
-	return t1 == t2;
-}
-
-int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
-		   void *(*start_routine)(void *), void *arg)
-{
-	(void)start_routine;
-	(void)arg;
-	if (attr)
-		(void)*(const volatile unsigned char *)(const void *)attr;
-	*thread = 0;
-	return EAGAIN;
-}
-
-int pthread_detach(pthread_t thread)
-{
-	(void)thread;
-	return ESRCH;
-}
-
-int pthread_join(pthread_t thread, void **retval)
-{
-	(void)thread;
-	if (retval)
-		*retval = NULL;
-	return ESRCH;
-}
-
-int pthread_kill(pthread_t thread, int sig)
-{
-	(void)thread;
-	(void)sig;
-	return ESRCH;
 }
 
 void pthread_exit(void *retval)
@@ -785,4 +544,33 @@ void ZSTD_trace_decompress_end(uint64_t ctx, const void *trace)
 {
 	(void)ctx;
 	(void)trace;
+}
+
+/* -------------------------------------------------------------------------
+ * Time zone: fixed to UTC
+ * ------------------------------------------------------------------------- */
+
+/* Deterministic UTC timezone hooks for musl `localtime_r`/`mktime`/`strftime`/`strptime`. */
+void __secs_to_zone(long long t, int local, int *isdst, long *offset, long *oppoff, const char **zonename)
+{
+	(void)t;
+	(void)local;
+	*isdst = 0;
+	*offset = 0;
+	if (oppoff) *oppoff = 0;
+	*zonename = __utc;
+}
+
+const char *__tm_to_tzname(const struct tm *tm)
+{
+	return tm->__tm_zone ? tm->__tm_zone : __utc;
+}
+
+int __tzname_to_isdst(const char *restrict *s)
+{
+	if (strncmp(*s, "UTC", 3) == 0 || strncmp(*s, "GMT", 3) == 0) {
+		*s += 3;
+		return 0;
+	}
+	return -1;
 }

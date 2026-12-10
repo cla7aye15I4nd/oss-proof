@@ -81,6 +81,7 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
   allErrs := allErrs ++ (← checkForbidden `Libc ["Tests", "Logic", "Spec"])
   -- 4b. Compiled musl C library (`Musl.All`) is ordinary Core-IR code (0 Kernel/Libc TCB).
   allErrs := allErrs ++ (← checkForbidden `Musl.All ["Semantics", "Libc", "Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Musl.Glibc ["Semantics", "Libc", "Tests", "Logic", "Spec"])
   -- 5. Per-project barrier rules:
   for proj in projects do
     let pName := Name.mkSimple proj
@@ -210,8 +211,35 @@ private def runCheckTcb (project : String) : IO UInt32 := do
       IO.eprintln s!"[check-tcb] FAIL: `{thmName}` depends on non-standard axioms: {bad}"
       return 1
 
+/-- Two units complete `struct S` differently and each reads its own member; a third declares the
+first one's `S` again. `linkTUArray` keeps the second unit's record apart and shares the third's. -/
+private def linkLocalRecordsLitmus : Tests.SemanticsLitmus.LitmusCase :=
+  let i32 : Core.CTy := .int .i32
+  let getter (tuId name fld : String) (v : Int) (rec_ : Core.RecordLayout) : Core.TranslationUnit :=
+    let s : Core.Expr := .addrOfLocal "s" (.structTy "S")
+    { tuId := tuId, cFile := tuId, tags := [rec_]
+      fns := [{ sym := ⟨none, name⟩, retTy := i32, params := [], locals := [⟨"s", .structTy "S", true⟩, ⟨"r", i32, false⟩]
+                body := .seq (.store (.fieldAddr s "S" fld) i32 (.intLit .i32 v))
+                  (.seq (.load "r" (.fieldAddr s "S" fld) i32) (.returnStmt (some (.var "r" i32)))) }] }
+  let small : Core.RecordLayout := { tag := "S", isUnion := false, size := 4, align := 4, fields := [⟨"x", 0, i32, none⟩] }
+  let wide : Core.RecordLayout :=
+    { tag := "S", isUnion := false, size := 16, align := 8, fields := [⟨"pad", 0, .int .i64, none⟩, ⟨"y", 8, i32, none⟩] }
+  let call (dst fn : String) : Core.Stmt := .call (some dst) (.addrOfFn ⟨none, fn⟩ i32 [] false) []
+  let mainTu : Core.TranslationUnit :=
+    { tuId := "m.c", cFile := "m.c"
+      fns := [{ sym := ⟨none, "main"⟩, retTy := i32, params := []
+                locals := [⟨"a", i32, false⟩, ⟨"b", i32, false⟩, ⟨"c", i32, false⟩]
+                body := .seq (call "a" "get_a") (.seq (call "b" "get_b") (.seq (call "c" "get_c")
+                  (.returnStmt (some (.binary .add (.binary .add (.var "a" i32) (.var "b" i32) i32) (.var "c" i32) i32))))) }] }
+  let prog := CoreLoader.Macro.linkTUArray
+    #[mainTu, getter "a.c" "get_a" "x" 5 small, getter "b.c" "get_b" "y" 7 wide, getter "c.c" "get_c" "x" 30 small]
+  let res := Tests.Run.runProgram 500 prog ⟨none, "main"⟩ []
+  { name := "Link_same_tag_different_records_stay_local"
+    passed := res == .ok (.int .i32 (BitVec.ofInt 32 42)) && prog.tags.size == 2
+    detail := s!"res = {repr res}, tags = {prog.tags.keys}" }
+
 private def runTestSem : IO UInt32 := do
-  let cases := Tests.SemanticsLitmus.runLitmusSuite
+  let cases := Tests.SemanticsLitmus.runLitmusSuite ++ [linkLocalRecordsLitmus]
   let mut failed : Nat := 0
   for c in cases do
     let tag := if c.passed then "PASS" else "FAIL"
@@ -295,6 +323,29 @@ private def checkTuConstAsserts (tu : Core.TranslationUnit) : List String := Id.
       | _ => pure ()
   return errs
 
+/-- `a` followed by `b` as one archive, as `ld a.a b.a` searches them: a symbol `a` defines is
+taken from `a`, and `b` is searched for the others only. -/
+private def appendArchive (a b : CoreLoader.Macro.LibArchive) : CoreLoader.Macro.LibArchive :=
+  let off := a.tus.size
+  { tus := a.tus ++ b.tus
+    symToTus := b.symToTus.foldl (init := a.symToTus) fun acc sym idxs =>
+      if acc.contains sym then acc else acc.insert sym (idxs.map (· + off))
+    tuRefs := a.tuRefs ++ b.tuRefs }
+
+/-- Load the archives `mods` as one, searched in the order given (`appendArchive`). The units
+of an archive module `M` are the `*.tu` constants under the prefix `M`. -/
+private def loadArchives (mods : List String) : IO (Except String CoreLoader.Macro.LibArchive) := do
+  let mut acc := CoreLoader.Macro.LibArchive.empty
+  for m in mods do
+    match ← CoreLoader.Macro.loadLibArchive m.toName m with
+    | .ok a => acc := appendArchive acc a
+    | .error err => return .error s!"archive `{m}`: {err}"
+  return .ok acc
+
+/-- The libc of a program translated against the host's glibc headers (`tests/sem-diff`, the
+differential corpus): the glibc ABI bridge `Musl.Glibc` in front of the compiled musl. -/
+private def glibcHostArchives : List String := ["Musl.Glibc", "Musl.All"]
+
 /-- Compile and execute one C file with Clang ASan/UBSan (+ `-O2` for non-UB) and compare against `Tests.Run`. -/
 private def runOneDiff (ccCmd : String) (workDir : System.FilePath)
     (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit)
@@ -362,10 +413,10 @@ over forward `tests/sem-diff/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let workDir : System.FilePath := "build/diff-test"
   IO.FS.createDirAll workDir
-  let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+  let muslArch ← match ← loadArchives glibcHostArchives with
     | .ok a => pure a
     | .error err =>
-      IO.eprintln s!"[diff-test] FAIL: failed to load Musl.All archive: {err}"
+      IO.eprintln s!"[diff-test] FAIL: failed to load the libc archives: {err}"
       return 1
   let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
   let mut failed : Nat := 0
@@ -410,10 +461,10 @@ private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
 /-- Batch-evaluate standalone Core-IR JSON translation units (Cerberus, GCC-torture, TCC, …) with
 `Tests.Run`, i.e. on the trusted `Semantics.step`, in a single Lean process, emitting JSON lines. -/
 private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
-  let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+  let muslArch ← match ← loadArchives glibcHostArchives with
     | .ok a => pure a
     | .error err =>
-      IO.eprintln s!"[eval-json-batch] failed to load Musl.All archive: {err}"
+      IO.eprintln s!"[eval-json-batch] failed to load the libc archives: {err}"
       return 1
   let txt ← IO.FS.readFile batchPath
   match Json.parse txt >>= (·.getArr?) with
@@ -557,35 +608,40 @@ private def loadProgramFromIrPath (irPath : System.FilePath)
   let resolvedTUs := archive.resolveForTUs progTUs
   let prog := CoreLoader.Macro.linkTUArray resolvedTUs
   let muslCount := resolvedTUs.size - progTUs.size
-  IO.eprintln s!"[run-curl-worker] Loaded {progTUs.size} + {muslCount} musl TUs ({prog.fns.length} fns, {prog.globals.length} globals)"
+  IO.eprintln s!"[run-curl-worker] Loaded {progTUs.size} + {muslCount} archive TUs ({prog.fns.length} fns, {prog.globals.length} globals)"
   return .ok prog
 
 /-- Persistent `Semantics.step` worker loop serving `oss-proof diff-curl` / `oss-proof run-curl`.
 Supports `--module <Lean.Module>` (loads kernel-verified `.olean` TUs directly from `Projects/*/Code/`
-so execution and proof share the exact same Lean kernel definitions) or `--ir <path>` for JSON dirs. -/
+so execution and proof share the exact same Lean kernel definitions) or `--ir <path>` for JSON dirs.
+The program is linked like `cc prog.o -lA -lB -lc`: every `--lib <Lean.Module>` is an archive of
+compiled units searched on demand in the order given, and `Musl.All` comes last. curl-core takes
+`--lib Mbedtls.All --lib Zlib.All --lib Libpsl.All`; a program translated against glibc headers
+takes `--lib Musl.Glibc`. -/
 private def runCurlWorker (args : List String) : IO UInt32 := do
-  let rec parseOpts (ir? mod? pfx? : Option String) (maxStack : Nat) :
-      List String → Except String (Option String × Option String × Option String × Nat)
+  let rec parseOpts (ir? mod? pfx? : Option String) (libs : List String) (maxStack : Nat) :
+      List String → Except String (Option String × Option String × Option String × List String × Nat)
     | [] =>
-      if mod?.isSome || ir?.isSome then .ok (ir?, mod?, pfx?, maxStack)
+      if mod?.isSome || ir?.isSome then .ok (ir?, mod?, pfx?, libs, maxStack)
       else .error "missing required --module <Lean.Module> or --ir <path>"
-    | "--ir" :: p :: rest => parseOpts (some p) mod? pfx? maxStack rest
-    | "--module" :: m :: rest => parseOpts ir? (some m) pfx? maxStack rest
-    | "--code-prefix" :: p :: rest => parseOpts ir? mod? (some p) maxStack rest
+    | "--ir" :: p :: rest => parseOpts (some p) mod? pfx? libs maxStack rest
+    | "--module" :: m :: rest => parseOpts ir? (some m) pfx? libs maxStack rest
+    | "--code-prefix" :: p :: rest => parseOpts ir? mod? (some p) libs maxStack rest
+    | "--lib" :: m :: rest => parseOpts ir? mod? pfx? (libs ++ [m]) maxStack rest
     | "--max-stack" :: n :: rest =>
       match n.toNat? with
-      | some v => parseOpts ir? mod? pfx? v rest
+      | some v => parseOpts ir? mod? pfx? libs v rest
       | none => .error s!"invalid --max-stack: {n}"
     | other :: _ => .error s!"unknown option: {other}"
-  match parseOpts none none none 256 args with
+  match parseOpts none none none [] 256 args with
   | .error err =>
     IO.eprintln s!"[run-curl-worker] {err}"
     return 2
-  | .ok (ir?, mod?, pfx?, maxStack) =>
-    let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+  | .ok (ir?, mod?, pfx?, libs, maxStack) =>
+    let muslArch ← match ← loadArchives (libs ++ ["Musl.All"]) with
       | .ok a => pure a
       | .error err =>
-        IO.eprintln s!"[run-curl-worker] failed to load Musl.All archive: {err}"
+        IO.eprintln s!"[run-curl-worker] failed to load the library archives: {err}"
         return 1
     let progRes ← match mod?, ir? with
       | some modStr, _ =>
@@ -607,7 +663,7 @@ private def runCurlWorker (args : List String) : IO UInt32 := do
         IO.eprintln s!"[run-curl-worker] prepareProgram failed: {err}"
         return 1
       | .ok pp =>
-        Tests.IoOracle.runWorkerLoop pp
+        Tests.IoOracle.runWorkerLoop pp ((← IO.getEnv "CPROOF_UB_TRACE").isSome)
 
 /-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
 Runs Rust unit tests (`-D warnings`), opaque-barrier audit, operational UB Litmus suite,

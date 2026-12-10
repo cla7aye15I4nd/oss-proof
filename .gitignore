@@ -6,3 +6,6 @@ __pycache__/
 .worktrees/
 lean/Projects/Curl/Code/All/
 lean/Projects/Curl/Code/All.lean
+lean/Mbedtls/
+lean/Zlib/
+lean/Libpsl/

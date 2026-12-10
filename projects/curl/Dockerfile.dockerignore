@@ -5,3 +5,6 @@
 !tools/src
 !projects/musl/musl-ub.patch
 !projects/curl/curl-core.cfg
+!projects/mbedtls/mbedtls.cfg
+!projects/zlib/zlib.cfg
+!projects/libpsl/libpsl.cfg

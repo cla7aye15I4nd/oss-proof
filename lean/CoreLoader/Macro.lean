@@ -601,15 +601,116 @@ def loadLibArchive (modName : Name) (codePrefix : String) : IO (Except String Li
       tuRefs := tuRefs.push (collectTuGlobalRefs tu)
     return .ok { tus, symToTus, tuRefs }
 
+/-! ## Record types are local to a translation unit
+
+A C record type has no linkage: two units may complete one tag differently (mbedTLS declares a
+`psa_global_data_t` in two files; its `MBEDTLS_PRIVATE` members are named differently inside and
+outside the library; musl's public `struct _IO_FILE { char __x; }` stands for the real one).
+`Core.Program.tags` is one environment by tag name, so the linker gives a unit's record a name of
+its own when it differs from the record already linked under that tag, and rewrites the unit to
+that name. Only objects have a layout: the pointee of a pointer type keeps its C tag, so a
+function type whose parameters point to such a record is the same type in every unit. -/
+
+private abbrev TagRenaming := Std.TreeMap String String
+
+private def TagRenaming.tag (ren : TagRenaming) (t : String) : String := (ren[t]?).getD t
+
+/-- A value of this type holds, not behind a pointer, a record that `ren` renames. -/
+private partial def embedsRenamed (ren : TagRenaming) : CTy → Bool
+  | .structTy t | .unionTy t => ren.contains t
+  | .array t _ | .const_ t => embedsRenamed ren t
+  | _ => false
+
+private partial def renTy (ren : TagRenaming) : CTy → CTy
+  | .structTy t => .structTy (ren.tag t)
+  | .unionTy t => .unionTy (ren.tag t)
+  | .array t n => .array (renTy ren t) n
+  | .const_ t => .const_ (renTy ren t)
+  | .fnPtr r ps va => .fnPtr (renTy ren r) (ps.map (renTy ren)) va
+  | t => t
+
+private partial def renExpr (ren : TagRenaming) : Core.Expr → Core.Expr
+  | .var n t => .var n (renTy ren t)
+  | .addrOfLocal n t => .addrOfLocal n (renTy ren t)
+  | .addrOfGlobal s t => .addrOfGlobal s (renTy ren t)
+  | .addrOfFn s r ps va => .addrOfFn s (renTy ren r) (ps.map (renTy ren)) va
+  | .unary op a t => .unary op (renExpr ren a) (renTy ren t)
+  | .binary op l r t => .binary op (renExpr ren l) (renExpr ren r) (renTy ren t)
+  | .ptrAdd b et i => .ptrAdd (renExpr ren b) (renTy ren et) (renExpr ren i)
+  | .ptrDiff l r et => .ptrDiff (renExpr ren l) (renExpr ren r) (renTy ren et)
+  | .fieldAddr b tag fld => .fieldAddr (renExpr ren b) (ren.tag tag) fld
+  | .cast t a => .cast (renTy ren t) (renExpr ren a)
+  | .vaArg ap t => .vaArg (renExpr ren ap) (renTy ren t)
+  | e => e
+
+private def renDecl (ren : TagRenaming) (d : Core.LocalDecl) : Core.LocalDecl :=
+  { d with ty := renTy ren d.ty }
+
+private partial def renStmt (ren : TagRenaming) : Core.Stmt → Core.Stmt
+  | .seq a b => .seq (renStmt ren a) (renStmt ren b)
+  | .scope ds b => .scope (ds.map (renDecl ren)) (renStmt ren b)
+  | .setLocal n e => .setLocal n (renExpr ren e)
+  | .load d a t => .load d (renExpr ren a) (renTy ren t)
+  | .store a t v => .store (renExpr ren a) (renTy ren t) (renExpr ren v)
+  | .loadBitfield d b tag fld => .loadBitfield d (renExpr ren b) (ren.tag tag) fld
+  | .storeBitfield b tag fld v => .storeBitfield (renExpr ren b) (ren.tag tag) fld (renExpr ren v)
+  | .call d c as => .call d (renExpr ren c) (as.map (renExpr ren))
+  | .ifElse c t e => .ifElse (renExpr ren c) (renStmt ren t) (renStmt ren e)
+  | .switchStmt c cs => .switchStmt (renExpr ren c) (renStmt ren cs)
+  | .switchCase v b n => .switchCase v (renStmt ren b) (renStmt ren n)
+  | .whileLoop c b => .whileLoop (renExpr ren c) (renStmt ren b)
+  | .labelStmt l b => .labelStmt l (renStmt ren b)
+  | .returnStmt v => .returnStmt (v.map (renExpr ren))
+  | s => s
+
+private partial def renInit (ren : TagRenaming) : GlobalInit → GlobalInit
+  | .expr e => .expr (renExpr ren e)
+  | .cons h t => .cons (renInit ren h) (renInit ren t)
+  | .unionField f v => .unionField f (renInit ren v)
+  | g => g
+
+/-- The records of `tu` (unit number `idx` of the link) that are not the records `tags` already
+holds under their tags, each with its own name: those that differ, and those that hold one of
+them by value. -/
+private def localRecords (tags : Core.TypeEnv) (idx : Nat) (tu : TranslationUnit) :
+    TagRenaming := Id.run do
+  let own (t : String) : String := s!"{t}@{idx}.{tu.tuId}"
+  let mut ren : TagRenaming := {}
+  for r in tu.tags do
+    if (tags[r.tag]?).any (· != r) then ren := ren.insert r.tag (own r.tag)
+  let mut grew := !ren.isEmpty
+  while grew do
+    grew := false
+    for r in tu.tags do
+      if !ren.contains r.tag && r.fields.any (fun f => embedsRenamed ren f.ty) then
+        ren := ren.insert r.tag (own r.tag)
+        grew := true
+  return ren
+
+private def renTU (ren : TagRenaming) (tu : TranslationUnit) : TranslationUnit :=
+  { tu with
+    tags := tu.tags.map fun r =>
+      { r with tag := ren.tag r.tag, fields := r.fields.map fun f => { f with ty := renTy ren f.ty } }
+    globals := tu.globals.map fun g =>
+      { g with ty := renTy ren g.ty, init? := g.init?.map (renInit ren) }
+    fns := tu.fns.map fun f =>
+      { f with retTy := renTy ren f.retTy, params := f.params.map fun p => (p.1, renTy ren p.2)
+               locals := f.locals.map (renDecl ren), body := renStmt ren f.body }
+    extProtos := tu.extProtos.map fun p =>
+      { p with retTy := renTy ren p.retTy, params := p.params.map (renTy ren) } }
+
 /-- Link an array of `TranslationUnit`s into a `Core.Program`, giving earlier TUs priority on
-symbols and preferring initialized globals over tentative declarations. -/
+symbols and preferring initialized globals over tentative declarations. A unit's records that
+differ from the ones linked before it stay its own (`localRecords`). -/
 def linkTUArray (tus : Array TranslationUnit) : Core.Program := Id.run do
   let mut tags : Core.TypeEnv := {}
   let mut globalsMap : Std.TreeMap Core.SymRef Core.GlobalDef := {}
   let mut fnsArr : Array Core.FnDef := #[]
   let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
   let mut extProtosArr : Array Core.FnProto := #[]
-  for tu in tus do
+  for tu0 in tus, idx in [0:tus.size] do
+    let ren := localRecords tags idx tu0
+    let tu := if ren.isEmpty then tu0 else renTU ren tu0
     for r in tu.tags do
       tags := tags.insertIfNew r.tag r
     for g in tu.globals do

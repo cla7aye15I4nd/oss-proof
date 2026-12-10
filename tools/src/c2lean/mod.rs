@@ -24,7 +24,8 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clang_ast::{load_ast, offsetof_args};
+use clang_ast::{erase_noop_asm, load_ast, offsetof_args};
+pub use emit_lean::wrap_core_json_as_lean;
 
 #[derive(Debug, Default)]
 struct CliArgs {
@@ -186,7 +187,8 @@ fn run(args: CliArgs) -> Result<(), String> {
     }
     clang_extra.extend(args.extra);
 
-    let ast = load_ast(&args.clang, &clang_extra, &c_file)?;
+    let mut ast = load_ast(&args.clang, &clang_extra, &c_file)?;
+    erase_noop_asm(&args.clang, &clang_extra, &c_file, &mut ast);
     let includes = emit_core::extract_active_includes(&args.clang, &clang_extra, &c_file)?;
     let layouts = emit_core::extract_record_layouts(&args.clang, &clang_extra, &c_file);
     let offsetofs = offsetof_args(&args.clang, &clang_extra, &c_file, &ast);
