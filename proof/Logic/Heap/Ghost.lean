@@ -195,12 +195,13 @@ def ownFrag (h : Heaplet) : IProp GF := fragAt (CGS.γ (GF := GF)) h
 /-- One frame of the call stack pushed by the proof: the right to pop it. -/
 def frameTok : IProp GF := fragAt (CGS.γf (GF := GF)) (Heaplet.ofStackFuel 1)
 
-/-- State interpretation: some heaplet holds in the machine state, no signal handler is
-installed or running, the frames counted under `γf` are on the stack, and every string literal
-of `prog` is live in `σ.m.strPool`. -/
+/-- State interpretation: some heaplet holds in the machine state alongside the permanent
+read-only `const` global frame `hRo`, no signal handler is installed or running, the frames
+counted under `γf` are on the stack, and every string literal of `prog` is live in `σ.m.strPool`. -/
 def stInterp {prog : Program} (σ : CState prog) : IProp GF :=
-  iprop(∃ H D : Heaplet, ownAuth H ∗ authAt (CGS.γf (GF := GF)) D ∗
-    ⌜Heaplet.Holds σ.g σ.m H ∧ NoSig σ.os ∧ D.stackFuel ≤ σ.m.stackDepth ∧
+  iprop(∃ H D hRo : Heaplet, ownAuth H ∗ authAt (CGS.γf (GF := GF)) D ∗
+    ⌜Heaplet.compat H hRo ∧ Heaplet.Holds σ.g σ.m (Heaplet.op H hRo) ∧
+      RoGlobalsHeld prog hRo ∧ NoSig σ.os ∧ D.stackFuel ≤ σ.m.stackDepth ∧
       Eval.StaticInitOk prog σ.m⌝)
 
 /-- An assertion of the first-order logic (`Heaplet → Prop`) as an Iris proposition. -/
@@ -223,10 +224,39 @@ theorem stateInterp_eq {prog : Program} (σ : CState prog) (ns : Nat) (obs : Lis
 theorem stInterp_noSig {prog : Program} (σ : CState prog) :
     stInterp (GF := GF) σ ⊢ iprop(⌜NoSig σ.os⌝ ∗ stInterp σ) := by
   unfold stInterp
-  iintro ⟨%H, %D, Ha, Hd, %h⟩
+  iintro ⟨%H, %D, %hRo, Ha, Hd, %h⟩
   isplitr
-  · ipureintro; exact h.2.1
-  · iexists H, D; iframe; ipureintro; exact h
+  · ipureintro; exact h.2.2.2.1
+  · iexists H, D, hRo; iframe; ipureintro; exact h
+
+/-- Every `const` array global `g ∈ prog.globals` with pure byte initializer `ubs` is permanently
+live and readable in every state satisfying `stInterp`. -/
+theorem stInterp_roGlobal {prog : Program} {g : GlobalDef} {ubs : List UInt8}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hubs : evalPureConstBytes prog.tags g = some ubs) (σ : CState prog) :
+    stInterp (GF := GF) σ ⊢
+      iprop(⌜∃ (b : BlockId) (gty : CTy) (blk : Block),
+        σ.g[g.sym]? = some (b, gty) ∧ σ.m.blocks b = some blk ∧
+        blk.size = max 1 (sizeofTy prog.tags g.ty) ∧ blk.perm = .ro ∧
+        blk.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧
+        ubs.length ≤ blk.size ∧
+        ∀ i (hi : i < ubs.length), blk.bytes i = .byte (ubs[i]'hi)⌝) := by
+  unfold stInterp
+  iintro ⟨%H, %D, %hRo, -, -, %hσ⟩
+  ipureintro
+  rcases hσ with ⟨hcH, hholds, hRoHeld, _, _, _⟩
+  obtain ⟨b, bm, hga, hbm, hsz, hperm, hbase, hlen, hrob⟩ := hRoHeld g hg hgc hgtc ubs hubs
+  have hholds' : Heaplet.Holds σ.g σ.m (Heaplet.op hRo H) := by
+    rwa [Heaplet.op_comm hRo H (Heaplet.compat_symm _ _ hcH)]
+  obtain ⟨gty, hgl⟩ := hholds'.2.2.2.2.2.1 g.sym b (by simp [Heaplet.op, Heaplet.optOp, hga])
+  obtain ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ :=
+    hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, hbm])
+  refine ⟨b, gty, blk, hgl, hblk, hbSz.trans hsz, hbPerm.trans hperm, by rwa [hbBase],
+    by omega, fun i hi => ?_⟩
+  obtain ⟨blk2, hblk2, _, hby⟩ :=
+    hholds'.2.2.2.2.2.2.1 b i (.byte (ubs[i]'hi)) (by simp [Heaplet.op, Heaplet.optOp, hrob i hi])
+  rw [hblk] at hblk2; cases hblk2
+  exact hby
 
 /-- Mint ownership of a read-only string literal `bs ∈ Core.collectProgStrs prog` directly from
 the state interpretation (via `StaticInitOk` and `Heaplet.holds_add_roStr`). -/
@@ -235,15 +265,19 @@ theorem stInterp_alloc_roStr {prog : Program} (bs : List UInt8)
     stInterp (GF := GF) σ ⊢
       iprop(|==> ∃ b : Nat, ownFrag (Heaplet.ofRoStr b bs) ∗ stInterp σ) := by
   unfold stInterp ownAuth ownFrag
-  iintro ⟨%H, %D, Ha, Hd, %hσ⟩
-  obtain ⟨b, hro⟩ := hσ.2.2.2 bs hbs
-  obtain ⟨hc, hholds'⟩ := Heaplet.holds_add_roStr hσ.1 hro
-  imod at_alloc _ H (Heaplet.ofRoStr b bs) hc $$ Ha with ⟨Ha, Hf⟩
+  iintro ⟨%H, %D, %hRo, Ha, Hd, %hσ⟩
+  rcases hσ with ⟨hcH, hholds, hRoHeld, hns, hsd, hstat⟩
+  obtain ⟨b, hro⟩ := hstat bs hbs
+  obtain ⟨hcAll, hholds'⟩ := Heaplet.holds_add_roStr hholds hro
+  obtain ⟨hc1, hc2⟩ := PcmR.compat_assoc_rev (H := Heaplet) hcH hcAll
+  imod at_alloc _ H (Heaplet.ofRoStr b bs) hc1 $$ Ha with ⟨Ha, Hf⟩
   imodintro
   iexists b
   isplitl [Hf]; · iexact Hf
-  iexists (Heaplet.op (Heaplet.ofRoStr b bs) H), D
-  iframe; ipureintro; exact ⟨hholds', hσ.2.1, hσ.2.2.1, hσ.2.2.2⟩
+  iexists (Heaplet.op (Heaplet.ofRoStr b bs) H), D, hRo
+  iframe; ipureintro
+  refine ⟨hc2, ?_, hRoHeld, hns, hsd, hstat⟩
+  rwa [Heaplet.op_assoc _ _ _ hc1 hc2]
 
 /-! ## Fragments -/
 
@@ -305,17 +339,26 @@ theorem stInterp_open {prog : Program} (σ : CState prog) (h : Heaplet) :
           ⌜Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h'))) := by
   unfold stInterp ownAuth ownFrag
-  iintro ⟨⟨%H, %D, Ha, Hd, %hσ⟩, Hf⟩
-  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F, %hF, Hupd⟩
-  obtain ⟨hc, rfl⟩ := hF
-  iexists F
+  iintro ⟨⟨%H, %D, %hRo, Ha, Hd, %hσ⟩, Hf⟩
+  rcases hσ with ⟨hcH, hholds, hRoHeld, hns, hsd, hstat⟩
+  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F0, %hF, Hupd⟩
+  obtain ⟨hc0, rfl⟩ := hF
+  obtain ⟨hcF0Ro, hcHFRo⟩ := Heaplet.compat_assoc h F0 hRo hc0 hcH
+  iexists (Heaplet.op F0 hRo)
   isplitr
-  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩
+  · ipureintro
+    refine ⟨hcHFRo, ?_, hns, hstat⟩
+    rwa [← Heaplet.op_assoc h F0 hRo hc0 hcH]
   iintro %σ' %h' %hσ'
-  imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
+  obtain ⟨hc'F0, hc'All⟩ := PcmR.compat_assoc_rev (H := Heaplet) hcF0Ro hσ'.1.1
+  imod Hupd $$ %h' %hc'F0 with ⟨Ha, Hf⟩
   imodintro
   iframe
-  ipureintro; exact ⟨hσ'.1.2.1, hσ'.1.2.2.1, Nat.le_trans hσ.2.2.1 hσ'.2, hσ'.1.2.2.2⟩
+  iexists hRo
+  ipureintro
+  refine ⟨hc'All, ?_, hRoHeld, hσ'.1.2.2.1, Nat.le_trans hsd hσ'.2, hσ'.1.2.2.2⟩
+  rw [Heaplet.op_assoc h' F0 hRo hc'F0 hc'All]
+  exact hσ'.1.2.1
 
 /-- **A step that pushes a frame**: as `stInterp_open`, and a `frameTok` is minted. -/
 theorem stInterp_push {prog : Program} (σ : CState prog) (h : Heaplet) :
@@ -325,23 +368,29 @@ theorem stInterp_push {prog : Program} (σ : CState prog) (h : Heaplet) :
           ⌜Opened σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h' ∗ frameTok))) := by
   unfold stInterp ownAuth ownFrag frameTok
-  iintro ⟨⟨%H, %D, Ha, Hd, %hσ⟩, Hf⟩
-  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F, %hF, Hupd⟩
-  obtain ⟨hc, rfl⟩ := hF
-  iexists F
+  iintro ⟨⟨%H, %D, %hRo, Ha, Hd, %hσ⟩, Hf⟩
+  rcases hσ with ⟨hcH, hholds, hRoHeld, hns, hsd, hstat⟩
+  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F0, %hF, Hupd⟩
+  obtain ⟨hc0, rfl⟩ := hF
+  obtain ⟨hcF0Ro, hcHFRo⟩ := Heaplet.compat_assoc h F0 hRo hc0 hcH
+  iexists (Heaplet.op F0 hRo)
   isplitr
-  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩
+  · ipureintro
+    refine ⟨hcHFRo, ?_, hns, hstat⟩
+    rwa [← Heaplet.op_assoc h F0 hRo hc0 hcH]
   iintro %σ' %h' %hσ'
-  imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
+  obtain ⟨hc'F0, hc'All⟩ := PcmR.compat_assoc_rev (H := Heaplet) hcF0Ro hσ'.1.1
+  imod Hupd $$ %h' %hc'F0 with ⟨Ha, Hf⟩
   imod at_alloc _ D (Heaplet.ofStackFuel 1) (compat_ofStackFuel_left 1 D) $$ Hd with ⟨Hd, Ht⟩
   imodintro
   iframe
+  iexists hRo
   ipureintro
-  refine ⟨hσ'.1.2.1, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
-  have h1 := hσ.2.2.1
-  have h2 := hσ'.2
-  simp only [Heaplet.op, Heaplet.ofStackFuel, Heaplet.empty]
-  omega
+  refine ⟨hc'All, ?_, hRoHeld, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
+  · rw [Heaplet.op_assoc h' F0 hRo hc'F0 hc'All]; exact hσ'.1.2.1
+  · have h2 := hσ'.2
+    simp only [Heaplet.op, Heaplet.ofStackFuel, Heaplet.empty]
+    omega
 
 /-- **A step that pops a frame**: `frameTok` shows that the stack depth is positive, and is
 consumed. -/
@@ -352,28 +401,34 @@ theorem stInterp_pop {prog : Program} (σ : CState prog) (h : Heaplet) :
           ⌜Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h'))) := by
   unfold stInterp ownAuth ownFrag frameTok
-  iintro ⟨⟨%H, %D, Ha, Hd, %hσ⟩, Hf, Ht⟩
-  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F, %hF, Hupd⟩
-  obtain ⟨hc, rfl⟩ := hF
+  iintro ⟨⟨%H, %D, %hRo, Ha, Hd, %hσ⟩, Hf, Ht⟩
+  rcases hσ with ⟨hcH, hholds, hRoHeld, hns, hsd, hstat⟩
+  icases at_open _ H h $$ [$Ha $Hf] with ⟨%F0, %hF, Hupd⟩
+  obtain ⟨hc0, rfl⟩ := hF
+  obtain ⟨hcF0Ro, hcHFRo⟩ := Heaplet.compat_assoc h F0 hRo hc0 hcH
   icases at_open _ D (Heaplet.ofStackFuel 1) $$ [$Hd $Ht] with ⟨%E, %hE, Hdupd⟩
   obtain ⟨_, rfl⟩ := hE
   have hD : (Heaplet.op (Heaplet.ofStackFuel 1) E).stackFuel = 1 + E.stackFuel := by
     simp only [Heaplet.op, Heaplet.ofStackFuel, Heaplet.empty]
-  have hpos := hσ.2.2.1
-  rw [hD] at hpos
-  iexists F
+  rw [hD] at hsd
+  iexists (Heaplet.op F0 hRo)
   isplitr
-  · ipureintro; exact ⟨⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩, by omega⟩
+  · ipureintro
+    refine ⟨⟨hcHFRo, ?_, hns, hstat⟩, by omega⟩
+    rwa [← Heaplet.op_assoc h F0 hRo hc0 hcH]
   iintro %σ' %h' %hσ'
-  imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
+  obtain ⟨hc'F0, hc'All⟩ := PcmR.compat_assoc_rev (H := Heaplet) hcF0Ro hσ'.1.1
+  imod Hupd $$ %h' %hc'F0 with ⟨Ha, Hf⟩
   imod Hdupd $$ %Heaplet.empty %(Heaplet.compat_emp_left E) with ⟨Hd, -⟩
   imodintro
   iframe
+  iexists hRo
   ipureintro
-  refine ⟨hσ'.1.2.1, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
-  have h2 := hσ'.2
-  rw [Heaplet.op_emp_left]
-  omega
+  refine ⟨hc'All, ?_, hRoHeld, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
+  · rw [Heaplet.op_assoc h' F0 hRo hc'F0 hc'All]; exact hσ'.1.2.1
+  · have h2 := hσ'.2
+    rw [Heaplet.op_emp_left]
+    omega
 
 end
 

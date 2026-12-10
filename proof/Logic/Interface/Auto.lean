@@ -577,6 +577,246 @@ theorem evalIntBin_u32_bitAnd_mask {m : Nat} (hm : m ≤ 32) (a : Int) :
     PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 65535) = some (.int .u32 (a % 65536)) :=
   evalIntBin_u32_bitAnd_mask (m := 16) (by decide) a
 
+@[c_vc] theorem normInt_i32_bvToInt (bv : BitVec 32) :
+    PureEval.normInt .i32 bv.toInt = bv.toInt := by
+  unfold PureEval.normInt
+  simp only [IntKind.signed, IntKind.bits, ↓reduceIte]
+  exact congrArg BitVec.toInt (BitVec.ofInt_toInt (x := bv))
+
+@[c_vc] theorem evalCast_i32_bvToInt (bv : BitVec 32) :
+    PureEval.evalCast (.int .i32) (.int .i32 bv.toInt) = some (.int .i32 bv.toInt) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_i32_bvToInt]
+
+@[c_vc] theorem bv32_ofInt_toInt (bv : BitVec 32) : BitVec.ofInt 32 bv.toInt = bv :=
+  BitVec.ofInt_toInt
+
+@[c_vc] theorem evalIntBin_i32_bitOr (a b : Int) :
+    PureEval.evalIntBin .bitOr (.int .i32 a) (.int .i32 b) =
+      some (.int .i32 (BitVec.ofInt 32 a ||| BitVec.ofInt 32 b).toInt) := rfl
+
+@[c_vc] theorem evalIntBin_i32_bitXor (a b : Int) :
+    PureEval.evalIntBin .bitXor (.int .i32 a) (.int .i32 b) =
+      some (.int .i32 (BitVec.ofInt 32 a ^^^ BitVec.ofInt 32 b).toInt) := rfl
+
+@[c_vc] theorem evalIntBin_i32_bitAnd (a b : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 b) =
+      some (.int .i32 (BitVec.ofInt 32 a &&& BitVec.ofInt 32 b).toInt) := rfl
+
+theorem bv_toInt_eq_zero_iff {w : Nat} (bv : BitVec w) : bv.toInt = 0 ↔ bv = 0#w := by
+  constructor
+  · intro h
+    have := congrArg (BitVec.ofInt w) h
+    rw [BitVec.ofInt_toInt] at this
+    exact this
+  · rintro rfl; simp
+
+theorem bv32_or_toInt_eq_zero_iff (x y : BitVec 32) :
+    (x ||| y).toInt = 0 ↔ x.toInt = 0 ∧ y.toInt = 0 := by
+  rw [bv_toInt_eq_zero_iff, bv_toInt_eq_zero_iff, bv_toInt_eq_zero_iff]
+  constructor
+  · intro h
+    have hNat : x.toNat ||| y.toNat = 0 := by
+      have := congrArg BitVec.toNat h
+      simpa [BitVec.toNat_or] using this
+    rw [Nat.or_eq_zero_iff] at hNat
+    exact ⟨BitVec.eq_of_toNat_eq (by simpa using hNat.1),
+      BitVec.eq_of_toNat_eq (by simpa using hNat.2)⟩
+  · rintro ⟨rfl, rfl⟩; rfl
+
+theorem bv32_xor_toInt_eq_zero_iff (x y : BitVec 32) :
+    (x ^^^ y).toInt = 0 ↔ x = y := by
+  rw [bv_toInt_eq_zero_iff, BitVec.xor_eq_zero_iff]
+
+theorem bv32_ofInt_eq_iff {x y : Int}
+    (hx1 : -2147483648 ≤ x) (hx2 : x ≤ 2147483647)
+    (hy1 : -2147483648 ≤ y) (hy2 : y ≤ 2147483647) :
+    BitVec.ofInt 32 x = BitVec.ofInt 32 y ↔ x = y := by
+  constructor
+  · intro h
+    have ht := congrArg BitVec.toInt h
+    have hx : (BitVec.ofInt 32 x).toInt = x := normInt_i32_of_bounds hx1 hx2
+    have hy : (BitVec.ofInt 32 y).toInt = y := normInt_i32_of_bounds hy1 hy2
+    omega
+  · rintro rfl; rfl
+
+/-- Signed `i8` interpretation of an unsigned byte `b : UInt8` (`-128 .. 127`). -/
+def u8ToI8 (b : UInt8) : Int :=
+  if b.toNat < 128 then (b.toNat : Int) else (b.toNat : Int) - 256
+
+theorem u8ToI8_bounds (b : UInt8) : -128 ≤ u8ToI8 b ∧ u8ToI8 b ≤ 127 := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  unfold u8ToI8; split <;> omega
+
+theorem u8ToI8_eq_zero_iff (b : UInt8) : u8ToI8 b = 0 ↔ b = 0 := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  constructor
+  · intro h
+    have h0 : b.toNat = 0 := by unfold u8ToI8 at h; split at h <;> omega
+    exact UInt8.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq (by simpa using h0))
+  · rintro rfl; rfl
+
+theorem u8ToI8_inj {a b : UInt8} : u8ToI8 a = u8ToI8 b ↔ a = b := by
+  have ha : a.toNat < 256 := a.toBitVec.isLt
+  have hb : b.toNat < 256 := b.toBitVec.isLt
+  constructor
+  · intro h
+    have hn : a.toNat = b.toNat := by unfold u8ToI8 at h; split at h <;> split at h <;> omega
+    exact UInt8.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hn)
+  · rintro rfl; rfl
+
+@[c_vc] theorem u8ToI8_zero : u8ToI8 0 = 0 := rfl
+
+@[c_vc] theorem normInt_u8_u8ToI8 (b : UInt8) :
+    PureEval.normInt .u8 (u8ToI8 b) = (b.toNat : Int) := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  unfold PureEval.normInt u8ToI8
+  simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte, BitVec.toNat_ofInt]
+  split
+  · have hmod : (b.toNat : Int) % ((2 ^ 8 : Nat) : Int) = (b.toNat : Int) :=
+      Int.emod_eq_of_lt (Int.natCast_nonneg _) (by omega)
+    rw [hmod]; omega
+  · have hmod : ((b.toNat : Int) - 256) % ((2 ^ 8 : Nat) : Int) = (b.toNat : Int) := by
+      have h1 : (b.toNat : Int) - 256 = (b.toNat : Int) + (-1) * ((2 ^ 8 : Nat) : Int) := by omega
+      rw [h1, Int.add_mul_emod_self_right, Int.emod_eq_of_lt (Int.natCast_nonneg _) (by omega)]
+    rw [hmod]; omega
+
+@[c_vc] theorem normInt_i8_u8ToI8 (b : UInt8) :
+    PureEval.normInt .i8 (u8ToI8 b) = u8ToI8 b :=
+  normInt_i8_of_bounds (u8ToI8_bounds b).1 (u8ToI8_bounds b).2
+
+@[c_vc] theorem normInt_i8_u8 (b : UInt8) :
+    PureEval.normInt .i8 (b.toNat : Int) = u8ToI8 b := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  unfold PureEval.normInt u8ToI8
+  simp only [IntKind.signed, IntKind.bits, ↓reduceIte, BitVec.toInt_ofInt]
+  change Int.bmod (b.toNat : Int) 256 = _
+  split
+  · exact Int.bmod_eq_of_le (m := 256) (by omega) (by omega)
+  · have h1 : (b.toNat : Int) = ((b.toNat : Int) - 256) + 1 * ((256 : Nat) : Int) := by omega
+    have h2 : (b.toNat : Int).bmod 256 = ((b.toNat : Int) - 256).bmod 256 := by
+      conv => lhs; rw [h1]
+      exact Int.add_mul_bmod_self_right _ _ _
+    rw [h2]
+    exact Int.bmod_eq_of_le (by omega) (by omega)
+
+@[c_vc] theorem evalCast_u8_u8ToI8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .u8) (.int k (u8ToI8 b)) = some (.int .u8 (b.toNat : Int)) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_u8_u8ToI8]
+
+@[c_vc] theorem evalCast_i8_u8ToI8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .i8) (.int k (u8ToI8 b)) = some (.int .i8 (u8ToI8 b)) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_i8_u8ToI8]
+
+@[c_vc] theorem evalCast_i8_u8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .i8) (.int k (b.toNat : Int)) = some (.int .i8 (u8ToI8 b)) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_i8_u8]
+
+@[c_vc] theorem evalCast_u8_u8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .u8) (.int k (b.toNat : Int)) = some (.int .u8 (b.toNat : Int)) := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  exact evalCast_u8_of_bounds (Int.natCast_nonneg _) (by omega)
+
+@[c_vc] theorem evalCast_i32_u8ToI8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .i32) (.int k (u8ToI8 b)) = some (.int .i32 (u8ToI8 b)) := by
+  have hb := u8ToI8_bounds b
+  exact evalCast_i32_of_int (by omega) (by omega)
+
+@[c_vc] theorem evalCast_i32_u8 (k : IntKind) (b : UInt8) :
+    PureEval.evalCast (.int .i32) (.int k (b.toNat : Int)) = some (.int .i32 (b.toNat : Int)) := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  exact evalCast_i32_of_int (by omega) (by omega)
+
+@[c_vc] theorem u8_ofNat_bv8_u8ToI8 (b : UInt8) :
+    UInt8.ofNat (BitVec.ofInt 8 (u8ToI8 b)).toNat = b := by
+  have h : ((BitVec.ofInt 8 (u8ToI8 b)).toNat : Int) = (b.toNat : Int) := normInt_u8_u8ToI8 b
+  have hNat : (BitVec.ofInt 8 (u8ToI8 b)).toNat = b.toNat := Int.ofNat.inj h
+  rw [hNat]
+  exact UInt8.ofNat_toNat
+
+@[c_vc] theorem u8_ofNat_bv8_u8 (b : UInt8) :
+    UInt8.ofNat (BitVec.ofInt 8 (b.toNat : Int)).toNat = b := by
+  have hlt : b.toNat < 256 := b.toBitVec.isLt
+  have hNat : (BitVec.ofInt 8 (b.toNat : Int)).toNat = b.toNat := by
+    rw [BitVec.toNat_ofInt, Int.emod_eq_of_lt (Int.natCast_nonneg _) (by omega), Int.toNat_natCast]
+  rw [hNat]
+  exact UInt8.ofNat_toNat
+
+@[c_vc] theorem getElem?_map_some {bs : List UInt8} {i : Nat} (hi : i < bs.length) :
+    (bs.map some)[i]? = some (some (bs[i]'hi)) := by
+  simp [hi]
+
+@[c_vc] theorem getElem?_cstr_gen {s : List UInt8} {i : Nat} (hi : i ≤ s.length) :
+    (s.map some ++ [some (0 : UInt8)])[i]? = some (some (s.getD i 0)) := by
+  by_cases hlt : i < s.length
+  · rw [List.getElem?_append_left (by simp [hlt]), List.getElem?_eq_getElem (by simp [hlt])]
+    simp [List.getD, hlt]
+  · have heq : i = s.length := by omega
+    subst heq
+    rw [List.getElem?_append_right (by simp)]
+    simp [List.getD]
+
+theorem cstr_getD_eq_zero_iff {s : List UInt8} (hNoNul : s.all (· != 0) = true)
+    {i : Nat} (hi : i ≤ s.length) :
+    s.getD i 0 = 0 ↔ i = s.length := by
+  by_cases hlt : i < s.length
+  · simp only [List.getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+    have hmem : s[i]'hlt ∈ s := List.getElem_mem hlt
+    have hne : (s[i]'hlt != 0) = true := (List.all_eq_true.mp hNoNul) _ hmem
+    have hne' : s[i]'hlt ≠ 0 := bne_iff_ne.mp hne
+    exact ⟨fun h => False.elim (hne' h), fun h => by omega⟩
+  · have heq : i = s.length := by omega
+    subst heq; simp [List.getD]
+
+/-- Constant-time XOR/OR step: `m ||| (u8ToI8 c1 ^^^ u8ToI8 c2) = 0 ↔ m = 0 ∧ c1 = c2`. -/
+theorem bv32_match_step_eq_zero_iff (m : BitVec 32) (c1 c2 : UInt8) :
+    (m ||| (BitVec.ofInt 32 (u8ToI8 c1) ^^^ BitVec.ofInt 32 (u8ToI8 c2))) = 0 ↔
+      m = 0 ∧ c1 = c2 := by
+  have hz : (0 : BitVec 32) = 0#32 := rfl
+  rw [hz, ← bv_toInt_eq_zero_iff, bv32_or_toInt_eq_zero_iff, bv_toInt_eq_zero_iff,
+    bv32_xor_toInt_eq_zero_iff]
+  constructor
+  · rintro ⟨hm0, hx⟩
+    have hb1 := u8ToI8_bounds c1; have hb2 := u8ToI8_bounds c2
+    exact ⟨hm0, u8ToI8_inj.mp ((bv32_ofInt_eq_iff (by omega) (by omega) (by omega) (by omega)).mp hx)⟩
+  · rintro ⟨hm0, rfl⟩; exact ⟨hm0, rfl⟩
+
+/-- Extensionality for two NUL-free byte lists that agree up to `i` and both hit NUL at `i`. -/
+theorem cstr_prefix_ext {s1 s2 : List UInt8}
+    (hnn1 : s1.all (· != 0) = true) (hnn2 : s2.all (· != 0) = true)
+    {i : Nat} (hi1 : i ≤ s1.length) (hi2 : i ≤ s2.length)
+    (hpre : ∀ j < i, s1.getD j 0 = s2.getD j 0)
+    (hz1 : s1.getD i 0 = 0) (hz2 : s2.getD i 0 = 0) : s1 = s2 := by
+  have heq1 : i = s1.length := (cstr_getD_eq_zero_iff hnn1 hi1).mp hz1
+  have heq2 : i = s2.length := (cstr_getD_eq_zero_iff hnn2 hi2).mp hz2
+  exact List.ext_getElem (by omega) fun j hj1 hj2 => by
+    have := hpre j (by omega); simpa [List.getD, hj1, hj2] using this
+
+/-- Byte-by-byte mapped prefix step on a destination byte slice `dstBs`. -/
+theorem cstr_slice_set_step (f : UInt8 → UInt8) (dstBs : List (Option UInt8)) (s : List UInt8)
+    {k : Nat} (hk : k ≤ s.length) (hkl : k < dstBs.length) :
+    let cur := ((s ++ [0]).take k).map (fun c => some (f c)) ++ dstBs.drop k
+    cur.take k ++ [some (f (s.getD k 0))] ++ cur.drop (k + 1) =
+      ((s ++ [0]).take (k + 1)).map (fun c => some (f c)) ++ dstBs.drop (k + 1) := by
+  intro cur
+  have h1 : (((s ++ [0]).take k).map (fun c => some (f c))).length = k := by simp; omega
+  have htk : cur.take k = ((s ++ [0]).take k).map (fun c => some (f c)) := by
+    rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
+  have hdr : cur.drop (k + 1) = dstBs.drop (k + 1) := by
+    rw [List.drop_append, List.drop_of_length_le (by omega), List.nil_append, List.drop_drop, h1]
+    congr 1; omega
+  have hget : (s ++ [0])[k]? = some (s.getD k 0) := by
+    by_cases hlt : k < s.length
+    · simp [List.getElem?_append_left hlt, List.getD, hlt]
+    · have : k = s.length := by omega
+      subst this; simp [List.getD]
+  have htk1 : (s ++ [0]).take (k + 1) = (s ++ [0]).take k ++ [s.getD k 0] := by
+    rw [List.take_add_one, hget]; simp
+  rw [htk, hdr, htk1, List.map_append]; simp [List.append_assoc]
+
 @[c_vc] theorem evalPtrAdd_byte (tags : TypeEnv) {b lo hi : Nat} {off idx : Int}
     (h0 : 0 ≤ off + idx) (h63 : off + idx < 2 ^ 63)
     (hlo : lo ≤ (off + idx).toNat) (hhi : (off + idx).toNat ≤ hi) :

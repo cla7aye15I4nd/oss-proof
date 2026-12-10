@@ -288,6 +288,10 @@ def fnHolds (prog : Program) (ext : ExtFn) (fn : FnDef) (S : FnSpec GF) : IProp 
     ⌜c.fnSym = fn.sym ∧ c.retTy = fn.retTy ∧ ArgsOk fn args⌝ -∗ S.pre args -∗
     wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) [] (fnPost prog c (S.post args)))
 
+instance fnHolds_persistent {fn : FnDef} {S : FnSpec GF} :
+    Persistent (fnHolds (GF := GF) prog ext fn S) := by
+  unfold fnHolds; infer_instance
+
 /-- `fnHolds` from a proof of the body in every return context. -/
 theorem fnHolds_intro {fn : FnDef} {S : FnSpec GF}
     (h : ∀ (args : List AbsVal) (c : Frame), c.fnSym = fn.sym → c.retTy = fn.retTy →

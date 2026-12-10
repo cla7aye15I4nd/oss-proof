@@ -152,6 +152,48 @@ theorem wpA_store_field {base val : Expr} {tag fld : String} {fty : CTy} {b : Na
       · ipureintro; exact hfl
       · iexact Hp'
 
+/-- Two separated `fieldPt`s for the same struct field cannot live at the same `(block, offset)`. -/
+theorem fieldPt_ne_addr {tags : TypeEnv} {b1 b2 : Nat} {off1 off2 : Int} {lo1 hi1 lo2 hi2 : Nat}
+    {tag fld : String} {fty : CTy} {v1? v2? : Option AbsVal} :
+    iprop(fieldPt (GF := GF) tags b1 off1 lo1 hi1 tag fld fty v1? ∗
+        fieldPt tags b2 off2 lo2 hi2 tag fld fty v2?)
+    ⊢ iprop(⌜b1 ≠ b2 ∨ off1 ≠ off2⌝ ∗
+        fieldPt tags b1 off1 lo1 hi1 tag fld fty v1? ∗
+        fieldPt tags b2 off2 lo2 hi2 tag fld fty v2?) := by
+  unfold fieldPt
+  iintro ⟨⟨%fl1, %hf1, Hp1⟩, ⟨%fl2, %hf2, Hp2⟩⟩
+  have hflEq : fl1 = fl2 := by
+    have h1 := hf1.1; have h2 := hf2.1
+    rw [h1] at h2; cases h2; rfl
+  subst hflEq
+  ihave %hne : ⌜b1 ≠ b2 ∨ off1 ≠ off2⌝ $$ [Hp1 Hp2]
+  · ihave Hsep : lift (@Logic.Interface.IProp.sep Heaplet _
+        (c99PointsTo tags b1 ((off1.toNat + fl1.offset : Nat) : Int) fty v1?)
+        (c99PointsTo tags b2 ((off2.toNat + fl1.offset : Nat) : Int) fty v2?)) $$ [Hp1 Hp2]
+    · iapply (lift_sep _ _).mpr; iframe
+    unfold lift
+    icases Hsep with ⟨%_, %hsep, -⟩
+    ipureintro
+    rcases hsep with ⟨h1, h2, hc, rfl, ⟨_, hsz1, bm1, bs1, hlen1, _, _, _, _, rfl⟩,
+      ⟨_, _, bm2, bs2, hlen2, _, _, _, _, rfl⟩⟩
+    by_cases h : b1 = b2 ∧ off1 = off2
+    · obtain ⟨rfl, rfl⟩ := h
+      have hpos : 0 < bs1.length := by omega
+      have hpos2 : 0 < bs2.length := by omega
+      have hc0 := hc.1 (b1, off1.toNat + fl1.offset)
+      simp only [Heaplet.ofBytes, Int.toNat_natCast, beq_self_eq_true, _root_.true_and] at hc0
+      simp only [show off1.toNat + fl1.offset < off1.toNat + fl1.offset + bs1.length by omega,
+        show off1.toNat + fl1.offset < off1.toNat + fl1.offset + bs2.length by omega,
+        Nat.le_refl, Nat.sub_self, List.getElem?_eq_getElem hpos, List.getElem?_eq_getElem hpos2,
+        and_self, ↓reduceIte, reduceCtorEq, or_self] at hc0
+    · exact Classical.not_and_iff_not_or_not.mp h
+  isplitr; · (ipureintro; exact hne)
+  isplitl [Hp1]
+  · iexists fl1; isplitr; · (ipureintro; exact hf1)
+    iexact Hp1
+  · iexists fl1; isplitr; · (ipureintro; exact hf2)
+    iexact Hp2
+
 end
 
 end Logic

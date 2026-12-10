@@ -104,8 +104,11 @@ frame the thread starts in. The postcondition is an assertion over heaplets: on 
 exited state it holds of a fragment of a heaplet that holds in that state, so a fact about the
 final memory follows from it. -/
 theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CState prog)
-    (P : CVal → Heaplet → Prop) (H0 : Heaplet)
-    (hH : Heaplet.Holds σ.g σ.m H0) (hns : NoSig σ.os) (hd : 0 < σ.m.stackDepth)
+    (P : CVal → Heaplet → Prop) (H0 hRo : Heaplet)
+    (hcRo : Heaplet.compat H0 hRo)
+    (hH : Heaplet.Holds σ.g σ.m (Heaplet.op H0 hRo))
+    (hRoHeld : RoGlobalsHeld prog hRo)
+    (hns : NoSig σ.os) (hd : 0 < σ.m.stackDepth)
     (hstat : Eval.StaticInitOk prog σ.m)
     (Hwp : ∀ [CGS HasLC.hasLC GF],
       iprop(ownFrag (GF := GF) H0 ∗ frameTok) ⊢ WP e {{ v, lift (P v) }}) :
@@ -127,7 +130,8 @@ theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CSt
   dsimp only
   isplitl [Ha Hd]
   · unfold stInterp ownAuth authAt
-    iexists H0, Heaplet.ofStackFuel 1; iframe; ipureintro; exact ⟨hH, hns, hd, hstat⟩
+    iexists H0, Heaplet.ofStackFuel 1, hRo; iframe; ipureintro
+    exact ⟨hcRo, hH, hRoHeld, hns, hd, hstat⟩
   isplitl [Hf Ht]
   · iapply BigSepL2.bigSepL2_singleton.mpr
     iapply Hwp

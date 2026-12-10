@@ -150,8 +150,8 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
   · simp [entryState, hpush, hfnLen, allocStackLocals_none_taken hnotaken, guard, Option.bind,
       Pure.pure, fnTys, m1, fr]
   have hglob1 : Eval.GlobalInitOk prog globals m1 := globalInitOk_stackDepth hglob
-  obtain ⟨hGlobs, hGProp, hcGS, hcF, hholdsAll⟩ :=
-    c99InitialGlobals_of_globalInitOk (prog := prog) (globals := globals) (m := m1) (fuel := fuel)
+  obtain ⟨hGlobs, hRo, hGProp, hRoHeld, hcGS, hcF, hcH0Ro, hholdsAll⟩ :=
+    c99InitialGlobals_withRo_of_globalInitOk (prog := prog) (globals := globals) (m := m1) (fuel := fuel)
       (by simp only [m1]; omega) hglob1
   have hspec : c99SpecPred aargs none c.pre (Heaplet.ofStackSnapshot m1) :=
     c99SpecPred_of_entry (m := m) hmapArgs c.pre hpre
@@ -166,7 +166,7 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
     rw [List.take_of_length_le (l := args) (by omega)] at h
     exact h
   have had := c_adequacy (GF := cFunctors) (prog := prog) (ext := ext)
-    (.run fn.body [fr]) ⟨globals, m1, os⟩ (EntryPost (R aargs)) _ hholdsAll hsig
+    (.run fn.body [fr]) ⟨globals, m1, os⟩ (EntryPost (R aargs)) _ hRo hcH0Ro hholdsAll hRoHeld hsig
     (Nat.succ_pos _) hstat
     (by
       intro inst

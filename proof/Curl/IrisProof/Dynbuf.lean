@@ -546,15 +546,13 @@ theorem dyn_nappend_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (
       wp_run
       unfold dynAppendPost; dsimp only [fit] at hBig; simp only [hBig, ↓reduceIte]
       iframe; iright; wp_post
-      have hRel : ((0 : Int) + ((m.data.length : Int) + (add.length : Int)) - 0).toNat =
-          m.data.length + add.length := by omega
       have htk : ((m.data ++ add).map some ++ tailBs).take (m.data.length + add.length) =
           (m.data ++ add).map some := by
         rw [List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
       iapply dynInv_pack_pos (appendOk_wf hwf hFitLe) hCapPos
         (tail := ((m.data ++ add).map some ++ tailBs).drop (m.data.length + add.length + 1))
         (by simp [appendOk, htailLen, cap, fit]; omega)
-      simp only [appendOk, List.length_append, Int.natCast_add, hRel, htk]; iframe
+      simp only [appendOk, List.length_append, Int.natCast_add, htk]; iframe
 
 /-- `CURLcode curlx_dyn_addn(struct dynbuf *s, const void *mem, size_t len)`. -/
 def dynAddnSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)

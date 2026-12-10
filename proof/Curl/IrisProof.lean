@@ -8,11 +8,13 @@ import Curl.IrisProof.ToolMain
 import Curl.IrisProof.Warnless
 import Curl.IrisProof.Strdup
 import Curl.IrisProof.Bufref
+import Curl.IrisProof.Strcase
+import Curl.IrisProof.Llist
 
 /-!
 # Whole-program Iris proofs for `Curl` (`Curl.IrisProof`)
 
-Exports all 48 verified functions (47 `curl` / `libcurl` functions across 8 `curl-core` TUs +
+Exports all 66 verified functions (65 `curl` / `libcurl` functions across 10 `curl-core` TUs +
 1 musl function `explicit_bzero`) on the Iris-based logic (`Logic.Auto`) and assembles
 `Curl.IrisProof.safety : Spec.ContractSafety` directly through `Logic.contractSafety_of_proved`
 (with `Curl.IrisProof.safety_nonvacuous` witnessing that all hypotheses are inhabited on

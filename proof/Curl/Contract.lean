@@ -25,6 +25,8 @@ import Curl.IrisProof
    - `lib/curlx/warnless.c` (all 18 integer conversion / clamping functions)
    - `lib/curlx/strdup.c` (all 4 functions) + `musl/src/string/explicit_bzero.c` (`explicit_bzero`)
    - `lib/bufref.c` (all 7 functions, with higher-order destructor callbacks & `CURL_UNCONST`)
+   - `lib/strcase.c` (all 6 functions, with `const` lookup tables & constant-time `Curl_timestrcmp`)
+   - `lib/llist.c` (all 12 functions, with doubly-linked list segment invariant & higher-order destructors)
 
 3. **Remaining unlinked assumptions** (`ToolMainInternalDeps` in `Curl.safety`):
    `errorf`, `globalconf_init`, `operate`, `globalconf_free` — discharged bottom-up as additional
