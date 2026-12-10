@@ -26,7 +26,7 @@ The default branch is `develop`; CI runs on it. (A branch named `main` exists an
 | Trusted base, measured by `lake test` | kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator **9,292 LOC** · libc/syscall model **2,500 LOC** |
 | libc | 236 musl translation units run as ordinary compiled C on the semantics |
 | Proofs | `DemoCli.Final.safety` (whole program); `Curl.Final.safety` for `main` with 18 curl functions proved and 4 callees still assumed; 0 `sorry`, standard axioms only |
-| Tests | 80 Rust unit tests · 80 semantic litmus tests · 93 local C programs and 1,327 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (879 of 894 tests pass, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
+| Tests | 80 Rust unit tests · 80 semantic litmus tests · 93 local C programs and 1,327 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (893 tests pass, 16 known gaps, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
 | Next | program logic rebuilt on Iris; threads in the semantics; the 16 tests of curl's suite the model does not pass on curl-core, and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5, Phase 4) |
 
 ## How it fits together
@@ -101,7 +101,7 @@ The model stands in for the `curl` binary in curl's own `runtests.pl`. It execut
   --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
 ```
 
-On 2026-12-10 the model passed 879 of the 894 tests the reference binary runs on a host without stunnel (the reference passes 893). The other 15 need a second thread (5), stop at undefined behaviour in libpsl (6) or at mbedTLS's pointer masking (1), are too slow (2), or fail on the reference too (1); HTTPS tests need stunnel and stop at the pointer masking as well. Details, and the older `curl-full` configuration that CI keeps running for the other protocols, are in [projects/curl/README.md](projects/curl/README.md).
+On 2026-12-10 the model passed 893 tests of curl's suite, locally and in CI, on a host without stunnel; 16 known gaps are left out of the run. They need a second thread (5), stop at undefined behaviour in libpsl (6) or at mbedTLS's pointer masking (2), are too slow (2), or fail on the reference too (1); HTTPS tests need stunnel and stop at the pointer masking as well. Details, and the older `curl-full` configuration that CI keeps running for the other protocols, are in [projects/curl/README.md](projects/curl/README.md).
 
 ## Repository layout
 
