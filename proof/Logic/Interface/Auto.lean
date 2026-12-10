@@ -34,6 +34,12 @@ open Core
   simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
     normInt_i32_of_bounds hlo hhi]
 
+@[c_vc] theorem evalCast_i32_of_int {k : IntKind} {v : Int}
+    (hlo : -2147483648 ≤ v) (hhi : v ≤ 2147483647) :
+    PureEval.evalCast (.int .i32) (.int k v) = some (.int .i32 v) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_i32_of_bounds hlo hhi]
+
 private theorem usualArith_i32 : IntKind.usualArith .i32 .i32 = .i32 := rfl
 
 @[c_vc] theorem evalIntBin_i32_add {a b : Int}
@@ -56,6 +62,20 @@ private theorem usualArith_i32 : IntKind.usualArith .i32 .i32 = .i32 := rfl
     (ha1 : -2147483648 ≤ a) (ha2 : a ≤ 2147483647)
     (hb1 : -2147483648 ≤ b) (hb2 : b ≤ 2147483647) :
     PureEval.evalIntBin .gt (.int .i32 a) (.int .i32 b) = some (.int .i32 (if a > b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i32,
+    normInt_i32_of_bounds ha1 ha2, normInt_i32_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i32_le {a b : Int}
+    (ha1 : -2147483648 ≤ a) (ha2 : a ≤ 2147483647)
+    (hb1 : -2147483648 ≤ b) (hb2 : b ≤ 2147483647) :
+    PureEval.evalIntBin .le (.int .i32 a) (.int .i32 b) = some (.int .i32 (if a ≤ b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i32,
+    normInt_i32_of_bounds ha1 ha2, normInt_i32_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i32_ge {a b : Int}
+    (ha1 : -2147483648 ≤ a) (ha2 : a ≤ 2147483647)
+    (hb1 : -2147483648 ≤ b) (hb2 : b ≤ 2147483647) :
+    PureEval.evalIntBin .ge (.int .i32 a) (.int .i32 b) = some (.int .i32 (if a ≥ b then 1 else 0)) := by
   simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i32,
     normInt_i32_of_bounds ha1 ha2, normInt_i32_of_bounds hb1 hb2]
 
@@ -135,6 +155,34 @@ private theorem usualArith_i64 : IntKind.usualArith .i64 .i64 = .i64 := rfl
     (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
     (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
     PureEval.evalIntBin .gt (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a > b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i64_le {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .le (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a ≤ b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i64_ge {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .ge (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a ≥ b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i64_eq {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .eq (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a == b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i64_ne {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .ne (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a != b then 1 else 0)) := by
   simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
     normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
 
@@ -310,6 +358,224 @@ private theorem usualArith_u64 : IntKind.usualArith .u64 .u64 = .u64 := rfl
     PureEval.evalCast (.int .u8) (.int k v) = some (.int .u8 v) := by
   simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
     normInt_u8_of_bounds hlo hhi]
+
+@[c_vc] theorem normInt_u16_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 65535) :
+    PureEval.normInt .u16 v = v := by
+  unfold PureEval.normInt
+  simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte]
+  have hNat : (BitVec.ofInt 16 v).toNat = v.toNat := by
+    rw [BitVec.toNat_ofInt]
+    have hmod : v % ((2 ^ 16 : Nat) : Int) = v := Int.emod_eq_of_lt hlo (by omega)
+    rw [hmod]
+  rw [hNat]; omega
+
+@[c_vc] theorem ofIntExact_u16_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 65535) :
+    PureEval.ofIntExact .u16 v = some (.int .u16 v) := by
+  simp [PureEval.ofIntExact, IntKind.signed, normInt_u16_of_bounds hlo hhi]
+
+@[c_vc] theorem evalCast_u16_of_bounds {k : IntKind} {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 65535) :
+    PureEval.evalCast (.int .u16) (.int k v) = some (.int .u16 v) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_u16_of_bounds hlo hhi]
+
+/-! ### Bitwise, Shift & Bool Evaluation Lemmas -/
+
+@[c_vc] theorem int_ofNat_zero : Int.ofNat 0 = (0 : Int) := rfl
+@[c_vc] theorem int_ofNat_one : Int.ofNat 1 = (1 : Int) := rfl
+
+@[c_vc high] theorem evalExpr_bitNot_zero (env : AbsEnv) (ty : CTy) :
+    PureEval.evalExpr env (.unary .bitNot (.intLit .i32 0) ty) = some (.int .i32 (-1)) := rfl
+
+@[c_vc high] theorem evalExpr_bitNot_zero_ofNat (env : AbsEnv) (ty : CTy) :
+    PureEval.evalExpr env (.unary .bitNot (.intLit .i32 (Int.ofNat 0)) ty) =
+      some (.int .i32 (-1)) := rfl
+
+@[c_vc] theorem bitNot_ofInt_32_zero : (~~~(BitVec.ofInt 32 0)).toInt = -1 := rfl
+
+@[c_vc] theorem int_bmod_nat_i32_allOnes :
+    (((2 ^ Core.IntKind.i32.bits - 1 : Nat) : Int).bmod (2 ^ Core.IntKind.i32.bits : Nat)) = -1 := by decide
+
+@[c_vc] theorem int_bmod_int_i32_allOnes :
+    ((2 ^ Core.IntKind.i32.bits - 1 : Int).bmod (2 ^ Core.IntKind.i32.bits : Nat)) = -1 := by decide
+
+@[c_vc] theorem normInt_u8_neg1 : PureEval.normInt .u8 (-1) = 255 := rfl
+@[c_vc] theorem normInt_u16_neg1 : PureEval.normInt .u16 (-1) = 65535 := rfl
+@[c_vc] theorem normInt_u32_neg1 : PureEval.normInt .u32 (-1) = 4294967295 := rfl
+@[c_vc] theorem normInt_u64_neg1 : PureEval.normInt .u64 (-1) = 18446744073709551615 := rfl
+@[c_vc] theorem normInt_i64_u64_max : PureEval.normInt .i64 18446744073709551615 = -1 := rfl
+
+@[c_vc] theorem evalCast_u8_neg1 {k : IntKind} :
+    PureEval.evalCast (.int .u8) (.int k (-1)) = some (.int .u8 255) := rfl
+
+@[c_vc] theorem evalCast_u16_neg1 {k : IntKind} :
+    PureEval.evalCast (.int .u16) (.int k (-1)) = some (.int .u16 65535) := rfl
+
+@[c_vc] theorem evalCast_u32_neg1 {k : IntKind} :
+    PureEval.evalCast (.int .u32) (.int k (-1)) = some (.int .u32 4294967295) := rfl
+
+@[c_vc] theorem evalCast_u64_neg1 {k : IntKind} :
+    PureEval.evalCast (.int .u64) (.int k (-1)) = some (.int .u64 18446744073709551615) := rfl
+
+@[c_vc] theorem evalCast_i64_u64_max {k : IntKind} :
+    PureEval.evalCast (.int .i64) (.int k 18446744073709551615) = some (.int .i64 (-1)) := rfl
+
+@[c_vc] theorem evalCast_bool_of_int (k : IntKind) (v : Int) :
+    PureEval.evalCast .bool (.int k v) = some (.bool (v != 0)) := rfl
+
+@[c_vc] theorem evalCast_bool_bool (b : Bool) :
+    PureEval.evalCast .bool (.bool b) = some (.bool b) := rfl
+
+@[c_vc] theorem isTruthy_bool (b : Bool) : PureEval.isTruthy (.bool b) = some b := rfl
+
+@[c_vc] theorem isTruthy_fnPtr (sym : SymRef) (sig : CTy) :
+    PureEval.isTruthy (.fnPtr sym sig) = some true := rfl
+
+theorem normInt_u64_eq_emod (v : Int) :
+    PureEval.normInt .u64 v = v % 18446744073709551616 := by
+  unfold PureEval.normInt
+  simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte, BitVec.toNat_ofInt]
+  have hnn : 0 ≤ v % ((2 ^ 64 : Nat) : Int) := Int.emod_nonneg v (by decide)
+  have heq : ((2 ^ 64 : Nat) : Int) = 18446744073709551616 := by decide
+  rw [Int.toNat_of_nonneg hnn, heq]
+
+@[c_vc high] theorem evalIntBin_u32_shr_max1 :
+    PureEval.evalIntBin .shr (.int .u32 4294967295) (.int .i32 1) = some (.int .u32 2147483647) := rfl
+
+@[c_vc high] theorem evalIntBin_u64_shr_max1 :
+    PureEval.evalIntBin .shr (.int .u64 18446744073709551615) (.int .i32 1) =
+      some (.int .u64 9223372036854775807) := rfl
+
+@[c_vc] theorem evalIntBin_u32_shr {k2 : IntKind} {a sh : Int}
+    (ha1 : 0 ≤ a) (ha2 : a < 2 ^ 32) (hsh1 : 0 ≤ sh) (hsh2 : sh < 32) :
+    PureEval.evalIntBin .shr (.int .u32 a) (.int k2 sh) =
+      some (.int .u32 ((a.toNat >>> sh.toNat : Nat) : Int)) := by
+  have hNat : (BitVec.ofInt 32 a).toNat = a.toNat := by
+    rw [BitVec.toNat_ofInt]
+    have hmod : a % ((2 ^ 32 : Nat) : Int) = a := Int.emod_eq_of_lt ha1 (by omega)
+    rw [hmod]
+  have hg : guard (f := Option) ((0 ≤ sh && sh < ((32 : Nat) : Int)) = true) = some () := by
+    simp only [guard, pure, Pure.pure, Bool.and_eq_true, decide_eq_true_eq]
+    exact ite_eq_left_iff.mpr (fun h => absurd ⟨hsh1, hsh2⟩ h)
+  change (Option.bind (guard (f := Option) ((0 ≤ sh && sh < ((32 : Nat) : Int)) = true)) fun _ =>
+      some (AbsVal.int .u32 ((BitVec.ofInt 32 a >>> sh.toNat).toNat : Int))) = _
+  rw [hg]
+  simp only [Option.bind, BitVec.toNat_ushiftRight, hNat]
+
+@[c_vc] theorem evalIntBin_u64_shr {k2 : IntKind} {a sh : Int}
+    (ha1 : 0 ≤ a) (ha2 : a < 2 ^ 64) (hsh1 : 0 ≤ sh) (hsh2 : sh < 64) :
+    PureEval.evalIntBin .shr (.int .u64 a) (.int k2 sh) =
+      some (.int .u64 ((a.toNat >>> sh.toNat : Nat) : Int)) := by
+  have hNat : (BitVec.ofInt 64 a).toNat = a.toNat := by
+    rw [BitVec.toNat_ofInt]
+    have hmod : a % ((2 ^ 64 : Nat) : Int) = a := Int.emod_eq_of_lt ha1 (by omega)
+    rw [hmod]
+  have hg : guard (f := Option) ((0 ≤ sh && sh < ((64 : Nat) : Int)) = true) = some () := by
+    simp only [guard, pure, Pure.pure, Bool.and_eq_true, decide_eq_true_eq]
+    exact ite_eq_left_iff.mpr (fun h => absurd ⟨hsh1, hsh2⟩ h)
+  change (Option.bind (guard (f := Option) ((0 ≤ sh && sh < ((64 : Nat) : Int)) = true)) fun _ =>
+      some (AbsVal.int .u64 ((BitVec.ofInt 64 a >>> sh.toNat).toNat : Int))) = _
+  rw [hg]
+  simp only [Option.bind, BitVec.toNat_ushiftRight, hNat]
+
+private theorem emod_pow_of_le {w m : Nat} (hm : m ≤ w) (a : Int) :
+    ((a % ((2 ^ w : Nat) : Int)).toNat % 2 ^ m : Nat) = a % ((2 ^ m : Nat) : Int) := by
+  have hposW : (0 : Int) < ((2 ^ w : Nat) : Int) := Int.ofNat_lt.mpr (Nat.two_pow_pos w)
+  have hnnW : 0 ≤ a % ((2 ^ w : Nat) : Int) := Int.emod_nonneg a (Int.ne_of_gt hposW)
+  have hq : 2 ^ w = 2 ^ m * 2 ^ (w - m) := by rw [← Nat.pow_add, Nat.add_sub_of_le hm]
+  have hdvd : ((2 ^ m : Nat) : Int) ∣ ((2 ^ w : Nat) : Int) := ⟨(2 ^ (w - m) : Nat), by exact_mod_cast hq⟩
+  rw [Int.natCast_emod, Int.toNat_of_nonneg hnnW, Int.emod_emod_of_dvd a hdvd]
+
+private theorem bitVec_ofInt_and_mask_toNat {w m : Nat} (hm : m ≤ w) (a : Int) :
+    ((BitVec.ofInt w a &&& BitVec.ofInt w (((2 ^ m - 1 : Nat) : Int))).toNat : Int) =
+      a % ((2 ^ m : Nat) : Int) := by
+  rw [BitVec.toNat_and, BitVec.toNat_ofInt, BitVec.toNat_ofInt]
+  have hlt : 2 ^ m - 1 < 2 ^ w := Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos m) Nat.zero_lt_one)
+    (Nat.pow_le_pow_right (by decide) hm)
+  have hmaskMod : (((2 ^ m - 1 : Nat) : Int) % ((2 ^ w : Nat) : Int)).toNat = 2 ^ m - 1 := by
+    rw [Int.emod_eq_of_lt (Int.natCast_nonneg _) (Int.ofNat_lt.mpr hlt), Int.toNat_natCast]
+  rw [hmaskMod, Nat.and_two_pow_sub_one_eq_mod]
+  exact emod_pow_of_le hm a
+
+theorem evalIntBin_u64_bitAnd_mask {m : Nat} (hm : m ≤ 64) (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 ((2 ^ m - 1 : Nat) : Int)) =
+      some (.int .u64 (a % ((2 ^ m : Nat) : Int))) := by
+  change some (AbsVal.int .u64 ((BitVec.ofInt 64 a &&& BitVec.ofInt 64 (((2 ^ m - 1 : Nat) : Int))).toNat : Int)) = _
+  rw [bitVec_ofInt_and_mask_toNat hm a]
+
+theorem evalIntBin_i64_bitAnd_mask {m : Nat} (hm : m < 64) (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i64 a) (.int .i64 ((2 ^ m - 1 : Nat) : Int)) =
+      some (.int .i64 (a % ((2 ^ m : Nat) : Int))) := by
+  change some (AbsVal.int .i64 (BitVec.ofInt 64 a &&& BitVec.ofInt 64 (((2 ^ m - 1 : Nat) : Int))).toInt) = _
+  have hNat := bitVec_ofInt_and_mask_toNat (w := 64) (Nat.le_of_lt hm) a
+  have hltM : a % ((2 ^ m : Nat) : Int) < ((2 ^ m : Nat) : Int) :=
+    Int.emod_lt_of_pos a (Int.ofNat_lt.mpr (Nat.two_pow_pos m))
+  have hle63 : 2 ^ m ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hcond : 2 * (BitVec.ofInt 64 a &&& BitVec.ofInt 64 (((2 ^ m - 1 : Nat) : Int))).toNat < 2 ^ 64 := by
+    omega
+  rw [BitVec.toInt_eq_toNat_cond]
+  simp only [hcond, ↓reduceIte, hNat]
+
+@[c_vc] theorem evalIntBin_i64_bitAnd_neg1 {a : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807) :
+    PureEval.evalIntBin .bitAnd (.int .i64 a) (.int .i64 (-1)) = some (.int .i64 a) := by
+  change some (AbsVal.int .i64 (BitVec.ofInt 64 a &&& BitVec.ofInt 64 (-1)).toInt) = _
+  have hAll : BitVec.ofInt 64 (-1) = BitVec.allOnes 64 := rfl
+  rw [hAll, BitVec.and_allOnes, BitVec.toInt_ofInt]
+  congr 2
+  exact Int.bmod_eq_of_le (by omega) (by omega)
+
+theorem evalIntBin_u32_bitAnd_mask {m : Nat} (hm : m ≤ 32) (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 ((2 ^ m - 1 : Nat) : Int)) =
+      some (.int .u32 (a % ((2 ^ m : Nat) : Int))) := by
+  change some (AbsVal.int .u32 ((BitVec.ofInt 32 a &&& BitVec.ofInt 32 (((2 ^ m - 1 : Nat) : Int))).toNat : Int)) = _
+  rw [bitVec_ofInt_and_mask_toNat hm a]
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_255 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 255) = some (.int .u64 (a % 256)) :=
+  evalIntBin_u64_bitAnd_mask (m := 8) (by decide) a
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_65535 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 65535) = some (.int .u64 (a % 65536)) :=
+  evalIntBin_u64_bitAnd_mask (m := 16) (by decide) a
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_i32max (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 2147483647) =
+      some (.int .u64 (a % 2147483648)) :=
+  evalIntBin_u64_bitAnd_mask (m := 31) (by decide) a
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_u32max (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 4294967295) =
+      some (.int .u64 (a % 4294967296)) :=
+  evalIntBin_u64_bitAnd_mask (m := 32) (by decide) a
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_i64max (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 9223372036854775807) =
+      some (.int .u64 (a % 9223372036854775808)) :=
+  evalIntBin_u64_bitAnd_mask (m := 63) (by decide) a
+
+@[c_vc] theorem evalIntBin_u64_bitAnd_u64max {a : Int} (ha1 : 0 ≤ a) (ha2 : a < 2 ^ 64) :
+    PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 18446744073709551615) =
+      some (.int .u64 a) := by
+  have h := evalIntBin_u64_bitAnd_mask (m := 64) (by decide) a
+  rwa [Int.emod_eq_of_lt ha1 (by omega)] at h
+
+@[c_vc] theorem evalIntBin_i64_bitAnd_65535 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i64 a) (.int .i64 65535) = some (.int .i64 (a % 65536)) :=
+  evalIntBin_i64_bitAnd_mask (m := 16) (by decide) a
+
+@[c_vc] theorem evalIntBin_i64_bitAnd_i32max (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i64 a) (.int .i64 2147483647) =
+      some (.int .i64 (a % 2147483648)) :=
+  evalIntBin_i64_bitAnd_mask (m := 31) (by decide) a
+
+@[c_vc] theorem evalIntBin_i64_bitAnd_u32max (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i64 a) (.int .i64 4294967295) =
+      some (.int .i64 (a % 4294967296)) :=
+  evalIntBin_i64_bitAnd_mask (m := 32) (by decide) a
+
+@[c_vc] theorem evalIntBin_u32_bitAnd_65535 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 65535) = some (.int .u32 (a % 65536)) :=
+  evalIntBin_u32_bitAnd_mask (m := 16) (by decide) a
 
 @[c_vc] theorem evalPtrAdd_byte (tags : TypeEnv) {b lo hi : Nat} {off idx : Int}
     (h0 : 0 ≤ off + idx) (h63 : off + idx < 2 ^ 63)

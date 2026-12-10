@@ -5,14 +5,18 @@ import Curl.IrisProof.Strcopy
 import Curl.IrisProof.Timediff
 import Curl.IrisProof.ToolStderr
 import Curl.IrisProof.ToolMain
+import Curl.IrisProof.Warnless
+import Curl.IrisProof.Strdup
+import Curl.IrisProof.Bufref
 
 /-!
 # Whole-program Iris proofs for `Curl` (`Curl.IrisProof`)
 
-Exports all 18 verified `curl` / `libcurl` functions on the Iris-based logic (`Logic.Auto`) and
-assembles `Curl.IrisProof.safety : Spec.ContractSafety` directly through
-`Logic.contractSafety_of_proved` (with `Curl.IrisProof.safety_nonvacuous` witnessing that all
-hypotheses are inhabited on `Curl.Code.tus ++ [stubExtraTU]`).
+Exports all 48 verified functions (47 `curl` / `libcurl` functions across 8 `curl-core` TUs +
+1 musl function `explicit_bzero`) on the Iris-based logic (`Logic.Auto`) and assembles
+`Curl.IrisProof.safety : Spec.ContractSafety` directly through `Logic.contractSafety_of_proved`
+(with `Curl.IrisProof.safety_nonvacuous` witnessing that all hypotheses are inhabited on
+`Curl.Code.tus ++ [stubExtraTU]`).
 -/
 
 namespace Curl.IrisProof
@@ -22,17 +26,49 @@ open Curl.Code Curl.IrisProof.ToolMain Curl.IrisProof.ToolStderr
 
 local stepindex Nat
 
+private theorem findFn?_of_find? (ts : List TranslationUnit) (sym : SymRef) (res : Option FnDef)
+    (h : (ts.flatMap (·.fns)).find? (fun f => f.sym == sym) = res) :
+    (linkTUs ts).findFn? sym = res := by
+  simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?]; exact h
+
+private theorem find?_flatMap_cons_some {t : TranslationUnit} {ts : List TranslationUnit}
+    {sym : SymRef} {fn : FnDef}
+    (ht : t.fns.find? (fun f => f.sym == sym) = some fn) :
+    ((t :: ts).flatMap (·.fns)).find? (fun f => f.sym == sym) = some fn := by
+  simp [List.flatMap_cons, List.find?_append, ht]
+
+private theorem find?_flatMap_cons_skip {t : TranslationUnit} {ts : List TranslationUnit}
+    {sym : SymRef} {res : Option FnDef}
+    (ht : t.fns.find? (fun f => f.sym == sym) = none)
+    (hts : (ts.flatMap (·.fns)).find? (fun f => f.sym == sym) = res) :
+    ((t :: ts).flatMap (·.fns)).find? (fun f => f.sym == sym) = res := by
+  simp [List.flatMap_cons, List.find?_append, ht, hts]
+
 private theorem findFn?_append_left (base extra : List TranslationUnit) (sym : SymRef) (fn : FnDef)
     (h : (linkTUs base).findFn? sym = some fn) :
     (linkTUs (base ++ extra)).findFn? sym = some fn := by
   simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?, List.flatMap_append] at h ⊢
   rw [List.find?_append, h]; rfl
 
+private theorem findFn?_append_right (base extra : List TranslationUnit) (sym : SymRef) (fn : FnDef)
+    (h1 : (linkTUs base).findFn? sym = none) (h2 : (linkTUs extra).findFn? sym = some fn) :
+    (linkTUs (base ++ extra)).findFn? sym = some fn := by
+  simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?, List.flatMap_append] at h1 h2 ⊢
+  rw [List.find?_append, h1, h2]; rfl
+
 private theorem findFn?_append_none (base extra : List TranslationUnit) (sym : SymRef)
     (h1 : (linkTUs base).findFn? sym = none) (h2 : (linkTUs extra).findFn? sym = none) :
     (linkTUs (base ++ extra)).findFn? sym = none := by
   simp only [linkTUs, Program.findFn?, buildFnIndex_getElem?, List.flatMap_append] at h1 h2 ⊢
   rw [List.find?_append, h1, h2]; rfl
+
+local macro "prove_tus_findFn" : tactic => `(tactic| (
+  apply findFn?_of_find?
+  dsimp only [tus]
+  repeat (first
+    | exact rfl
+    | exact find?_flatMap_cons_some rfl
+    | (apply find?_flatMap_cons_skip rfl))))
 
 private theorem collectProgStrs_append_left (base extra : List TranslationUnit) (bs : List UInt8)
     (h : bs ∈ Core.collectProgStrs (linkTUs base)) :
@@ -98,18 +134,18 @@ theorem safety (extraTUs : List TranslationUnit)
     apply List.mem_append_left; simp only [linkTUs, List.flatMap_append]
     apply List.mem_append_left; decide
   refine ⟨⟨Curl.Code.All.Src__tool_main.tu.fns[1]!, fun _ _ _ => True,
-    findFn?_append_left tus extraTUs _ _ rfl, rfl, rfl, rfl,
+    findFn?_append_left tus extraTUs _ _ (by prove_tus_findFn), rfl, rfl, rfl,
     fun _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial, ?_⟩⟩
   intro inst
   exact main_holds (linkTUs (tus ++ extraTUs)) Libc.call
-    (findFn?_append_left tus extraTUs _ _ rfl)
-    (findFn?_append_left tus extraTUs _ _ rfl)
+    (findFn?_append_left tus extraTUs _ _ (by prove_tus_findFn))
+    (findFn?_append_left tus extraTUs _ _ (by prove_tus_findFn))
     hStderrGlob hToolStderrGlob
     (collectProgStrs_append_left tus extraTUs _ (by decide))
     (collectProgStrs_append_left tus extraTUs _ (by decide))
-    (findFn?_append_none tus extraTUs _ rfl hExtFcntl)
-    (findFn?_append_none tus extraTUs _ rfl hExtOpen)
-    (findFn?_append_none tus extraTUs _ rfl hExtSignal)
+    (findFn?_append_none tus extraTUs _ (by prove_tus_findFn) hExtFcntl)
+    (findFn?_append_none tus extraTUs _ (by prove_tus_findFn) hExtOpen)
+    (findFn?_append_none tus extraTUs _ (by prove_tus_findFn) hExtSignal)
     ext_fcntl_getfd ext_open_cstr ext_signal_ign deps
 
 /-- Minimal concrete stub translation unit supplying the 4 not-yet-linked `curl` internal
@@ -137,24 +173,32 @@ noncomputable def stubDeps {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF] :
     ToolMainInternalDeps (GF := GF) (linkTUs (tus ++ [stubExtraTU])) Libc.call where
   GlobalReady := iprop(True)
   dErrorf :=
-    { fn := stubExtraTU.fns[0]!, hfind := rfl, hna := rfl, hret := rfl, hptys := rfl, hva := rfl
+    { fn := stubExtraTU.fns[0]!
+      hfind := findFn?_append_right tus [stubExtraTU] _ _ (by prove_tus_findFn) rfl
+      hna := rfl, hret := rfl, hptys := rfl, hva := rfl
       holds := by
         wp_start; iintro ⟨%_, %_, %_, Hf, _, _⟩; wp_run; wp_post }
   dGlobalInit :=
-    { fn := stubExtraTU.fns[1]!, hfind := rfl, hna := rfl, hret := rfl, hptys := rfl, hva := rfl
+    { fn := stubExtraTU.fns[1]!
+      hfind := findFn?_append_right tus [stubExtraTU] _ _ (by prove_tus_findFn) rfl
+      hna := rfl, hret := rfl, hptys := rfl, hva := rfl
       holds := by
         wp_start; iintro ⟨%_, Hf, _⟩; wp_run; iexists 0
         isplitr; · ipureintro; exact ⟨rfl, by omega, by decide⟩
         isplitl [Hf]; · iexact Hf
         simp only [↓reduceIte]; ipureintro; trivial }
   dOperate :=
-    { fn := stubExtraTU.fns[2]!, hfind := rfl, hna := rfl, hret := rfl, hptys := rfl, hva := rfl
+    { fn := stubExtraTU.fns[2]!
+      hfind := findFn?_append_right tus [stubExtraTU] _ _ (by prove_tus_findFn) rfl
+      hna := rfl, hret := rfl, hptys := rfl, hva := rfl
       holds := by
         wp_start; iintro ⟨Hf, Hg, _⟩; wp_run; iexists 0
         isplitr; · ipureintro; exact ⟨rfl, by omega, by decide⟩
         wp_post }
   dGlobalFree :=
-    { fn := stubExtraTU.fns[3]!, hfind := rfl, hna := rfl, hret := rfl, hptys := rfl, hva := rfl
+    { fn := stubExtraTU.fns[3]!
+      hfind := findFn?_append_right tus [stubExtraTU] _ _ (by prove_tus_findFn) rfl
+      hna := rfl, hret := rfl, hptys := rfl, hva := rfl
       holds := by
         wp_start; iintro ⟨%_, Hf, _⟩; wp_run; wp_post }
 

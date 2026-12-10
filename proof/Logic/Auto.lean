@@ -68,6 +68,31 @@ def isPtrOrNull : AbsVal → Prop
 @[c_vc] theorem evalCast_fnPtr_null (rty : CTy) (ptys : List CTy) (va : Bool) :
     Interface.PureEval.evalCast (.fnPtr rty ptys va) .null = some .null := rfl
 
+/-- Whether an abstract value is a function pointer of signature `sig` or `NULL`. -/
+def isFnPtrOrNull (sig : CTy) : AbsVal → Prop
+  | .null => True
+  | .fnPtr _ s => s = sig
+  | _ => False
+
+@[c_vc] theorem evalCast_fnPtr_of_isFnPtrOrNull {rty : CTy} {ptys : List CTy} {va : Bool}
+    {v : AbsVal} (h : isFnPtrOrNull (.fnPtr rty ptys va) v) :
+    Interface.PureEval.evalCast (.fnPtr rty ptys va) v = some v := by
+  cases v <;> simp [isFnPtrOrNull, Interface.PureEval.evalCast, Core.CTy.unqual,
+    Core.CTy.isVoid, Core.CTy.intKind?] at h ⊢
+  subst h; intro _; rfl
+
+/-- A program function `fn` callable through a function pointer of signature `(rty, ptys, va)`. -/
+def CallableFn (prog : Program) (sym : SymRef) (rty : CTy) (ptys : List CTy) (va : Bool)
+    (fn : FnDef) : Prop :=
+  fn.sym = sym ∧ prog.findFn? sym = some fn ∧
+  fn.locals.all (fun d => !d.isAddressTaken) = true ∧
+  fn.retTy = rty ∧ fn.params.map (·.2) = ptys ∧ fn.variadic = va
+
+theorem CallableFn.params_length {prog : Program} {sym : SymRef} {rty : CTy} {ptys : List CTy}
+    {va : Bool} {fn : FnDef} (h : CallableFn prog sym rty ptys va fn) :
+    fn.params.length = ptys.length := by
+  have := congrArg List.length h.2.2.2.2.1; simpa using this
+
 @[c_vc] theorem asInt?_int (k : IntKind) (v : Int) :
     Interface.PureEval.asInt? (.int k v) = some (k, v) := rfl
 
@@ -533,6 +558,30 @@ theorem wpA_call_spec_eval {dst? : Option String} {callee : Expr} {args : List E
     · iapply Hfn
     · iexact Hk
 
+/-- Call of a function whose `fnHolds` specification is held as an Iris hypothesis (for higher-order
+function pointers such as destructors and callbacks). -/
+theorem wpA_call_hyp_eval {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {fn : FnDef} {argVals : List AbsVal}
+    {S : FnSpec GF}
+    (hcal : Interface.PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
+    (hfind : prog.findFn? sym = some fn)
+    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
+    (hargs : ArgsOk fn argVals)
+    (hvoid : fn.retTy.isVoid = true → dst? = none) :
+    iprop(evalListA prog env args argVals ∧
+      (stackFuel 1 ∗ ▷ (fnHolds prog ext fn S ∗ S.pre argVals ∗
+        ∀ rv, S.post argVals rv -∗ ∃ env', ⌜bindRet tysL env dst? rv = some env'⌝ ∗
+          (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q))))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_call S hfind hna hsig hargs hvoid
+  isplit
+  · isplit
+    · iapply evalA_pure hcal
+    · icases H with ⟨Ha, -⟩; iexact Ha
+  · icases H with ⟨-, Hk⟩; iexact Hk
+
 end
 
 /-- Lookup in an environment built from a list. -/
@@ -904,6 +953,10 @@ private def findBlockLiveTac (ig : IrisGoal) (b : Expr) : TacticM (TSyntax `tact
         if ← isDefEq (P.getArg! 0) b then
           let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
           return ← `(tactic| (iapply Logic.reads_live_of_readable (sz := $szStx) (by omega); iexact $h))
+      if P.isAppOfArity ``Logic.Soundness.c99SharedBlock 3 then
+        if ← isDefEq (P.getArg! 0) b then
+          let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
+          return ← `(tactic| (iapply Logic.reads_live_of_shared (sz := $szStx) (by omega); iexact $h))
       if P.isAppOfArity ``Logic.Soundness.c99LivePtr 1 then
         let ptr := P.appArg!
         if ptr.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 then
@@ -914,6 +967,17 @@ private def findBlockLiveTac (ig : IrisGoal) (b : Expr) : TacticM (TSyntax `tact
         if ptr.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 then
           if ← isDefEq (ptr.getArg! 0) b then
             return ← `(tactic| (iapply Logic.reads_live_of_valid; iexact $h))
+    else if ty.getAppFn.isConstOf ``Iris.BI.BIBase.and then
+      let a := ty.getAppArgs
+      let lhs ← instantiateMVars a[a.size - 2]!
+      if lhs.getAppFn.isConstOf ``Logic.lift then
+        let P := lhs.appArg!
+        if P.isAppOfArity ``Logic.Soundness.c99LivePtr 1 then
+          let ptr := P.appArg!
+          if ptr.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 then
+            if ← isDefEq (ptr.getArg! 0) b then
+              let h := mkIdent name
+              return ← `(tactic| (icases $h:ident with ⟨wp_hlive__, -⟩; iapply Logic.reads_live; iexact wp_hlive__))
   throwError "wp_call_ext: no block-liveness hypothesis for block{indentExpr b}"
 
 /-- Choose a clean `Nat` index `rel` such that `off + iv = baseOff + rel`. -/
@@ -964,6 +1028,103 @@ private def findSharedBlock (ig : IrisGoal) (b : Expr) : TacticM (Name × Expr �
         if ← isDefEq (P.getArg! 0) b then
           return (name, P.getArg! 1, P.getArg! 2)
   throwError "wp_libc: no `lift (c99SharedBlock …)` hypothesis for block{indentExpr b}"
+
+/-- Search the local context for `hm : ∀ h, M h → c99ReadableBlock b sz h` (or inside an `And`). -/
+private def findReadableBridge (M b : Expr) : TacticM (Option (Name × Bool × Bool × Expr)) := do
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let dty ← instantiateMVars decl.type
+    if dty.isForall then
+      let body1 := dty.bindingBody!
+      if body1.isForall then
+        let domM := body1.bindingDomain!
+        let conc := body1.bindingBody!
+        if domM.isApp && (← isDefEq domM.appFn! M) then
+          if conc.isAppOfArity ``And 2 then
+            let c1 := conc.getArg! 0
+            let c2 := conc.getArg! 1
+            if c1.isAppOfArity ``Logic.Soundness.c99ReadableBlock 3 && (← isDefEq (c1.getArg! 0) b) then
+              return some (decl.userName, true, true, c1.getArg! 1)
+            if c2.isAppOfArity ``Logic.Soundness.c99ReadableBlock 3 && (← isDefEq (c2.getArg! 0) b) then
+              return some (decl.userName, true, false, c2.getArg! 1)
+          else if conc.isAppOfArity ``Logic.Soundness.c99ReadableBlock 3 && (← isDefEq (conc.getArg! 0) b) then
+            return some (decl.userName, false, false, conc.getArg! 1)
+  return none
+
+/-- Find metadata `lift M` witnessing `c99WritableBlock b sz`: `(hypName, M, proofTerm, sz)`. -/
+private def findBlockWritableMeta (ig : IrisGoal) (b : Expr) :
+    TacticM (Name × Expr × TSyntax `term × Expr) := do
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let P := ty.appArg!
+      if P.isAppOfArity ``Logic.Soundness.c99BlockOwned 3 then
+        if ← isDefEq (P.getArg! 0) b then
+          let bStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 0)
+          let domStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
+          let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 2)
+          return (name, P, ← `(term| Logic.Soundness.c99BlockOwned_writable $bStx $domStx $szStx), P.getArg! 2)
+      if P.isAppOfArity ``Logic.Soundness.c99WritableBlock 2 then
+        if ← isDefEq (P.getArg! 0) b then
+          return (name, P, ← `(term| fun _ h => h), P.getArg! 1)
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let M := ty.appArg!
+      if let some (hmName, isAnd, sz) ← findWritableBridge M b then
+        let hm := mkIdent hmName
+        let pf ← if isAnd then `(term| fun h hh => ($hm h hh).1) else `(term| $hm)
+        return (name, M, pf, sz)
+  throwError "wp_memset: no `c99BlockOwned`, `c99WritableBlock`, or writable `lift M` for block{indentExpr b}"
+
+/-- Find metadata `lift M` witnessing `c99ReadableBlock b sz`: `(hypName, M, proofTerm, sz)`. -/
+private def findBlockReadableMeta (ig : IrisGoal) (b : Expr) :
+    TacticM (Name × Expr × TSyntax `term × Expr) := do
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let P := ty.appArg!
+      if P.isAppOfArity ``Logic.Soundness.c99SharedBlock 3 then
+        if ← isDefEq (P.getArg! 0) b then
+          let bStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 0)
+          let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
+          let wStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 2)
+          return (name, P, ← `(term| Logic.Soundness.c99SharedBlock_readable $bStx $szStx $wStx), P.getArg! 1)
+      if P.isAppOfArity ``Logic.Soundness.c99BlockOwned 3 then
+        if ← isDefEq (P.getArg! 0) b then
+          let bStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 0)
+          let domStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
+          let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 2)
+          return (name, P, ← `(term| fun h hh => Logic.Soundness.c99Writable_readable $bStx $szStx h
+            (Logic.Soundness.c99BlockOwned_writable $bStx $domStx $szStx h hh)), P.getArg! 2)
+      if P.isAppOfArity ``Logic.Soundness.c99WritableBlock 2 then
+        if ← isDefEq (P.getArg! 0) b then
+          let bStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 0)
+          let szStx ← Lean.Elab.Term.exprToSyntax (P.getArg! 1)
+          return (name, P, ← `(term| Logic.Soundness.c99Writable_readable $bStx $szStx), P.getArg! 1)
+      if P.isAppOfArity ``Logic.Soundness.c99ReadableBlock 2 then
+        if ← isDefEq (P.getArg! 0) b then
+          return (name, P, ← `(term| fun _ h => h), P.getArg! 1)
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let M := ty.appArg!
+      if let some (hmName, isAnd, isLeft, sz) ← findReadableBridge M b then
+        let hm := mkIdent hmName
+        let pf ← if !isAnd then `(term| $hm)
+          else if isLeft then `(term| fun h hh => ($hm h hh).1)
+          else `(term| fun h hh => ($hm h hh).2)
+        return (name, M, pf, sz)
+      if let some (hmName, isAnd, sz) ← findWritableBridge M b then
+        let hm := mkIdent hmName
+        let bStx ← Lean.Elab.Term.exprToSyntax b
+        let szStx ← Lean.Elab.Term.exprToSyntax sz
+        let pf ← if isAnd then
+            `(term| fun h hh => Logic.Soundness.c99Writable_readable $bStx $szStx h ($hm h hh).1)
+          else
+            `(term| fun h hh => Logic.Soundness.c99Writable_readable $bStx $szStx h ($hm h hh))
+        return (name, M, pf, sz)
+  throwError "wp_strlen: no readable metadata hypothesis for block{indentExpr b}"
 
 /-- Spatial hypotheses of the proof mode, with their names and types. -/
 private partial def spatialHypList {u prop bi} : ∀ {s}, @Hyps u prop bi s → List (Name × Expr)
@@ -1100,12 +1261,19 @@ elab "wp_next " ih:ident : tactic => withMainContext do
   evalTactic (← `(tactic| iapply $ih:ident $$ %_ %(by wp_frame_except)))
 
 /-- Extract a clean `Nat` expression `n` from an `Int` expression equal to `(n : Int)`. -/
-private def pickNatExpr (iv : Expr) : MetaM Expr := do
+private partial def pickNatExpr (iv : Expr) : MetaM Expr := do
   let zeroInt := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
   if ← isDefEq iv zeroInt then
     return mkNatLit 0
+  if iv.isAppOfArity ``OfNat.ofNat 3 then
+    if let some n := (iv.getArg! 1).rawNatLit? then
+      return mkNatLit n
   if iv.isAppOfArity ``NatCast.natCast 3 then
     return iv.appArg!
+  if iv.isAppOfArity ``HAdd.hAdd 6 then
+    let a ← pickNatExpr (iv.getArg! 4)
+    let b ← pickNatExpr (iv.getArg! 5)
+    return ← mkAppM ``HAdd.hAdd #[a, b]
   let iv' ← whnfR iv
   if iv'.isAppOfArity ``Int.ofNat 1 then
     return iv'.appArg!
@@ -1291,7 +1459,13 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
       let hl := mkIdent hl
       let hv := mkIdent `wp_hv
       evalTactic (← `(tactic|
-        iapply Logic.wpA_store_field $he $hv $hc (by intro _ h; cases h) rfl))
+        iapply Logic.wpA_store_field $he $hv $hc
+          (by intro _ h; first
+            | (cases h; done)
+            | (subst h; have h__ := $hc;
+               simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                 Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+          rfl))
       evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
       evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
     else if addr.isAppOfArity ``Core.Expr.addrOfGlobal 2 then
@@ -1365,7 +1539,13 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
       let hv := mkIdent `wp_hv
       let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 1)
       evalTactic (← `(tactic|
-        iapply Logic.wpA_store_ptr (ty := $ty) $he $hv $hc (by intro _ h; cases h) rfl (by omega)
+        iapply Logic.wpA_store_ptr (ty := $ty) $he $hv $hc
+          (by intro _ h; first
+            | (cases h; done)
+            | (subst h; have h__ := $hc;
+               simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                 Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+          rfl (by omega)
           (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)))
       evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
       evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
@@ -1490,6 +1670,21 @@ private partial def evalArgExpr (ig : IrisGoal) (env e : Expr) (tag : String) :
     throwError "wp_call: string literal not introduced in context:{indentExpr bs}"
   if e'.isAppOfArity ``Core.Expr.cast 2 then
     let target := e'.getArg! 0
+    let inner0 ← whnf (e'.getArg! 1)
+    if inner0.isAppOfArity ``Core.Expr.cast 2 then
+      let midTy ← whnf (inner0.getArg! 0)
+      if midTy.isAppOfArity ``Core.CTy.int 1 then
+        let is64 ← isDefEq (mkApp (mkConst ``Core.IntKind.bits) (midTy.getArg! 0)) (mkNatLit 64)
+        let targetUnqual ← whnf (mkApp (mkConst ``Core.CTy.unqual) target)
+        if is64 && targetUnqual.isAppOfArity ``Core.CTy.ptr 1 then
+          let (v0, tac0, nms) ← evalArgExpr ig env (inner0.getArg! 1) (tag ++ "u")
+          let v0' ← whnfR v0
+          if v0'.isConstOf ``Logic.Interface.AbsVal.null then
+            return (v0', ← `(tactic| (iapply Logic.evalA_unconst_null rfl rfl; $tac0:tactic)), nms)
+          if v0'.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 then
+            let liveTac ← findBlockLiveTac ig (v0'.getArg! 0)
+            return (v0', ← `(tactic|
+              (iapply Logic.evalA_unconst_ptr rfl rfl; isplit; $tac0:tactic; $liveTac:tactic)), nms)
     let (v0, tac0, nms) ← evalArgExpr ig env (e'.getArg! 1) (tag ++ "c")
     let hCast := Name.mkSimple s!"wp_ac_{tag}"
     let some (v, nm) ← tryEvalAssert hCast (← mkAppM ``Logic.Interface.PureEval.evalCast #[target, v0])
@@ -1530,138 +1725,219 @@ private partial def unpackExprList (e : Expr) : MetaM (List Expr) := do
     return []
   throwError "wp_call_ext: argument list is not concrete:{indentExpr e}"
 
-/-- `wp_call fn H`: a call of the function `fn`, proved to satisfy a specification by
-`H : ⊢ fnHolds prog ext fn S`. Automatically:
-* evaluates the callee and arguments and checks `ArgsOk`;
-* consumes `stackFuel 1` (splitting `stackFuel n` for `n ≥ 2` via `stackFuel_split`);
-* unfolds `S` and, when every spatial conjunct of `S.pre` matches an Iris hypothesis in scope,
-  frames the remaining hypotheses and discharges the precondition with `wp_post`. -/
-elab "wp_call " fn:term:max H:term:max : tactic => withMainContext do
-  let (g, ig, f, args) ← getWpA
-  let s ← whnf args[7]!
-  unless s.isAppOfArity ``Core.Stmt.call 3 do
-    throwError "wp_call: the statement is not a call:{indentExpr s}"
-  setWpA g ig f (args.set! 7 s)
-  let env := args[10]!
-  discard <| expectSome "the callee"
-    (← evalTo `wp_he (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 1]))
-  let dst ← Lean.Elab.Term.exprToSyntax (s.getArg! 0)
-  let he := mkIdent `wp_he
-  let hargs := mkIdent `wp_hargs
-  let hv := mkIdent `wp_hv
-  if let some (vsE, nmA) ← tryEvalAssert `wp_ha (← mkAppM ``Logic.Interface.PureEval.evalExprList #[env, s.getArg! 2]) then
-    let vs ← Lean.Elab.Term.exprToSyntax vsE
-    let ha := mkIdent nmA
-    evalTactic (← `(tactic| have $hargs : Logic.ArgsOk $fn $vs :=
-      Logic.argsOk_of_casts
-        (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl | simp [*])
-        (by wp_casts)))
-    evalTactic (← `(tactic|
-      have $hv : Core.CTy.isVoid (Core.FnDef.retTy $fn) = true → $dst = none := by
-        first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
-    evalTactic (← `(tactic|
-      iapply Logic.wpA_call_spec (fn := $fn) $H $he $ha
-        (by first | rfl | assumption) (by first | rfl | assumption)
-        (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
-    evalTactic (← `(tactic| clear $he $ha $hargs $hv))
-  else
-    -- Auto-introduce any `.strLit bs` arguments not yet in context
-    let argExprs ← unpackExprList (s.getArg! 2)
-    for ae in argExprs do
-      let ae' ← whnf ae
-      if ae'.isAppOfArity ``Core.Expr.strLit 1 then
-        let (_, igCur, _, _) ← getWpA
-        if (← findRoCStrByBytes igCur (ae'.getArg! 0)).isNone then
-          let bsStx ← Lean.Elab.Term.exprToSyntax (ae'.getArg! 0)
-          let bNm := mkIdent (← mkFreshUserName `bStr)
-          let hroNm := mkIdent (← mkFreshUserName `Hro)
-          evalTactic (← `(tactic|
-            (iapply Logic.wpA_intro_strLit $bsStx (by first | assumption | decide);
-             iintro %$bNm $hroNm:ident)))
-    let (_, ig2, _, _) ← getWpA
-    let mut vals : List Expr := []
-    let mut tacs : List (TSyntax `tactic) := []
-    let mut auxHyps : List Name := []
-    let mut idx := 0
-    for ae in argExprs do
-      let (v, tac, nms) ← evalArgExpr ig2 env ae s!"{idx}"
-      vals := vals ++ [v]
-      tacs := tacs ++ [tac]
-      auxHyps := auxHyps ++ nms
-      idx := idx + 1
-    let valsExpr ← mkListLit (mkConst ``Logic.Interface.AbsVal) vals
-    let vs ← Lean.Elab.Term.exprToSyntax valsExpr
-    let evalListTac ← tacs.foldrM
-      (fun t acc => `(tactic| (iapply Logic.evalListA_cons; isplit; $t:tactic; $acc:tactic)))
-      (← `(tactic| iapply Logic.evalListA_nil))
-    evalTactic (← `(tactic| have $hargs : Logic.ArgsOk $fn $vs :=
-      Logic.argsOk_of_casts
-        (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl | simp [*])
-        (by wp_casts)))
-    evalTactic (← `(tactic|
-      have $hv : Core.CTy.isVoid (Core.FnDef.retTy $fn) = true → $dst = none := by
-        first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
-    evalTactic (← `(tactic|
-      iapply Logic.wpA_call_spec_eval (fn := $fn) $H $he
-        (by first | rfl | assumption) (by first | rfl | assumption)
-        (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
-    evalTactic (← `(tactic| isplit))
-    evalTactic evalListTac
-    let allClear := (he :: hargs :: hv :: auxHyps.map mkIdent).toArray
-    evalTactic (← `(tactic| clear $allClear*))
-  if let some (hfName, n) ← findStackFuel ig then
-    let hf := mkIdent hfName
-    if n == 1 then
-      evalTactic (← `(tactic| isplitl [$hf:ident]))
-      evalTactic (← `(tactic| iexact $hf:ident))
-      evalTactic (← `(tactic| iintro !>))
-    else
-      let remStx := Syntax.mkNumLit (toString (n - 1))
-      let hf1 := mkIdent (← mkFreshUserName `wp_hf1)
-      evalTactic (← `(tactic|
-        icases (Logic.stackFuel_split 1 $remStx).mp $$ $hf:ident with ⟨$hf1:ident, $hf:ident⟩))
-      evalTactic (← `(tactic| isplitl [$hf1:ident]))
-      evalTactic (← `(tactic| iexact $hf1:ident))
-      evalTactic (← `(tactic| iintro !>))
-  let ty ← instantiateMVars (← (← getMainGoal).getType)
-  if let some p := ty.find? (·.isAppOfArity ``Logic.FnSpec.pre 3) then
-    unfoldSpec (p.getArg! 1)
-  -- Attempt automatic frame inference when `S.pre` is a conjunction of matching spatial resources.
+/-- Shared implementation of `wp_call fn H` (Lean theorem `⊢ fnHolds …`) and
+`wp_call_hyp fn Hhyp` (Iris hypothesis `Hhyp : fnHolds …`). -/
+private def wpCallCore (fn : TSyntax `term) (H : TSyntax `term) (isIrisHyp : Bool) : TacticM Unit :=
   withMainContext do
+    let (g, ig, f, args) ← getWpA
+    let s ← whnf args[7]!
+    unless s.isAppOfArity ``Core.Stmt.call 3 do
+      throwError "wp_call: the statement is not a call:{indentExpr s}"
+    setWpA g ig f (args.set! 7 s)
+    let env := args[10]!
+    let calleeV ← whnfR (← expectSome "the callee"
+      (← evalTo `wp_he (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 1])))
+    let dst ← Lean.Elab.Term.exprToSyntax (s.getArg! 0)
+    let he := mkIdent `wp_he
+    let hargs := mkIdent `wp_hargs
+    let hv := mkIdent `wp_hv
+    if !isIrisHyp then
+      if let some (vsE, nmA) ← tryEvalAssert `wp_ha (← mkAppM ``Logic.Interface.PureEval.evalExprList #[env, s.getArg! 2]) then
+        let vs ← Lean.Elab.Term.exprToSyntax vsE
+        let ha := mkIdent nmA
+        evalTactic (← `(tactic| have $hargs : Logic.ArgsOk $fn $vs :=
+          Logic.argsOk_of_casts
+            (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl | simp [List.length_map, *])
+            (by wp_casts)))
+        evalTactic (← `(tactic|
+          have $hv : Core.CTy.isVoid (Core.FnDef.retTy $fn) = true → $dst = none := by
+            first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
+        evalTactic (← `(tactic|
+          iapply Logic.wpA_call_spec (fn := $fn) $H $he $ha
+            (by first | rfl | assumption) (by first | rfl | assumption)
+            (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
+        evalTactic (← `(tactic| clear $he $ha $hargs $hv))
+      else
+        -- Auto-introduce any `.strLit bs` arguments not yet in context
+        let argExprs ← unpackExprList (s.getArg! 2)
+        for ae in argExprs do
+          let ae' ← whnf ae
+          if ae'.isAppOfArity ``Core.Expr.strLit 1 then
+            let (_, igCur, _, _) ← getWpA
+            if (← findRoCStrByBytes igCur (ae'.getArg! 0)).isNone then
+              let bsStx ← Lean.Elab.Term.exprToSyntax (ae'.getArg! 0)
+              let bNm := mkIdent (← mkFreshUserName `bStr)
+              let hroNm := mkIdent (← mkFreshUserName `Hro)
+              evalTactic (← `(tactic|
+                (iapply Logic.wpA_intro_strLit $bsStx (by first | assumption | decide);
+                 iintro %$bNm $hroNm:ident)))
+        let (_, ig2, _, _) ← getWpA
+        let mut vals : List Expr := []
+        let mut tacs : List (TSyntax `tactic) := []
+        let mut auxHyps : List Name := []
+        let mut idx := 0
+        for ae in argExprs do
+          let (v, tac, nms) ← evalArgExpr ig2 env ae s!"{idx}"
+          vals := vals ++ [v]
+          tacs := tacs ++ [tac]
+          auxHyps := auxHyps ++ nms
+          idx := idx + 1
+        let valsExpr ← mkListLit (mkConst ``Logic.Interface.AbsVal) vals
+        let vs ← Lean.Elab.Term.exprToSyntax valsExpr
+        let evalListTac ← tacs.foldrM
+          (fun t acc => `(tactic| (iapply Logic.evalListA_cons; isplit; $t:tactic; $acc:tactic)))
+          (← `(tactic| iapply Logic.evalListA_nil))
+        evalTactic (← `(tactic| have $hargs : Logic.ArgsOk $fn $vs :=
+          Logic.argsOk_of_casts
+            (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl | simp [List.length_map, *])
+            (by wp_casts)))
+        evalTactic (← `(tactic|
+          have $hv : Core.CTy.isVoid (Core.FnDef.retTy $fn) = true → $dst = none := by
+            first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
+        evalTactic (← `(tactic|
+          iapply Logic.wpA_call_spec_eval (fn := $fn) $H $he
+            (by first | rfl | assumption) (by first | rfl | assumption)
+            (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
+        evalTactic (← `(tactic| isplit))
+        evalTactic evalListTac
+        let allClear := (he :: hargs :: hv :: auxHyps.map mkIdent).toArray
+        evalTactic (← `(tactic| clear $allClear*))
+    else
+      -- Unpack any `CallableFn … fn` hypothesis in context so `wp_casts` / `ArgsOk` / `wpA_call_hyp_eval`
+      -- discharge cleanly without repeating 6 field projections at every call site.
+      let mut cfHyps : List Name := []
+      let fnExpr ← Lean.Elab.Term.elabTerm fn none
+      for decl in ← getLCtx do
+        if decl.isImplementationDetail then continue
+        let dty ← instantiateMVars decl.type
+        if dty.isAppOfArity ``Logic.CallableFn 6 then
+          if ← isDefEq (dty.getArg! 5) fnExpr then
+            let hcf := mkIdent decl.userName
+            let iSym := mkIdent `wp_cfsym
+            let iFind := mkIdent `wp_cffind
+            let iNa := mkIdent `wp_cfna
+            let iRet := mkIdent `wp_cfret
+            let iParams := mkIdent `wp_cfparams
+            let iVar := mkIdent `wp_cfvar
+            let iPlen := mkIdent `wp_cfplen
+            evalTactic (← `(tactic| (
+              have ⟨$iSym, $iFind, $iNa, $iRet, $iParams, $iVar⟩ := $hcf
+              have $iPlen := Logic.CallableFn.params_length $hcf)))
+            cfHyps := [`wp_cfsym, `wp_cffind, `wp_cfna, `wp_cfret, `wp_cfparams, `wp_cfvar, `wp_cfplen]
+            break
+      let (_, igC, _, _) ← getWpA
+      let argExprs ← unpackExprList (s.getArg! 2)
+      let mut vals : List Expr := []
+      let mut tacs : List (TSyntax `tactic) := []
+      let mut auxHyps : List Name := []
+      let mut idx := 0
+      for ae in argExprs do
+        let (v, tac, nms) ← evalArgExpr igC env ae s!"{idx}"
+        vals := vals ++ [v]
+        tacs := tacs ++ [tac]
+        auxHyps := auxHyps ++ nms
+        idx := idx + 1
+      let valsExpr ← mkListLit (mkConst ``Logic.Interface.AbsVal) vals
+      let vs ← Lean.Elab.Term.exprToSyntax valsExpr
+      let evalListTac ← tacs.foldrM
+        (fun t acc => `(tactic| (iapply Logic.evalListA_cons; isplit; $t:tactic; $acc:tactic)))
+        (← `(tactic| iapply Logic.evalListA_nil))
+      unless calleeV.isAppOfArity ``Logic.Interface.AbsVal.fnPtr 2 do
+        throwError "wp_call_hyp: callee is not a function pointer:{indentExpr calleeV}"
+      let sig ← whnf (calleeV.getArg! 1)
+      unless sig.isAppOfArity ``Core.CTy.fnPtr 3 do
+        throwError "wp_call_hyp: callee signature is not a `fnPtr`:{indentExpr sig}"
+      let rtyStx ← Lean.Elab.Term.exprToSyntax (sig.getArg! 0)
+      let ptysStx ← Lean.Elab.Term.exprToSyntax (sig.getArg! 1)
+      let vaStx ← Lean.Elab.Term.exprToSyntax (sig.getArg! 2)
+      evalTactic (← `(tactic| have $hargs : Logic.ArgsOk $fn $vs :=
+        Logic.argsOk_of_casts
+          (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl | simp [List.length_map, *])
+          (by wp_casts)))
+      evalTactic (← `(tactic|
+        have $hv : Core.CTy.isVoid (Core.FnDef.retTy $fn) = true → $dst = none := by
+          first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
+      let hId : TSyntax `ident := ⟨H.raw⟩
+      let some (_, hypTy) := (hypList igC.hyps).find? (·.1 == hId.getId)
+        | throwError "wp_call_hyp: Iris hypothesis `{hId.getId}` not found"
+      let hypTy ← instantiateMVars hypTy
+      unless hypTy.getAppFn.isConstOf ``Logic.fnHolds do
+        throwError "wp_call_hyp: hypothesis `{hId.getId}` is not a `fnHolds`:{indentExpr hypTy}"
+      let specStx ← Lean.Elab.Term.exprToSyntax hypTy.appArg!
+      evalTactic (← `(tactic|
+        iapply Logic.wpA_call_hyp_eval (fn := $fn) (rty := $rtyStx) (ptys := $ptysStx)
+          (va := $vaStx) (argVals := $vs) (S := $specStx) $he
+          (by first | rfl | assumption) (by first | rfl | assumption)
+          (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
+      evalTactic (← `(tactic| isplit))
+      evalTactic evalListTac
+      let allClear := (he :: hargs :: hv :: (auxHyps ++ cfHyps).map mkIdent).toArray
+      evalTactic (← `(tactic| try clear $allClear*))
+    if let some (hfName, n) ← findStackFuel ig then
+      let hf := mkIdent hfName
+      if n == 1 then
+        evalTactic (← `(tactic| isplitl [$hf:ident]))
+        evalTactic (← `(tactic| iexact $hf:ident))
+        evalTactic (← `(tactic| iintro !>))
+      else
+        let remStx := Syntax.mkNumLit (toString (n - 1))
+        let hf1 := mkIdent (← mkFreshUserName `wp_hf1)
+        evalTactic (← `(tactic|
+          icases (Logic.stackFuel_split 1 $remStx).mp $$ $hf:ident with ⟨$hf1:ident, $hf:ident⟩))
+        evalTactic (← `(tactic| isplitl [$hf1:ident]))
+        evalTactic (← `(tactic| iexact $hf1:ident))
+        evalTactic (← `(tactic| iintro !>))
+    if isIrisHyp then
+      let hId : TSyntax `ident := ⟨H.raw⟩
+      evalTactic (← `(tactic| first | (isplitr; · iexact $hId:ident) | (isplitl [$hId:ident]; · iexact $hId:ident)))
     let ty ← instantiateMVars (← (← getMainGoal).getType)
-    if let some ig' := parseIrisGoal? ty then
-      let goal := (ig'.goal : Expr).consumeMData
-      if goal.getAppFn.isConstOf ``Iris.BI.BIBase.sep then
-        let ga := goal.getAppArgs
-        let preExpr := ga[ga.size - 2]!
-        if let some (_pures, spatials) ← flattenSep preExpr then
-          if !spatials.isEmpty then
-            let avail := spatialHypList ig'.hyps
-            let mut matched : Array Name := #[]
-            let mut ok := true
-            for sp in spatials do
-              let mut found : Option Name := none
-              for (hn, hty) in avail do
-                if !matched.contains hn then
-                  if ← isDefEq (← instantiateMVars hty) sp then
-                    found := some hn
-                    break
-              if let some hn := found then
-                matched := matched.push hn
-              else
-                ok := false
-                break
-            if ok then
-              let mIdents := matched.map mkIdent
-              evalTactic (← `(tactic| isplitl [$mIdents*]))
-              let gs ← getGoals
-              match gs with
-              | [gPre, gCont] =>
-                setGoals [gPre]
-                evalTactic (← `(tactic| try wp_post))
-                let rem ← getGoals
-                setGoals (rem ++ [gCont])
-              | _ => pure ()
+    if let some p := ty.find? (·.isAppOfArity ``Logic.FnSpec.pre 3) then
+      unfoldSpec (p.getArg! 1)
+    -- Attempt automatic frame inference when `S.pre` is a conjunction of matching spatial resources.
+    withMainContext do
+      let ty ← instantiateMVars (← (← getMainGoal).getType)
+      if let some ig' := parseIrisGoal? ty then
+        let goal := (ig'.goal : Expr).consumeMData
+        if goal.getAppFn.isConstOf ``Iris.BI.BIBase.sep then
+          let ga := goal.getAppArgs
+          let preExpr := ga[ga.size - 2]!
+          if let some (_pures, spatials) ← flattenSep preExpr then
+            if !spatials.isEmpty then
+              let avail := spatialHypList ig'.hyps
+              let mut matched : Array Name := #[]
+              let mut ok := true
+              for sp in spatials do
+                let mut found : Option Name := none
+                for (hn, hty) in avail do
+                  if !matched.contains hn then
+                    if ← isDefEq (← instantiateMVars hty) sp then
+                      found := some hn
+                      break
+                if let some hn := found then
+                  matched := matched.push hn
+                else
+                  ok := false
+                  break
+              if ok then
+                let mIdents := matched.map mkIdent
+                evalTactic (← `(tactic| isplitl [$mIdents*]))
+                let gs ← getGoals
+                match gs with
+                | [gPre, gCont] =>
+                  setGoals [gPre]
+                  evalTactic (← `(tactic| try wp_post))
+                  let rem ← getGoals
+                  setGoals (rem ++ [gCont])
+                | _ => pure ()
+
+/-- `wp_call fn H`: a call of the function `fn`, proved to satisfy a specification by
+`H : ⊢ fnHolds prog ext fn S`. Automatically evaluates arguments, splits `stackFuel`, unfolds `S`,
+and frames matching spatial resources. -/
+elab "wp_call " fn:term:max H:term:max : tactic => wpCallCore fn H false
+
+/-- `wp_call_hyp fn Hhyp`: higher-order call of `fn` whose specification `fnHolds prog ext fn S`
+is held as an Iris hypothesis `Hhyp`. -/
+elab "wp_call_hyp " fn:term:max H:ident : tactic => wpCallCore fn H true
 
 /-- Common implementation of `wp_call_ext` (`useEmp = false`) and `wp_call_ext_emp` (`useEmp = true`). -/
 private def callExtCore (H : TSyntax `term) (useEmp : Bool) : TacticM Unit := withMainContext do
@@ -1947,6 +2223,32 @@ private def evalLibcCall (who : String) :
   let allClear := (mkIdent `wp_he :: mkIdent `wp_hcast :: auxHyps.map mkIdent).toArray
   return (ig, tysL, env, s.getArg! 0, sym, sig.getArg! 2, vals, evalListTac, allClear)
 
+/-- `wp_malloc H`: step through `dst = malloc(n)` using `H : AllocAxioms (c99Logic (extRel ext))`.
+Splits into OOM (`dst = NULL`) and fresh block `(bNew, n)` branches. -/
+elab "wp_malloc " H:term:max : tactic => withMainContext do
+  let (_ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_malloc"
+  unless vals.length == 1 do
+    throwError "wp_malloc: expected 1 argument, got {vals.length}"
+  let v0 ← whnfR vals[0]!
+  unless v0.isAppOfArity ``Logic.Interface.AbsVal.int 2 do
+    throwError "wp_malloc: size argument is not an integer:{indentExpr v0}"
+  let nExpr ← pickNatExpr (v0.getArg! 1)
+  let nStx ← Lean.Elab.Term.exprToSyntax nExpr
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_malloc (sym := $symStx) (va := $vaStx) (n := $nStx) $H rfl
+      (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast (by omega) (by omega)
+      (by simp [Logic.Interface.castLocal, List.lookup_cons, c_vc])
+      (by intro _; simp [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+  evalTactic (← `(tactic| (iintro !>; isplit <;> (try clear $allClear*))))
+
 /-- `wp_free H`: step through `free(p)` (`p = NULL` or owned `.libcHeap` block) using
 `H : AllocAxioms (c99Logic (extRel ext))`. Consumes `BlockOwned` and `ByteSlice` when non-null. -/
 elab "wp_free " H:term:max : tactic => withMainContext do
@@ -2112,42 +2414,126 @@ elab "wp_memcpy " H:term:max : tactic => withMainContext do
     evalTactic (← `(tactic| iexact $hbsSrc:ident))
     evalTactic (← `(tactic| (iintro !> $hown:ident $hbsDst:ident $hsh:ident $hbsSrc:ident; clear $hret $allClear*)))
   else
-    let mut foundM : Option (Name × Expr × Name × Expr × Expr) := none
-    for (name, ty) in hypList ig.hyps do
-      let ty ← instantiateMVars ty
-      if ty.getAppFn.isConstOf ``Logic.lift then
-        let M := ty.appArg!
-        if let some (hmNm, dsz, ssz) ← findMemcpyBridge M bDst bSrc then
-          foundM := some (name, M, hmNm, dsz, ssz)
-          break
-    let some (hMNm, M, hmNm, dsz, ssz) := foundM
-      | throwError "wp_memcpy: no `c99BlockOwned`+`c99SharedBlock` or `lift M` bridge found"
-    let _ := offDst
-    let hM := mkIdent hMNm
-    let hm := mkIdent hmNm
-    let MStx ← Lean.Elab.Term.exprToSyntax M
-    let dszStx ← Lean.Elab.Term.exprToSyntax dsz
-    let sszStx ← Lean.Elab.Term.exprToSyntax ssz
-    let dstBsStx ← Lean.Elab.Term.exprToSyntax fullDst
-    discard <| expectSome "bindRet for memcpy"
-      (← evalTo `wp_hret (← mkAppM ``Logic.bindRet #[tysL, env, dst?, v0]))
-    evalTactic (← `(tactic|
-      iapply Logic.wpA_memcpy_slice (sym := $symStx) (va := $vaStx) (dsz := $dszStx) (ssz := $sszStx)
-        (n := $nStx) (dstBs := $dstBsStx) (srcBs := $srcBsStx) $MStx
-        $H $hm rfl (by first | rfl | assumption)
-        (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
-        $hcast (by first | rfl | simp [*]) (by first | omega | (simp [*]; try omega)) (by omega)
-        (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega) $hret))
-    evalTactic (← `(tactic| isplit))
-    evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
-    evalTactic (← `(tactic| isplitl [$hM:ident]))
-    evalTactic (← `(tactic| iexact $hM:ident))
-    evalTactic (← `(tactic| isplitl [$hbsDst:ident]))
-    evalTactic (← `(tactic| iexact $hbsDst:ident))
-    evalTactic (← `(tactic| isplitl [$hbsSrc:ident]))
-    evalTactic (← `(tactic| iexact $hbsSrc:ident))
-    evalTactic (← `(tactic| (iintro !> $hM:ident $hbsDst:ident $hbsSrc:ident; clear $hret $allClear*)))
+    let ownedSlicePath ← try
+      let (hownNm, dsz) ← findOwnedHeapBlock ig bDst
+      let (hshNm, ssz, wSrc) ← findSharedBlock ig bSrc
+      pure (some (hownNm, dsz, hshNm, ssz, wSrc))
+    catch _ => pure none
+    if let some (hownNm, dsz, hshNm, ssz, wSrc) := ownedSlicePath then
+      let dszStx ← Lean.Elab.Term.exprToSyntax dsz
+      let sszStx ← Lean.Elab.Term.exprToSyntax ssz
+      let wSrcStx ← Lean.Elab.Term.exprToSyntax wSrc
+      let dstBsStx ← Lean.Elab.Term.exprToSyntax fullDst
+      let hown := mkIdent hownNm
+      let hsh := mkIdent hshNm
+      let _ := offDst
+      discard <| expectSome "bindRet for memcpy"
+        (← evalTo `wp_hret (← mkAppM ``Logic.bindRet #[tysL, env, dst?, v0]))
+      evalTactic (← `(tactic|
+        iapply Logic.wpA_memcpy_owned_slice (sym := $symStx) (va := $vaStx)
+          (dsz := $dszStx) (ssz := $sszStx) (wSrc := $wSrcStx)
+          (n := $nStx) (dstBs := $dstBsStx) (srcBs := $srcBsStx)
+          $H rfl (by first | rfl | assumption)
+          (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+          $hcast (by first | rfl | simp [*]) (by first | omega | (simp [*]; try omega)) (by omega)
+          (by omega) (by omega) (by omega) (by omega)
+          (by omega) (by omega) (by omega) (by omega) $hret))
+      evalTactic (← `(tactic| isplit))
+      evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+      evalTactic (← `(tactic| isplitl [$hown:ident]))
+      evalTactic (← `(tactic| iexact $hown:ident))
+      evalTactic (← `(tactic| isplitl [$hbsDst:ident]))
+      evalTactic (← `(tactic| iexact $hbsDst:ident))
+      evalTactic (← `(tactic| isplitl [$hsh:ident]))
+      evalTactic (← `(tactic| iexact $hsh:ident))
+      evalTactic (← `(tactic| isplitl [$hbsSrc:ident]))
+      evalTactic (← `(tactic| iexact $hbsSrc:ident))
+      evalTactic (← `(tactic| (iintro !> $hown:ident $hbsDst:ident $hsh:ident $hbsSrc:ident; clear $hret $allClear*)))
+    else
+      let mut foundM : Option (Name × Expr × Name × Expr × Expr) := none
+      for (name, ty) in hypList ig.hyps do
+        let ty ← instantiateMVars ty
+        if ty.getAppFn.isConstOf ``Logic.lift then
+          let M := ty.appArg!
+          if let some (hmNm, dsz, ssz) ← findMemcpyBridge M bDst bSrc then
+            foundM := some (name, M, hmNm, dsz, ssz)
+            break
+      let some (hMNm, M, hmNm, dsz, ssz) := foundM
+        | throwError "wp_memcpy: no `c99BlockOwned`+`c99SharedBlock` or `lift M` bridge found"
+      let _ := offDst
+      let hM := mkIdent hMNm
+      let hm := mkIdent hmNm
+      let MStx ← Lean.Elab.Term.exprToSyntax M
+      let dszStx ← Lean.Elab.Term.exprToSyntax dsz
+      let sszStx ← Lean.Elab.Term.exprToSyntax ssz
+      let dstBsStx ← Lean.Elab.Term.exprToSyntax fullDst
+      discard <| expectSome "bindRet for memcpy"
+        (← evalTo `wp_hret (← mkAppM ``Logic.bindRet #[tysL, env, dst?, v0]))
+      evalTactic (← `(tactic|
+        iapply Logic.wpA_memcpy_slice (sym := $symStx) (va := $vaStx) (dsz := $dszStx) (ssz := $sszStx)
+          (n := $nStx) (dstBs := $dstBsStx) (srcBs := $srcBsStx) $MStx
+          $H $hm rfl (by first | rfl | assumption)
+          (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+          $hcast (by first | rfl | simp [*]) (by first | omega | (simp [*]; try omega)) (by omega)
+          (by omega) (by omega) (by omega) (by omega)
+          (by omega) (by omega) (by omega) (by omega) $hret))
+      evalTactic (← `(tactic| isplit))
+      evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+      evalTactic (← `(tactic| isplitl [$hM:ident]))
+      evalTactic (← `(tactic| iexact $hM:ident))
+      evalTactic (← `(tactic| isplitl [$hbsDst:ident]))
+      evalTactic (← `(tactic| iexact $hbsDst:ident))
+      evalTactic (← `(tactic| isplitl [$hbsSrc:ident]))
+      evalTactic (← `(tactic| iexact $hbsSrc:ident))
+      evalTactic (← `(tactic| (iintro !> $hM:ident $hbsDst:ident $hbsSrc:ident; clear $hret $allClear*)))
+
+/-- `wp_memset H`: step through `memset(dst, c, n)` on a writable byte slice using
+`H : MemStrAxioms (c99Logic (extRel ext))`. Updates the destination byte slice in place and
+preserves the writable metadata resource. -/
+elab "wp_memset " H:term:max : tactic => withMainContext do
+  let (ig, tysL, env, dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_memset"
+  unless vals.length == 3 do
+    throwError "wp_memset: expected 3 arguments, got {vals.length}"
+  let v0 ← whnfR vals[0]!
+  let v1 ← whnfR vals[1]!
+  let v2 ← whnfR vals[2]!
+  unless v0.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 &&
+      v1.isAppOfArity ``Logic.Interface.AbsVal.int 2 &&
+      v2.isAppOfArity ``Logic.Interface.AbsVal.int 2 do
+    throwError "wp_memset: unexpected argument shapes"
+  let bDst := v0.getArg! 0
+  let nExpr ← pickNatExpr (v2.getArg! 1)
+  let (hbsDstNm, _, fullDst) ← findByteSlice ig bDst
+  let (hMNm, M, hMTerm, dsz) ← findBlockWritableMeta ig bDst
+  let isZero ← isDefEq (v1.getArg! 1) (mkApp (mkConst ``Int.ofNat) (mkNatLit 0))
+  let nStx ← Lean.Elab.Term.exprToSyntax nExpr
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let MStx ← Lean.Elab.Term.exprToSyntax M
+  let dszStx ← Lean.Elab.Term.exprToSyntax dsz
+  let dstBsStx ← Lean.Elab.Term.exprToSyntax fullDst
+  let hM := mkIdent hMNm
+  let hbsDst := mkIdent hbsDstNm
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  let hret := mkIdent `wp_hret
+  let rule := mkIdent (if isZero then ``Logic.wpA_memset_zero_slice else ``Logic.wpA_memset_slice)
+  discard <| expectSome "bindRet for memset"
+    (← evalTo `wp_hret (← mkAppM ``Logic.bindRet #[tysL, env, dst?, v0]))
+  evalTactic (← `(tactic|
+    iapply $rule:ident (sym := $symStx) (va := $vaStx) (dsz := $dszStx)
+      (n := $nStx) (dstBs := $dstBsStx) $MStx
+      $H ($hMTerm) rfl (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast (by first | omega | (simp [*]; try omega)) (by omega)
+      (by omega) (by omega) (by omega) (by omega) $hret))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+  evalTactic (← `(tactic| isplitl [$hM:ident]))
+  evalTactic (← `(tactic| iexact $hM:ident))
+  evalTactic (← `(tactic| isplitl [$hbsDst:ident]))
+  evalTactic (← `(tactic| iexact $hbsDst:ident))
+  evalTactic (← `(tactic| (iintro !> $hM:ident $hbsDst:ident; clear $hret $allClear*)))
 
 /-- `wp_memmove H`: step through intra-block `memmove(b + dstOff, b + srcOff, n)` on an owned
 heap block using `H : MemStrAxioms (c99Logic (extRel ext))`. Updates the byte slice in place with
@@ -2202,9 +2588,9 @@ elab "wp_memmove " H:term:max : tactic => withMainContext do
   evalTactic (← `(tactic| iexact $hbs:ident))
   evalTactic (← `(tactic| (iintro !> $hown:ident $hbs:ident; clear $hret $allClear*)))
 
-/-- `wp_strlen H`: step through `dst = strlen(src)` on a shared NUL-terminated byte slice using
-`H : MemStrAxioms (c99Logic (extRel ext))`. Preserves `SharedBlock` and `ByteSlice` and binds
-`dst` to `str.length`. -/
+/-- `wp_strlen H`: step through `dst = strlen(src)` on a NUL-terminated byte slice backed by any
+readable metadata (`c99SharedBlock`, `c99BlockOwned`, `c99WritableBlock`, `c99ReadableBlock`, or
+`lift M`) using `H : MemStrAxioms (c99Logic (extRel ext))`. -/
 elab "wp_strlen " H:term:max : tactic => withMainContext do
   let (ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_strlen"
   unless vals.length == 1 do
@@ -2213,7 +2599,7 @@ elab "wp_strlen " H:term:max : tactic => withMainContext do
   unless v0.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
     throwError "wp_strlen: argument is not a pointer:{indentExpr v0}"
   let bSrc := v0.getArg! 0
-  let (hshNm, ssz, wSrc) ← findSharedBlock ig bSrc
+  let (hMNm, M, hMTerm, ssz) ← findBlockReadableMeta ig bSrc
   let (hbsNm, _, fullBs) ← findByteSlice ig bSrc
   let some (pfx, _) := splitAppendExpr fullBs
     | throwError "wp_strlen: byte slice is not `str.map some ++ [some 0]`:{indentExpr fullBs}"
@@ -2222,26 +2608,26 @@ elab "wp_strlen " H:term:max : tactic => withMainContext do
   let strExpr := pfx.getArg! 3
   let symStx ← Lean.Elab.Term.exprToSyntax sym
   let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let MStx ← Lean.Elab.Term.exprToSyntax M
   let sszStx ← Lean.Elab.Term.exprToSyntax ssz
-  let wSrcStx ← Lean.Elab.Term.exprToSyntax wSrc
   let strStx ← Lean.Elab.Term.exprToSyntax strExpr
-  let hsh := mkIdent hshNm
+  let hM := mkIdent hMNm
   let hbs := mkIdent hbsNm
   let he := mkIdent `wp_he
   let hcast := mkIdent `wp_hcast
   evalTactic (← `(tactic|
-    iapply Logic.wpA_strlen (sym := $symStx) (va := $vaStx) (ssz := $sszStx) (wSrc := $wSrcStx) (str := $strStx)
-      $H rfl (by first | rfl | assumption)
+    iapply Logic.wpA_strlen_meta (sym := $symStx) (va := $vaStx) (ssz := $sszStx) (str := $strStx)
+      $MStx $H ($hMTerm) rfl (by first | rfl | assumption)
       (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
       $hcast (by assumption) (by omega) (by omega) (by omega) (by omega) (by omega)
       (by simp (disch := omega) [Logic.Interface.castLocal, List.lookup_cons, c_vc, *])))
   evalTactic (← `(tactic| isplit))
   evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
-  evalTactic (← `(tactic| isplitl [$hsh:ident]))
-  evalTactic (← `(tactic| iexact $hsh:ident))
+  evalTactic (← `(tactic| isplitl [$hM:ident]))
+  evalTactic (← `(tactic| iexact $hM:ident))
   evalTactic (← `(tactic| isplitl [$hbs:ident]))
   evalTactic (← `(tactic| iexact $hbs:ident))
-  evalTactic (← `(tactic| (iintro !> $hsh:ident $hbs:ident; clear $allClear*)))
+  evalTactic (← `(tactic| (iintro !> $hM:ident $hbs:ident; clear $allClear*)))
 
 /-- `wp_fcntl H`: step through `dst = fcntl(fd, F_GETFD)` using `H : c99ExtValid … "fcntl" …`.
 Leaves `∀ r, ⌜r = -1 ∨ (0 ≤ r ∧ r ≤ IntKind.i32.maxVal)⌝ -∗ wpA …` for the caller to `iintro`. -/

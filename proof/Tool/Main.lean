@@ -808,7 +808,7 @@ private def runStatus : IO UInt32 := do
   IO.println "=== oss-proof (`c-proof`) Verification Status ==="
   IO.println "Contract     : proof/Curl/Contract.lean (Curl.safety)"
   IO.println "Non-vacuity  : proof/Curl/NonVacuity.lean (Curl.NonVacuity.safety_nonvacuous)"
-  IO.println "Proved (Iris): 5 TUs / 18 functions (tool_main, tool_stderr, timediff, strcopy, dynbuf)"
+  IO.println "Proved (Iris): 9 TUs / 48 functions (8 curl: tool_main, tool_stderr, timediff, strcopy, dynbuf, warnless, strdup, bufref + 1 musl: explicit_bzero)"
   IO.println "Assumed deps : 4 unlinked main callees (errorf, globalconf_init, operate, globalconf_free)"
   if (← runCheckTcbIsolated "Curl") != 0 then return 1
   runCheckLogicAxiomsIsolated ["Curl"]
