@@ -1849,6 +1849,44 @@ impl<'a> FnLowerCtx<'a> {
                     }
                     if matches!(
                         bname,
+                        "__builtin_isnan"
+                            | "__builtin_isinf"
+                            | "__builtin_isinf_sign"
+                            | "__builtin_signbit"
+                    ) && children.len() == 2
+                    {
+                        let (mut stmts, ex) = self.lower_expr(&children[1])?;
+                        let target_fn = match bname {
+                            "__builtin_isnan" => "isnan",
+                            "__builtin_signbit" => "__signbit",
+                            _ => "isinf",
+                        };
+                        let f64_ty = CTy::Flt("f64");
+                        let i32_ty = CTy::Int("i32");
+                        let arg = Expr::Cast(f64_ty.clone(), Box::new(ex));
+                        self.ext_protos.entry(target_fn.to_string()).or_insert_with(|| FnProto {
+                            name: target_fn.to_string(),
+                            ret_ty: i32_ty.clone(),
+                            params: vec![f64_ty.clone()],
+                            variadic: false,
+                        });
+                        let tmp = self.fresh_tmp(i32_ty.clone());
+                        stmts.push(Stmt::Call(
+                            Some(tmp.clone()),
+                            Expr::AddrOfFn {
+                                tu: None,
+                                name: target_fn.to_string(),
+                                ret: i32_ty.clone(),
+                                params: vec![f64_ty],
+                                variadic: false,
+                            },
+                            vec![arg],
+                        ));
+                        let res = Expr::Var(tmp, i32_ty);
+                        return Ok((stmts, if ty == CTy::Int("i32") { res } else { Expr::Cast(ty, Box::new(res)) }));
+                    }
+                    if matches!(
+                        bname,
                         "__builtin_add_overflow"
                             | "__builtin_sub_overflow"
                             | "__builtin_mul_overflow"

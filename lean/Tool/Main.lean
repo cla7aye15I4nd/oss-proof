@@ -167,7 +167,6 @@ private def libcTcbFiles : List String :=
   , "lean/Libc/PosixNet.lean"
   , "lean/Libc/PosixSys.lean"
   , "lean/Libc/Stdio.lean"
-  , "lean/Libc/StringExt.lean"
   ]
 
 private def runCheckTcb (project : String) : IO UInt32 := do

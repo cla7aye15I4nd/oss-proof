@@ -779,3 +779,21 @@ fn test_offsetof_in_reordered_designated_array_init() {
         "{json}"
     );
 }
+
+#[test]
+fn test_float_classify_builtins_lowered_to_libm() {
+    let Some(json) = core_json_of(
+        "flt_classify",
+        "int f(float a, double b) {\n\
+           return __builtin_isnan(a) + __builtin_isinf_sign(b) + __builtin_signbit(a);\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let body = fn_json(&json, "f");
+    assert!(body.contains(r#""isnan""#), "{body}");
+    assert!(body.contains(r#""isinf""#), "{body}");
+    assert!(body.contains(r#""__signbit""#), "{body}");
+    assert!(!body.contains("__builtin_isnan"), "{body}");
+    assert!(!body.contains("__builtin_isinf_sign"), "{body}");
+}

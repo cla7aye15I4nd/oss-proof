@@ -1,4 +1,5 @@
 import Musl.All.Projects__musl__glibc_abi
+import Musl.All.Projects__musl__posix_userspace
 import Musl.All.Src__ctype____ctype_b_loc
 import Musl.All.Src__ctype__isalnum
 import Musl.All.Src__ctype__isalpha
@@ -29,11 +30,49 @@ import Musl.All.Src__ctype__tolower
 import Musl.All.Src__ctype__toupper
 import Musl.All.Src__ctype__towctrans
 import Musl.All.Src__errno__strerror
+import Musl.All.Src__internal__floatscan
 import Musl.All.Src__internal__intscan
 import Musl.All.Src__internal__shgetc
 import Musl.All.Src__locale__c_locale
 import Musl.All.Src__locale__langinfo
 import Musl.All.Src__locale__localeconv
+import Musl.All.Src__math____cos
+import Musl.All.Src__math____fpclassify
+import Musl.All.Src__math____fpclassifyf
+import Musl.All.Src__math____fpclassifyl
+import Musl.All.Src__math____math_oflow
+import Musl.All.Src__math____math_uflow
+import Musl.All.Src__math____math_xflow
+import Musl.All.Src__math____rem_pio2
+import Musl.All.Src__math____rem_pio2_large
+import Musl.All.Src__math____signbit
+import Musl.All.Src__math____signbitf
+import Musl.All.Src__math____signbitl
+import Musl.All.Src__math____sin
+import Musl.All.Src__math__ceil
+import Musl.All.Src__math__copysign
+import Musl.All.Src__math__copysignl
+import Musl.All.Src__math__cos
+import Musl.All.Src__math__exp
+import Musl.All.Src__math__exp_data
+import Musl.All.Src__math__fabs
+import Musl.All.Src__math__fabsl
+import Musl.All.Src__math__floor
+import Musl.All.Src__math__fmod
+import Musl.All.Src__math__fmodl
+import Musl.All.Src__math__frexp
+import Musl.All.Src__math__frexpl
+import Musl.All.Src__math__ldexp
+import Musl.All.Src__math__log
+import Musl.All.Src__math__log_data
+import Musl.All.Src__math__modf
+import Musl.All.Src__math__pow
+import Musl.All.Src__math__pow_data
+import Musl.All.Src__math__scalbn
+import Musl.All.Src__math__scalbnl
+import Musl.All.Src__math__sin
+import Musl.All.Src__math__sqrt
+import Musl.All.Src__math__sqrt_data
 import Musl.All.Src__misc__basename
 import Musl.All.Src__multibyte__internal
 import Musl.All.Src__multibyte__mbtowc
@@ -54,6 +93,16 @@ import Musl.All.Src__prng__rand
 import Musl.All.Src__prng__rand_r
 import Musl.All.Src__prng__random
 import Musl.All.Src__regex__fnmatch
+import Musl.All.Src__regex__glob
+import Musl.All.Src__regex__regcomp
+import Musl.All.Src__regex__regerror
+import Musl.All.Src__regex__regexec
+import Musl.All.Src__regex__tre_mem
+import Musl.All.Src__signal__sigaddset
+import Musl.All.Src__signal__sigdelset
+import Musl.All.Src__signal__sigemptyset
+import Musl.All.Src__signal__sigfillset
+import Musl.All.Src__signal__sigismember
 import Musl.All.Src__stdlib__abs
 import Musl.All.Src__stdlib__atoi
 import Musl.All.Src__stdlib__atol
@@ -66,6 +115,7 @@ import Musl.All.Src__stdlib__llabs
 import Musl.All.Src__stdlib__lldiv
 import Musl.All.Src__stdlib__qsort
 import Musl.All.Src__stdlib__qsort_nr
+import Musl.All.Src__stdlib__strtod
 import Musl.All.Src__stdlib__strtol
 import Musl.All.Src__string__bcmp
 import Musl.All.Src__string__bcopy
@@ -117,9 +167,11 @@ import Musl.All.Src__time__mktime
 import Musl.All.Src__time__strftime
 import Musl.All.Src__time__strptime
 import Musl.All.Src__time__timegm
+import Musl.All.Src__unistd__sleep
+import Musl.All.Src__unistd__usleep
 
 /-!
 # Auto-generated Whole-Program Code Aggregator
-Imports all 119 kernel-verified `Core.TranslationUnit` modules for `musl`.
+Imports all 171 kernel-verified `Core.TranslationUnit` modules for `musl`.
 Shared identically by both proofs and `cproof run-curl-worker --module`.
 -/

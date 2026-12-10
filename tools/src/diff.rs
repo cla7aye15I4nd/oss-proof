@@ -481,7 +481,7 @@ fn has_unsupported_c_ext(src: &str) -> bool {
     if has_call_ident(src, "asm") || has_call_ident(src, "fork") {
         return true;
     }
-    if src.contains("pthread_")
+    if src.contains("pthread_create")
         || src.contains("long double")
         || src.contains("__attribute__((alias")
         || src.contains("__attribute__ ((alias")
@@ -828,7 +828,8 @@ fn prep_corpus_one(
         .args(&item.extra_flags)
         .arg(&item.cpath)
         .arg("-o")
-        .arg(&bin0);
+        .arg(&bin0)
+        .arg("-lm");
         let c0 = run_with_timeout(cc0, None, Duration::from_secs(15));
         let meta_json = match c0 {
             Ok(res) if !res.timed_out && res.exit_code == Some(0) => {
@@ -852,7 +853,8 @@ fn prep_corpus_one(
                                 .args(&item.extra_flags)
                                 .arg(&item.cpath)
                                 .arg("-o")
-                                .arg(&bin2);
+                                .arg(&bin2)
+                                .arg("-lm");
                             if let Ok(c2) = run_with_timeout(cc2, None, Duration::from_secs(15)) {
                                 if !c2.timed_out && c2.exit_code == Some(0) {
                                     let r2 = TempDir::new("diff_o2_").and_then(|td| {

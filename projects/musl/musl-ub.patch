@@ -1,3 +1,16 @@
+diff --git a/src/math/fmod.c b/src/math/fmod.c
+index 6849722..7f156ba 100644
+--- a/src/math/fmod.c
++++ b/src/math/fmod.c
+@@ -14,7 +14,7 @@ double fmod(double x, double y)
+ 	uint64_t uxi = ux.i;
+ 
+ 	if (uy.i<<1 == 0 || isnan(y) || ex == 0x7ff)
+-		return (x*y)/(x*y);
++		return NAN;
+ 	if (uxi<<1 <= uy.i<<1) {
+ 		if (uxi<<1 == uy.i<<1)
+ 			return 0*x;
 diff --git a/src/network/inet_pton.c b/src/network/inet_pton.c
 index bcbdd9e..1a46b09 100644
 --- a/src/network/inet_pton.c
@@ -11,6 +24,63 @@ index bcbdd9e..1a46b09 100644
  		for (j=0; j<7-i; j++) ip[brk+j] = 0;
  	}
  	for (j=0; j<8; j++) {
+diff --git a/src/regex/glob.c b/src/regex/glob.c
+index 87bae08..9aa9d83 100644
+--- a/src/regex/glob.c
++++ b/src/regex/glob.c
+@@ -287,7 +287,7 @@ int glob(const char *restrict pat, int flags, int (*errfunc)(const char *path, i
+ 			g->gl_pathv[i] = NULL;
+ 	}
+ 	for (i=0, tail=head.next; i<cnt; tail=tail->next, i++)
+-		g->gl_pathv[offs + i] = tail->name;
++		g->gl_pathv[offs + i] = (char *)tail + offsetof(struct match, name);
+ 	g->gl_pathv[offs + i] = NULL;
+ 	g->gl_pathc += cnt;
+ 
+diff --git a/src/regex/regcomp.c b/src/regex/regcomp.c
+index a7115b1..38c45f0 100644
+--- a/src/regex/regcomp.c
++++ b/src/regex/regcomp.c
+@@ -2918,7 +2918,7 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
+   xfree(counts);
+   xfree(offs);
+ 
+-  preg->TRE_REGEX_T_FIELD = (void *)tnfa;
++  *(void **)(void *)preg = (void *)tnfa;
+   return REG_OK;
+ 
+  error_exit:
+@@ -2930,7 +2930,7 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
+     xfree(counts);
+   if (offs != NULL)
+     xfree(offs);
+-  preg->TRE_REGEX_T_FIELD = (void *)tnfa;
++  *(void **)(void *)preg = (void *)tnfa;
+   regfree(preg);
+   return errcode;
+ }
+@@ -2945,7 +2945,7 @@ regfree(regex_t *preg)
+   unsigned int i;
+   tre_tnfa_transition_t *trans;
+ 
+-  tnfa = (void *)preg->TRE_REGEX_T_FIELD;
++  tnfa = (tre_tnfa_t *)*(void **)(void *)preg;
+   if (!tnfa)
+     return;
+ 
+diff --git a/src/regex/regexec.c b/src/regex/regexec.c
+index 253b0e1..8385d0e 100644
+--- a/src/regex/regexec.c
++++ b/src/regex/regexec.c
+@@ -996,7 +996,7 @@ int
+ regexec(const regex_t *restrict preg, const char *restrict string,
+ 	  size_t nmatch, regmatch_t pmatch[restrict], int eflags)
+ {
+-  tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
++  tre_tnfa_t *tnfa = (tre_tnfa_t *)*(void *const *)(const void *)preg;
+   reg_errcode_t status;
+   regoff_t *tags = NULL, eo;
+   if (tnfa->cflags & REG_NOSUB) nmatch = 0;
 diff --git a/src/time/strptime.c b/src/time/strptime.c
 index 40bb37a..b2c4fb0 100644
 --- a/src/time/strptime.c

@@ -789,12 +789,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
           some s!"REQ inotify_add_watch {fd.toInt} {fmtBytes pathBs} {mask}"
         | _, _ => none
     | _ => none
-  | "glob" =>
-    match args with
-    | [.ptr bp op sp, .int .i32 flags, _, _] =>
-      (Libc.cstrBytes m bp op sp false).map fun patBs =>
-        s!"REQ glob {fmtBytes patBs} {flags.toInt}"
-    | _ => none
   -- Sockets, multiplexing & DNS
   | "socket" =>
     match args with

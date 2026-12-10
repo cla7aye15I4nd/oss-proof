@@ -2,7 +2,6 @@ import Libc.Common
 import Libc.Alloc
 import Libc.AllocExt
 import Libc.MemStr
-import Libc.StringExt
 import Libc.Format
 import Libc.PosixFd
 import Libc.Stdio
@@ -66,16 +65,7 @@ def call : ExtFn := fun o fn args m os =>
   | "strchr" => strchr args m os
   | "strcspn" => strcspn args m os
   | "strpbrk" => strpbrk args m os
-  -- Floating-point numeric parsers & glibc-ABI regex/glob (remaining stdlib/string/ctype/qsort/fnmatch run via compiled `Musl`)
-  | "strtod" => strtod args m os
-  | "strtof" => strtof args m os
-  | "regcomp" => regcomp args m os
-  | "regexec" => regexec args m os
-  | "regfree" => regfree args m os
-  | "regerror" => regerror args m os
-  | "glob" => glob o args m os
-  | "globfree" => globfree args m os
-  -- Real pure-Lean printf / scanf formatting (strerror / gai_strerror run via compiled `Musl`)
+  -- Real pure-Lean printf / scanf formatting (stdlib/string/ctype/qsort/fnmatch/strtod/regex/glob run via compiled `Musl`)
   | "snprintf" => snprintfReal args m os
   | "vsnprintf" => vsnprintfReal args m os
   | "sprintf" => sprintfReal args m os
@@ -230,8 +220,6 @@ def call : ExtFn := fun o fn args m os =>
   | "gettimeofday" => gettimeofday o args m os
   | "clock_gettime" => clockGettime o args m os
   | "nanosleep" => nanosleep args m os
-  | "usleep" => usleep args m os
-  | "sleep" => sleep args m os
   | "getenv" => getenv o args m os
   | "secure_getenv" => secureGetenv o args m os
   | "setenv" => setenv o args m os
@@ -265,81 +253,11 @@ def call : ExtFn := fun o fn args m os =>
   | "signal" => signalFull o args m os
   | "__sigsetjmp" | "setjmp" | "_setjmp" => sigsetjmp args m os
   | "sigaction" => sigaction args m os
-  | "sigemptyset" => sigemptyset args m os
-  | "sigaddset" => sigaddset args m os
   | "sigprocmask" => sigprocmask args m os
   | "raise" => raise args m os
   | "kill" => kill args m os
   | "alarm" => alarm args m os
-  -- Single-threaded POSIX pthread_*
-  | "pthread_once" => pthreadOnce args m os
-  | "pthread_key_create" => pthreadKeyCreate args m os
-  | "pthread_key_delete" => pthreadKeyDelete args m os
-  | "pthread_setspecific" => pthreadSetspecific args m os
-  | "pthread_getspecific" => pthreadGetspecific args m os
-  | "pthread_mutexattr_init" => pthreadMutexattrInit args m os
-  | "pthread_mutexattr_destroy" => pthreadMutexattrDestroy args m os
-  | "pthread_mutexattr_settype" => pthreadMutexattrSettype args m os
-  | "pthread_mutex_init" => pthreadMutexInit args m os
-  | "pthread_mutex_destroy" => pthreadMutexDestroy args m os
-  | "pthread_mutex_lock" => pthreadMutexLock args m os
-  | "pthread_mutex_trylock" => pthreadMutexTrylock args m os
-  | "pthread_mutex_unlock" => pthreadMutexUnlock args m os
-  | "pthread_rwlock_init" => pthreadRwlockInit args m os
-  | "pthread_rwlock_destroy" => pthreadRwlockDestroy args m os
-  | "pthread_rwlock_rdlock" => pthreadRwlockRdlock args m os
-  | "pthread_rwlock_tryrdlock" => pthreadRwlockTryrdlock args m os
-  | "pthread_rwlock_wrlock" => pthreadRwlockWrlock args m os
-  | "pthread_rwlock_trywrlock" => pthreadRwlockTrywrlock args m os
-  | "pthread_rwlock_unlock" => pthreadRwlockUnlock args m os
-  | "pthread_cond_init" => pthreadCondInit args m os
-  | "pthread_cond_destroy" => pthreadCondDestroy args m os
-  | "pthread_cond_signal" => pthreadCondSignal args m os
-  | "pthread_cond_broadcast" => pthreadCondBroadcast args m os
-  | "pthread_cond_wait" => pthreadCondWait args m os
-  | "pthread_cond_timedwait" => pthreadCondTimedwait args m os
-  | "pthread_attr_init" => pthreadAttrInit args m os
-  | "pthread_attr_destroy" => pthreadAttrDestroy args m os
-  | "pthread_attr_setdetachstate" => pthreadAttrSetdetachstate args m os
-  | "pthread_attr_setguardsize" => pthreadAttrSetguardsize args m os
-  | "pthread_attr_setstacksize" => pthreadAttrSetstacksize args m os
-  | "pthread_self" => pthreadSelf args m os
-  | "pthread_create" => pthreadCreate args m os
-  | "pthread_detach" => pthreadDetach args m os
-  | "pthread_join" => pthreadJoin args m os
-  | "pthread_kill" => pthreadKill args m os
-  | "pthread_exit" => pthreadExit args m os
-  | "pthread_getconcurrency" => pthreadGetconcurrency args m os
-  | "pthread_setconcurrency" => pthreadSetconcurrency args m os
-  | "sched_yield" => schedYield args m os
-  -- Iconv, locale, dynamic loader, zstd trace & math
-  | "iconv_open" => iconvOpen o args m os
-  | "iconv" => iconv args m os
-  | "iconv_close" => iconvClose args m os
-  | "setlocale" => setlocale o args m os
-  | "gettext" => gettext args m os
-  | "dgettext" => dgettext args m os
-  | "bindtextdomain" => bindtextdomain args m os
-  | "dlopen" => dlopen args m os
-  | "dlsym" => dlsym args m os
-  | "dlclose" => dlclose args m os
-  | "dladdr" => dladdr args m os
-  | "dlerror" => dlerror o args m os
-  | "ZSTD_trace_decompress_begin" => zstdTraceBegin args m os
-  | "ZSTD_trace_decompress_end" => zstdTraceEnd args m os
-  | "fabs" => fabs args m os
-  | "floor" => floor args m os
-  | "ceil" => ceil args m os
-  | "sqrt" => sqrt args m os
-  | "pow" => pow args m os
-  | "exp" => exp args m os
-  | "log" => log args m os
-  | "ldexp" => ldexp args m os
-  | "frexp" => frexp args m os
-  | "modf" => modf args m os
-  | "isnan" => isnan args m os
-  | "isinf" => isinf args m os
-  -- C11 atomics & compiler builtins
+  -- C11 atomics & compiler builtins (sleep/sigset/pthread/iconv/locale/dl/math run via compiled `Musl`)
   | "__c11_atomic_init" => atomicInit args m os
   | "__c11_atomic_load" => atomicLoadExt args m os
   | "__c11_atomic_store" => atomicStore args m os
