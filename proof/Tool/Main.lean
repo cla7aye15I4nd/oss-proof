@@ -239,47 +239,47 @@ private def countFileLines (path : System.FilePath) : IO Nat := do
   return (content.splitOn "\n").length
 
 private def tcbFiles : List String :=
-  [ "TCB/Core/Types.lean"
-  , "TCB/Core/IR.lean"
-  , "TCB/Core/Contract.lean"
-  , "TCB/Core/Unit.lean"
-  , "TCB/Semantics/Value.lean"
-  , "TCB/Semantics/Mem.lean"
-  , "TCB/Semantics/Ext.lean"
-  , "TCB/Semantics/Eval.lean"
-  , "TCB/Semantics/Step.lean"
-  , "TCB/Spec/ContractSafety.lean"
+  [ "tcb/Core/Types.lean"
+  , "tcb/Core/IR.lean"
+  , "tcb/Core/Contract.lean"
+  , "tcb/Core/Unit.lean"
+  , "tcb/Semantics/Value.lean"
+  , "tcb/Semantics/Mem.lean"
+  , "tcb/Semantics/Ext.lean"
+  , "tcb/Semantics/Eval.lean"
+  , "tcb/Semantics/Step.lean"
+  , "tcb/Spec/ContractSafety.lean"
   ]
 
 private def maxTcbLines : Nat := 5000
 
 private def compilerTcbFiles : List String :=
-  [ "TCB/c2lean/mod.rs"
-  , "TCB/c2lean/clang_ast.rs"
-  , "TCB/c2lean/ctype.rs"
-  , "TCB/c2lean/emit_core.rs"
-  , "TCB/c2lean/emit_json.rs"
-  , "TCB/c2lean/emit_lean.rs"
-  , "TCB/c2lean/ir.rs"
-  , "TCB/c2lean/json.rs"
-  , "TCB/c2lean/layout.rs"
-  , "TCB/c2lean/lower_expr.rs"
-  , "TCB/c2lean/lower_init.rs"
-  , "TCB/c2lean/lower_stmt.rs"
-  , "TCB/c2lean/lower_tu.rs"
+  [ "tcb/c2lean/mod.rs"
+  , "tcb/c2lean/clang_ast.rs"
+  , "tcb/c2lean/ctype.rs"
+  , "tcb/c2lean/emit_core.rs"
+  , "tcb/c2lean/emit_json.rs"
+  , "tcb/c2lean/emit_lean.rs"
+  , "tcb/c2lean/ir.rs"
+  , "tcb/c2lean/json.rs"
+  , "tcb/c2lean/layout.rs"
+  , "tcb/c2lean/lower_expr.rs"
+  , "tcb/c2lean/lower_init.rs"
+  , "tcb/c2lean/lower_stmt.rs"
+  , "tcb/c2lean/lower_tu.rs"
   ]
 
 private def libcTcbFiles : List String :=
-  [ "TCB/Libc.lean"
-  , "TCB/Libc/Alloc.lean"
-  , "TCB/Libc/AllocExt.lean"
-  , "TCB/Libc/Builtins.lean"
-  , "TCB/Libc/Common.lean"
-  , "TCB/Libc/MemStr.lean"
-  , "TCB/Libc/PosixFd.lean"
-  , "TCB/Libc/PosixFs.lean"
-  , "TCB/Libc/PosixNet.lean"
-  , "TCB/Libc/PosixSys.lean"
+  [ "tcb/Libc.lean"
+  , "tcb/Libc/Alloc.lean"
+  , "tcb/Libc/AllocExt.lean"
+  , "tcb/Libc/Builtins.lean"
+  , "tcb/Libc/Common.lean"
+  , "tcb/Libc/MemStr.lean"
+  , "tcb/Libc/PosixFd.lean"
+  , "tcb/Libc/PosixFs.lean"
+  , "tcb/Libc/PosixNet.lean"
+  , "tcb/Libc/PosixSys.lean"
   ]
 
 private def runCheckTcb (project : String) : IO UInt32 := do
@@ -293,7 +293,7 @@ private def runCheckTcb (project : String) : IO UInt32 := do
   if totalLines > maxTcbLines then
     IO.eprintln s!"[check-tcb] FAIL: TCB line count {totalLines} exceeds budget {maxTcbLines}"
     return 1
-  -- 2. Audit explicit Compiler TCB (`TCB/c2lean/*.rs`) and Libc TCB (`TCB/Libc*.lean`).
+  -- 2. Audit explicit Compiler TCB (`tcb/c2lean/*.rs`) and Libc TCB (`tcb/Libc*.lean`).
   let mut compilerLines : Nat := 0
   for f in compilerTcbFiles do
     let n ← countFileLines f
@@ -302,8 +302,8 @@ private def runCheckTcb (project : String) : IO UInt32 := do
   for f in libcTcbFiles do
     let n ← countFileLines f
     libcLines := libcLines + n
-  IO.println s!"[check-tcb] Trusted compiler LOC (TCB/c2lean/*.rs, {compilerTcbFiles.length} files): {compilerLines}"
-  IO.println s!"[check-tcb] Trusted Libc LOC (TCB/Libc*.lean, {libcTcbFiles.length} files): {libcLines}"
+  IO.println s!"[check-tcb] Trusted compiler LOC (tcb/c2lean/*.rs, {compilerTcbFiles.length} files): {compilerLines}"
+  IO.println s!"[check-tcb] Trusted Libc LOC (tcb/Libc*.lean, {libcTcbFiles.length} files): {libcLines}"
   -- 3. Check final theorem axioms for `<Project>.Contract` (`<Project>.safety`).
   let rootMod := Name.mkStr (Name.mkSimple project) "Contract"
   let thmName := Name.mkStr (Name.mkSimple project) "safety"
@@ -806,8 +806,8 @@ private def runCurlWorker (args : List String) : IO UInt32 := do
 /-- Concise human-readable verification dashboard (`lake exe cproof status`). -/
 private def runStatus : IO UInt32 := do
   IO.println "=== oss-proof (`c-proof`) Verification Status ==="
-  IO.println "Contract     : lean/Curl/Contract.lean (Curl.safety)"
-  IO.println "Non-vacuity  : lean/Curl/NonVacuity.lean (Curl.NonVacuity.safety_nonvacuous)"
+  IO.println "Contract     : proof/Curl/Contract.lean (Curl.safety)"
+  IO.println "Non-vacuity  : proof/Curl/NonVacuity.lean (Curl.NonVacuity.safety_nonvacuous)"
   IO.println "Proved (Iris): 5 TUs / 18 functions (tool_main, tool_stderr, timediff, strcopy, dynbuf)"
   IO.println "Assumed deps : 4 unlinked main callees (errorf, globalconf_init, operate, globalconf_free)"
   if (← runCheckTcbIsolated "Curl") != 0 then return 1

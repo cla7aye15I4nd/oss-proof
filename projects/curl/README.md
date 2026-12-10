@@ -2,13 +2,12 @@
 
 Platform throughout: **Linux x86-64 (LP64), Clang, no assembly**. Upstream: `https://github.com/curl/curl.git`.
 
-Three build configurations exist. Only the first is the program the final theorem is about.
+Two build configurations exist. Only the first is the program the final theorem is about.
 
-| Configuration | File | Role | State (2026-12-09) |
+| Configuration | File | Role | State (2026-12-10) |
 |---|---|---|---|
-| **curl-core** | [../../Dockerfile](../../Dockerfile), [curl-core.cfg](curl-core.cfg) | **the proof object** and the differential-test reference for it | image builds (`--target curl-bin` for standalone static `curl`, default `export` for full IR+tests); curl and its three libraries translate (369 source files, 0 errors); the model passes 893 tests of curl's suite with 16 known gaps left out (2026-12-10, §1); CI jobs `curl-core-build` and `curl-core-diff` |
+| **curl-core** | [../../env/Dockerfile](../../env/Dockerfile), [curl-core.cfg](curl-core.cfg) | **the proof object** and the differential-test reference for it | image builds (`--target curl-bin` for standalone static `curl`, default `export` for full IR+tests); curl and its three libraries translate (369 source files, 0 errors); the model passes 893 tests of curl's suite with 16 known gaps left out (2026-12-10, §1); CI jobs `curl-core-build` and `curl-core-diff` |
 | curl-full | [curl-full.cfg](curl-full.cfg) | audit tier: upstream head on the runner's glibc, every stand-alone protocol, no TLS, no zlib, single-threaded resolver; linked with the glibc bridge `Musl.Glibc` | 16 CI shards (`curl-cli-diff`) |
-| Profile 0 | [project.cfg](project.cfg) | early minimal HTTP/1.1 configuration picked up by `oss-proof diff --only projects` when `build/curl-profile0` exists | superseded by curl-core |
 
 ---
 
@@ -22,7 +21,7 @@ A fully static `curl` built from pinned sources against the same musl libc sourc
 | mbedTLS | `ae4c2b25` (4.3.0, with its TF-PSA-Crypto submodule) | `MBEDTLS_HAVE_ASM` and `MBEDTLS_AESNI_C` off |
 | zlib | `358aaf67` (1.4.0.1) | `Z_NO_ADLER32_SIMD` |
 | libpsl | `06ea770d` (0.23.3) | built-in suffix list, no IDN library (`runtime=no`) |
-| musl | `7813e91` + [`projects/musl/musl-ub.patch`](../musl/musl-ub.patch) | static |
+| musl | `7813e91` + [`env/patches/musl-ub.patch`](../../env/patches/musl-ub.patch) | static |
 
 Pins are the upstream head commits of 2026-12-09. To move a pin, change the `ARG …_COMMIT` line, rebuild, and re-run the checks below.
 
@@ -36,14 +35,14 @@ Pins are the upstream head commits of 2026-12-09. To move a pin, change the `ARG
 
 ```bash
 # Standalone static musl `curl` binary (one command)
-docker build --target curl-bin -t oss-proof-curl .
+docker build -f env/Dockerfile --target curl-bin -t oss-proof-curl .
 docker run --rm oss-proof-curl -V
 
 # Full differential-test reference bundle (binary, linker map, Core-IR, test servers)
-docker build --output build/curl-core-musl .
+docker build -f env/Dockerfile --output build/curl-core-musl .
 ```
 
-The build context is the repository root filtered by [../../.dockerignore](../../.dockerignore). Output in `build/curl-core-musl/`:
+The build context is the repository root filtered by [../../env/Dockerfile.dockerignore](../../env/Dockerfile.dockerignore). Output in `build/curl-core-musl/`:
 
 | File | Content |
 |---|---|
@@ -60,7 +59,7 @@ The image is the **differential-test reference only**: no proof build reads from
 
 ```bash
 # 1. Lean modules from the image's Core-IR (all four directories are git-ignored):
-#    lean/Curl/Code/All/, lean/Mbedtls/All/, lean/Zlib/All/, lean/Libpsl/All/
+#    proof/Curl/Code/All/, proof/Mbedtls/All/, proof/Zlib/All/, proof/Libpsl/All/
 ./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
   --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
   --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
@@ -78,7 +77,7 @@ done
   --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
 ```
 
-`lean/Curl/Code/All/` holds either this configuration or curl-full (§2), whichever was generated last. `CPROOF_UB_TRACE=1` in the environment makes every run a diagnosis run: slower, and undefined behaviour is reported with the statement and call stack it was reached at instead of `reached ub`. `--exclude "<numbers>"` leaves tests out of a run.
+`proof/Curl/Code/All/` holds either this configuration or curl-full (§2), whichever was generated last. `CPROOF_UB_TRACE=1` in the environment makes every run a diagnosis run: slower, and undefined behaviour is reported with the statement and call stack it was reached at instead of `reached ub`. `--exclude "<numbers>"` leaves tests out of a run.
 
 **Result of 2026-12-10** (host without stunnel; `--fuel 3000000000 --timeout 120`; tests 1 to 3500). The native reference binary runs 894 of the 1,791 tests (the others need protocols, a debug build or stunnel) and passes 893. The model runs the same 894 and passes 879:
 
@@ -127,7 +126,7 @@ cmake -S build/upstream/curl -B build/curl-full \
 cmake --build build/curl-full --target curl curlinfo servers generate-curl.1 curl-man curl-opts-man \
   curl-generate-curl-config.1 curl-generate-mk-ca-bundle.1 curl-generate-wcurl.1 -j 2
 
-# Translate into lean/Curl/Code/All/ (git-ignored) and compile the .olean bundle
+# Translate into proof/Curl/Code/All/ (git-ignored) and compile the .olean bundle
 ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
   env LEAN_NUM_THREADS=2 lake build CurlAll
@@ -153,7 +152,7 @@ Per [AGENTS.md](../../AGENTS.md) §5 a candidate is reported or patched **only**
 
 ## 4. Public contract
 
-Only `src/tool_main.c:main(int argc, char *argv[])` carries a contract ([lean/Curl/Code.lean](../../lean/Curl/Code.lean), presented in [lean/Curl/Contract.lean](../../lean/Curl/Contract.lean)):
+Only `src/tool_main.c:main(int argc, char *argv[])` carries a contract ([proof/Curl/Code.lean](../../proof/Curl/Code.lean), presented in [proof/Curl/Contract.lean](../../proof/Curl/Contract.lean)):
 
 ```lean
 c_contract "main" (argc : int, argv : char**) -> int
@@ -161,6 +160,6 @@ c_contract "main" (argc : int, argv : char**) -> int
   ensures  no_ub
 ```
 
-Specifications of internal functions live in `lean/Curl/IrisProof/` and are not trusted (0 TCB).
+Specifications of internal functions live in `proof/Curl/IrisProof/` and are not trusted (0 TCB).
 
-The five generated units the current proofs use (`ToolMain`, `ToolStderr`, `CurlxTimediff`, `CurlxStrcopy`, `CurlxDynbuf` under `lean/Curl/Code/`) belong to the curl-full configuration (`lean_existing_units` in `curl-full.cfg`), not to the curl-core image. The differential test of curl-core runs the image's translation of all 236 files and none of these five: `ToolMain` and `CurlxTimediff` are identical to it, `CurlxStrcopy` has the same function body, `ToolStderr` (both functions) and `CurlxDynbuf` (3 of 14 functions) differ (compared 2026-12-10). So "what runs is what is proved" does not hold for curl-core yet; regenerating the proof units from the reference image and re-proving them is part of Phase 4.
+The five generated units the current proofs use (`ToolMain`, `ToolStderr`, `CurlxTimediff`, `CurlxStrcopy`, `CurlxDynbuf` under `proof/Curl/Code/`) belong to the curl-full configuration (`lean_existing_units` in `curl-full.cfg`), not to the curl-core image. The differential test of curl-core runs the image's translation of all 236 files and none of these five: `ToolMain` and `CurlxTimediff` are identical to it, `CurlxStrcopy` has the same function body, `ToolStderr` (both functions) and `CurlxDynbuf` (3 of 14 functions) differ (compared 2026-12-10). So "what runs is what is proved" does not hold for curl-core yet; regenerating the proof units from the reference image and re-proving them is part of Phase 4.

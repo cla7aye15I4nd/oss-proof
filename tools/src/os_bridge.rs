@@ -1,7 +1,7 @@
 //! Pure-`std` Linux x86-64 OS syscall bridge for live Lean `Core.IR` execution
 //! (`oss-proof run-curl` and `cproof-curl` shim).
 //!
-//! Speaks Wire Protocol v1 with `cproof run-curl-worker` (`lean/Tests/IoOracle.lean`):
+//! Speaks Wire Protocol v1 with `cproof run-curl-worker` (`proof/Tests/IoOracle.lean`):
 //! - Rust -> Lean:
 //!   - `START <fuel> <argc> <h:argv0> <h:argv1> ...`
 //!   - `QUIT`
@@ -475,7 +475,7 @@ pub(crate) fn parse_bytes_list(tok: &str) -> Result<Vec<Vec<u8>>, String> {
     Ok(out)
 }
 
-/// Format a `RES` wire line matching `lean/Tests/IoOracle.lean` byte-for-byte.
+/// Format a `RES` wire line matching `proof/Tests/IoOracle.lean` byte-for-byte.
 pub(crate) fn format_res(
     fail: bool,
     num: i64,

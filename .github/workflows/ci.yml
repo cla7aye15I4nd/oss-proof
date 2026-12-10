@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'TCB/*.lean', 'TCB/Core/**', 'TCB/CoreLoader/**', 'TCB/Semantics/**', 'TCB/Libc/**', 'TCB/Spec/**', 'lean/Musl/**', 'lean/Logic/**') }}
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'tcb/*.lean', 'tcb/Core/**', 'tcb/CoreLoader/**', 'tcb/Semantics/**', 'tcb/Libc/**', 'tcb/Spec/**', 'proof/Musl/**', 'proof/Logic/**') }}
           restore-keys: |
             lake-build-${{ runner.os }}-
 
@@ -208,7 +208,7 @@ jobs:
             build/curl-diff-s${{ matrix.shard }}/ub_log.jsonl
             build/curl-diff-s${{ matrix.shard }}/runtests.log
 
-  # The proof object (docs/PLAN.md T3): the pinned static musl build of the root Dockerfile.
+  # The proof object (docs/PLAN.md T3): the pinned static musl build of env/Dockerfile.
   # The image builds the native reference `curl`, curl's test servers, and translates curl-core,
   # mbedTLS, zlib and libpsl with this repository's `c2lean`; the runner generates the Lean modules
   # from the exported Core-IR (Lean does not run inside the Alpine image) and builds them.
@@ -244,7 +244,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'TCB/*.lean', 'TCB/Core/**', 'TCB/CoreLoader/**', 'TCB/Semantics/**', 'TCB/Libc/**', 'TCB/Spec/**', 'lean/Musl/**', 'lean/Logic/**') }}
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'tcb/*.lean', 'tcb/Core/**', 'tcb/CoreLoader/**', 'tcb/Semantics/**', 'tcb/Libc/**', 'tcb/Spec/**', 'proof/Musl/**', 'proof/Logic/**') }}
           restore-keys: |
             lake-build-${{ runner.os }}-
 
@@ -258,14 +258,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/buildx-cache
-          key: curl-core-image-${{ hashFiles('Dockerfile', '.dockerignore', 'projects/curl/curl-core.cfg', 'projects/mbedtls/mbedtls.cfg', 'projects/zlib/zlib.cfg', 'projects/libpsl/libpsl.cfg', 'projects/musl/musl-ub.patch', 'TCB/c2lean/**', 'tools/src/**', 'tools/Cargo.toml') }}
+          key: curl-core-image-${{ hashFiles('env/Dockerfile', 'env/Dockerfile.dockerignore', 'env/patches/musl-ub.patch', 'projects/curl/curl-core.cfg', 'projects/mbedtls/mbedtls.cfg', 'projects/zlib/zlib.cfg', 'projects/libpsl/libpsl.cfg', 'tcb/c2lean/**', 'tools/src/**', 'tools/Cargo.toml') }}
           restore-keys: |
             curl-core-image-
 
       - name: Build the reference image and export binary, test tree and Core-IR
         run: |
           docker buildx create --name curl-core --driver docker-container --use
-          docker buildx build \
+          docker buildx build -f env/Dockerfile \
             --cache-from "type=local,src=${{ runner.temp }}/buildx-cache" \
             --cache-to "type=local,dest=${{ runner.temp }}/buildx-cache-new,mode=max" \
             --output type=local,dest=build/curl-core-musl .

@@ -2,7 +2,7 @@
 //!
 //! Zero external crates (`[dependencies]` empty).
 
-#[path = "../../TCB/c2lean/mod.rs"]
+#[path = "../../tcb/c2lean/mod.rs"]
 mod c2lean;
 mod diff;
 mod diff_curl;

@@ -47,7 +47,7 @@ enum OnlyMode {
 
 /// Only the corpus suite executes programs through `cproof`; project translation
 /// (`--only projects`) runs `c2lean` alone, so it also works where Lean is not installed
-/// (e.g. inside the root `Dockerfile` build image).
+/// (e.g. inside the `env/Dockerfile` build image).
 fn needs_cproof(only: OnlyMode) -> bool {
     matches!(only, OnlyMode::All | OnlyMode::Corpus)
 }
@@ -2040,7 +2040,7 @@ extra_cflags = -U__GNUC__
 extra_cflags += -Iprojects/musl/shim
 c_files = src/string/strstr.c src/stdlib/atoi.c
 c_files += src/stdlib/bsearch.c
-lean_code_dir = lean/Musl/All
+lean_code_dir = proof/Musl/All
 ";
         let mcfg = ProjectConfig::parse(direct).unwrap();
         assert_eq!(mcfg.c_files, vec!["src/string/strstr.c", "src/stdlib/atoi.c", "src/stdlib/bsearch.c"]);
@@ -2087,18 +2087,18 @@ C_FLAGS = -O2 -DNDEBUG -ffunction-sections -DZ_NO_ADLER32_SIMD -O3 -std=c99 -Wal
         fs::write(ir.join("notes.txt"), "not IR").unwrap();
         let cfg = ProjectConfig::parse(
             "name = demo\nsrc_dir = s\nbuild_dir = b\nir_dir = i\ncmake_targets = t\n\
-             lean_code_dir = lean/Demo/All\nlean_namespace = Demo.All\n\
-             lean_aggregator = lean/Demo/All.lean\n\
+             lean_code_dir = proof/Demo/All\nlean_namespace = Demo.All\n\
+             lean_aggregator = proof/Demo/All.lean\n\
              lean_existing_units = src/kept.c:Demo.Kept\n",
         )
         .unwrap();
-        let code = root.join("lean/Demo/All");
+        let code = root.join("proof/Demo/All");
         fs::create_dir_all(&code).unwrap();
         fs::write(code.join("Stale.lean"), "old").unwrap();
 
         let files = exported_ir_files(&root.join("ir"), "demo").unwrap();
         assert_eq!(files.len(), 3);
-        lean_code_from_ir(&root, &cfg, &files, Path::new("lean/Demo/All")).unwrap();
+        lean_code_from_ir(&root, &cfg, &files, Path::new("proof/Demo/All")).unwrap();
 
         let unit = fs::read_to_string(code.join("Lib__a_b.lean")).unwrap();
         assert_eq!(
@@ -2109,7 +2109,7 @@ C_FLAGS = -O2 -DNDEBUG -ffunction-sections -DZ_NO_ADLER32_SIMD -O3 -std=c99 -Wal
         assert!(code.join("Src__main.lean").is_file());
         assert!(!code.join("Src__kept.lean").exists());
         assert!(!code.join("Stale.lean").exists());
-        let agg = fs::read_to_string(root.join("lean/Demo/All.lean")).unwrap();
+        let agg = fs::read_to_string(root.join("proof/Demo/All.lean")).unwrap();
         assert!(agg.starts_with(
             "import Demo.All.Lib__a_b\nimport Demo.All.Src__main\nimport Demo.Kept\n"
         ));

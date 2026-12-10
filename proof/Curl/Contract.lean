@@ -5,18 +5,18 @@ import Curl.IrisProof
 
 **Start here to audit what has been proved about the `curl` CLI.**
 
-1. **Public entry contract** (`Curl.Code.mainContract`, defined in `lean/Curl/Code.lean`):
+1. **Public entry contract** (`Curl.Code.mainContract`, defined in `proof/Curl/Code.lean`):
    ```lean
    c_contract "main" (argc : int, argv : char**) -> int
      requires argc >= 0 && posix_argv(argc, argv)
      ensures  no_ub
    ```
-   Expanded against `TCB/Spec/ContractSafety.lean`, this states that starting from any fresh
+   Expanded against `tcb/Spec/ContractSafety.lean`, this states that starting from any fresh
    process image with valid `argc ≥ 0` and NUL-terminated `argv[0..argc-1]` + `argv[argc] = NULL`,
    no execution of `main` under `Semantics.step` + `Libc.call` ever reaches undefined behavior
    (no OOB access, no UAF, no uninit read, no signed overflow, no invalid free, no stack overflow).
 
-2. **Verified C translation units** (`Curl.Code.tus`, mechanically translated by `TCB/c2lean/`):
+2. **Verified C translation units** (`Curl.Code.tus`, mechanically translated by `tcb/c2lean/`):
    - `src/tool_main.c` (`main`, `main_checkfds`)
    - `src/tool_stderr.c` (`tool_init_stderr`)
    - `lib/curlx/timediff.c` (`curlx_mstotv`, `curlx_tvtoms`)
@@ -27,7 +27,7 @@ import Curl.IrisProof
    `errorf`, `globalconf_init`, `operate`, `globalconf_free` — discharged bottom-up as additional
    `curl` translation units are verified.
 
-4. **Non-vacuity witnesses** live in `lean/Curl/NonVacuity.lean` (`Curl.NonVacuity.safety_nonvacuous`,
+4. **Non-vacuity witnesses** live in `proof/Curl/NonVacuity.lean` (`Curl.NonVacuity.safety_nonvacuous`,
    `Curl.NonVacuity.contract_pre_satisfiable`).
 -/
 
@@ -37,7 +37,7 @@ open Iris Iris.ProgramLogic Core Semantics Spec Logic Curl.IrisProof Curl.IrisPr
 
 /-- **Top-level whole-program safety theorem for `curl`.**
 Discharges `main`, `main_checkfds`, `tool_init_stderr`, `fcntl`, `open`, and `signal`
-unconditionally against `TCB/Semantics` + `TCB/Libc`, parameterized only over any continuation
+unconditionally against `tcb/Semantics` + `tcb/Libc`, parameterized only over any continuation
 `extraTUs` supplying the remaining 4 internal callees (`errorf`, `globalconf_init`, `operate`,
 `globalconf_free`). -/
 theorem safety (extraTUs : List TranslationUnit)

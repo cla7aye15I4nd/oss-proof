@@ -4,13 +4,13 @@
 # from pinned upstream commits + minimal repository patches.
 #
 # 1) Build & run the standalone static musl `curl` binary (one command):
-#      docker build --target curl-bin -t oss-proof-curl .
+#      docker build -f env/Dockerfile --target curl-bin -t oss-proof-curl .
 #      docker run --rm oss-proof-curl -V
 #    Or export just the static binary to ./out/curl:
-#      docker build --target curl-bin --output out .
+#      docker build -f env/Dockerfile --target curl-bin --output out .
 #
 # 2) Export the full differential-test bundle (binary, linker map, Core-IR, test servers):
-#      docker build --output build/curl-core-musl .
+#      docker build -f env/Dockerfile --output build/curl-core-musl .
 #
 # Output of the default `export` stage (build/curl-core-musl/):
 #   bin/curl            the native static musl reference binary
@@ -22,7 +22,7 @@
 #   VERSIONS            resolved toolchain and source commit hashes
 #
 # Note: no proof build reads anything from this image; the proof object is the generated Lean
-# code checked into `lean/Curl/Code/` and `lean/Musl/`.
+# code checked into `proof/Curl/Code/` and `proof/Musl/`.
 
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS curl-build
 
@@ -35,9 +35,9 @@ ENV CC=clang \
     PKG_CONFIG_LIBDIR=/opt/prefix/lib/pkgconfig
 WORKDIR /work
 
-# ── 1. musl libc (pinned commit + UB fixes from projects/musl/musl-ub.patch) ──
+# ── 1. musl libc (pinned commit + UB fixes from env/patches/musl-ub.patch) ───
 ARG MUSL_COMMIT=7813e9119eb5fe681b6750b8a033a0490bca0941
-COPY projects/musl/musl-ub.patch /tmp/musl-ub.patch
+COPY env/patches/musl-ub.patch /tmp/musl-ub.patch
 RUN git clone -q https://git.musl-libc.org/git/musl build/upstream/musl \
  && cd build/upstream/musl \
  && git checkout -q ${MUSL_COMMIT} \
@@ -121,7 +121,7 @@ RUN apk add --no-cache cargo \
       generate-curl.1 curl-man curl-opts-man curl-generate-curl-config.1 \
       curl-generate-mk-ca-bundle.1 curl-generate-wcurl.1
 
-COPY TCB/c2lean TCB/c2lean
+COPY tcb/c2lean tcb/c2lean
 COPY tools/Cargo.toml tools/Cargo.toml
 COPY tools/src tools/src
 RUN RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml -j ${JOBS}

@@ -31,7 +31,7 @@ Subcommands:
   analyze     Build CLI-reachable call graph, Lean footprint ledger, and Core-IR hazard report
               Options:
                 --ir <dir>                     IR root directory (required)
-                --proof-dir <dir>              Lean proof dir to scan (default: lean/Curl/IrisProof)
+                --proof-dir <dir>              Lean proof dir to scan (default: proof/Curl/IrisProof)
                 --entry <fn>                   Entry symbol name (default: main)
                 --top <N>                      Top risky unverified functions to show (default: 50)
                 --project <name>               Filter output to one project (optional)
@@ -1047,7 +1047,7 @@ fn collect_proved_fns(proof_dir: &Path) -> BTreeSet<String> {
 
 fn run_analyze(args: &[String]) -> Result<(), String> {
     let mut ir_root: Option<PathBuf> = None;
-    let mut proof_dir = PathBuf::from("lean/Curl/IrisProof");
+    let mut proof_dir = PathBuf::from("proof/Curl/IrisProof");
     let mut entry_fn = String::from("main");
     let mut top_n: usize = 50;
     let mut filter_proj: Option<String> = None;

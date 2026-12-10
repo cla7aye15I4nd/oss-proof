@@ -11,7 +11,7 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 
 **Mission.** One fixed, executable C2y semantics in Lean 4, and on top of it:
 1. a **whole-program memory-safety theorem** (`Spec.ContractSafety` on `main(argc, argv)`) for the `curl` command-line tool; and
-2. real, Release-mode ASan/UBSan/LSan-reproducible memory-safety bugs in `curl` and its dependencies (upstream patches under `patch/`).
+2. real, Release-mode ASan/UBSan/LSan-reproducible memory-safety bugs in `curl` and its dependencies (upstream patches under `env/patches/`).
 
 **Decisions in force (2026-12-09).**
 
@@ -21,17 +21,17 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 | curl is proved in **upstream's default resolver configuration (threads)** | the non-threaded resolver installs a `SIGALRM` handler that calls `siglongjmp` on every serial transfer, which is undefined behaviour; so the semantics gains threads, and a data race is undefined behaviour |
 | The program logic is rebuilt on **Iris** (Lean 4 port, `iris-lean`); existing proofs are not a constraint | the spike of Phase 0 passed on reaching the trusted statement; proof cost is still open; fallback in §6 |
 | Kernel TCB cap is **5,000 LOC**; gaps are closed by modelling, not by assumption | signals are modelled (S1); the rows of §4 are work items, not caveats |
-| What runs is what is proved; root `Dockerfile` is the differential-test reference only | unchanged |
-| **Strict Proof-LoC budget: 1:1–1:2 proof:C LoC** | if any proof exceeds 2× C LoC, stop writing proof boilerplate and strengthen `lean/Logic/WP/*` + `lean/Logic/Auto.lean` |
+| What runs is what is proved; `env/Dockerfile` is the differential-test reference only | unchanged |
+| **Strict Proof-LoC budget: 1:1–1:2 proof:C LoC** | if any proof exceeds 2× C LoC, stop writing proof boilerplate and strengthen `proof/Logic/WP/*` + `proof/Logic/Auto.lean` |
 
-**Proof object: curl-core.** The pinned static musl build of root [`Dockerfile`](../Dockerfile) — HTTP/1 only (`http`, `https`, `file`); mbedTLS, zlib, libpsl; no assembly, no SIMD intrinsics; upstream's default threaded resolver; curl and the three libraries at their upstream head commits of 2026-12-09, musl at its head. Checked on the binary (2026-12-09): it reports `AsynchDNS`, creates resolver threads on a name lookup, installs no `SIGALRM` handler, and links neither `siglongjmp` nor `sigsetjmp`; the only disposition seen is `SIGPIPE` → `SIG_IGN` (the passphrase-prompt handler of the earlier OpenSSL build is gone); `cpuid`, AES-NI and SSSE3 instructions are absent from the binary.
+**Proof object: curl-core.** The pinned static musl build of [`env/Dockerfile`](../env/Dockerfile) — HTTP/1 only (`http`, `https`, `file`); mbedTLS, zlib, libpsl; no assembly, no SIMD intrinsics; upstream's default threaded resolver; curl and the three libraries at their upstream head commits of 2026-12-09, musl at its head. Checked on the binary (2026-12-09): it reports `AsynchDNS`, creates resolver threads on a name lookup, installs no `SIGALRM` handler, and links neither `siglongjmp` nor `sigsetjmp`; the only disposition seen is `SIGPIPE` → `SIG_IGN` (the passphrase-prompt handler of the earlier OpenSSL build is gone); `cpuid`, AES-NI and SSSE3 instructions are absent from the binary.
 
 | ID | Target | Done When |
 |---|---|---|
 | **T1** | **Sound, fixed C2y semantics with threads** | no open row in §4; Kernel TCB ≤ 5,000 LOC |
 | **T2** | **Iris-based program logic** | a rule for every IR construct curl uses, sequential and concurrent; adequacy into `Spec.ContractSafety` with standard axioms only; old logic removed |
 | **T3** | **Run = prove** | curl-core and its libraries run on `Semantics.step` + `Libc.call` and agree with the native reference binary on curl's test suite |
-| **T4a** | **curl theorem** | `Curl.safety` (`lean/Curl/Contract.lean`): `main` is safe for every input, environment, signal timing and thread schedule; the only assumptions are the specifications of the library functions curl calls (69 today) |
+| **T4a** | **curl theorem** | `Curl.safety` (`proof/Curl/Contract.lean`): `main` is safe for every input, environment, signal timing and thread schedule; the only assumptions are the specifications of the library functions curl calls (69 today) |
 | **T4b** | **Whole program** | those specifications are proved; zero function-level assumptions |
 | **T5** | **Audit tier** | curl with all protocols keeps running in CI; candidates found by proofs, hazard scans or sanitizer builds are reported only under [AGENTS.md](../AGENTS.md) §5 |
 
@@ -41,12 +41,12 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 
 | Area | Status | Verified Facts |
 |---|---|---|
-| **Kernel TCB** | Green | **2,063 / 5,000 LOC** (`TCB/Core` + `TCB/Semantics` + `TCB/Spec`); asynchronous signal delivery modelled; single-threaded |
-| **Compiler & Libc TCB** | Green | `TCB/c2lean/*.rs` **9,532 LOC** (audited 2026-12-10, Phase 1 step 4); `TCB/Libc*.lean` **2,500 LOC**; 236 compiled musl TUs in `Musl.All` and 3 in the glibc bridge `Musl.Glibc` (linked only for programs translated against glibc headers); `projects/musl/*.c` (1,881 lines of hand-written replacements) is trusted in practice, see E2 |
+| **Kernel TCB** | Green | **2,063 / 5,000 LOC** (`tcb/Core` + `tcb/Semantics` + `tcb/Spec`); asynchronous signal delivery modelled; single-threaded |
+| **Compiler & Libc TCB** | Green | `tcb/c2lean/*.rs` **9,532 LOC** (audited 2026-12-10, Phase 1 step 4); `tcb/Libc*.lean` **2,500 LOC**; 236 compiled musl TUs in `Musl.All` and 3 in the glibc bridge `Musl.Glibc` (linked only for programs translated against glibc headers); `projects/musl/*.c` (1,881 lines of hand-written replacements) is trusted in practice, see E2 |
 | **Gate** | Green | `lake build` (`CoreLoader`, `Curl`), `lake test` (Rust 84/84, Litmus 80/80, `tests/` 99/99, `check-arch`, `check-tcb`), `lake exe cproof status`, corpus 1,447 passed / 0 mismatches / 0 missed UB (2026-12-10) |
 | **curl's test suite on curl-core** | 893 pass on the whole suite with the 16 known gaps excluded, locally after the translator audit and in CI (2026-12-10); before the audit, on tests 1 to 3500: 879 / 894 | the model runs the image's translation of curl (236 TUs) with mbedTLS (116), zlib (15), libpsl (2) and `Musl.All`, no glibc bridge; the native reference passes 893 of the same 894 tests (host without stunnel). The 16 are the work list of Phase 4 |
 | **curl's test suite on curl-full** (audit tier, T5) | CI: 16 `curl-cli-diff` shards | upstream head, glibc-header translation, linked with `Musl.Glibc` + `Musl.All` |
-| **Iris-based logic & `Curl` proofs** | Active sole proof engine (2026-12-10) | `iris-lean` `0e7603a8`, `batteries` `b4b25a38`, `Qq` `ff055a2f` pinned in `lake-manifest.json`; `lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` **7,370 LOC** (**990 declarations**, standard axioms only); legacy `DemoCli`, `Curl/Proof/`, and `Logic/Interface/Refine.lean` removed. **All 5 `Curl` units / 18 functions** proved on Iris (`lean/Curl/IrisProof/`, **1,353 LOC**, **592 declarations**, standard axioms only): `ToolStderr` (53 LOC), `Strcopy` (93 LOC), `Timediff` (121 LOC), `ToolMain` (283 LOC), `Dynbuf` (all 12 non-variadic functions in 637 LOC / ~260 proof lines, meeting the Phase 3 `≤ 300` benchmark, down from 2,121 lines), and `Curl.safety` in `lean/Curl/Contract.lean` (53 LOC, 4 assumed `main` callees) + non-vacuity in `lean/Curl/NonVacuity.lean`. Open in logic: `goto`, varargs, `exit`, bit-fields, threads |
+| **Iris-based logic & `Curl` proofs** | Active sole proof engine (2026-12-10) | `iris-lean` `0e7603a8`, `batteries` `b4b25a38`, `Qq` `ff055a2f` pinned in `lake-manifest.json`; `proof/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` **7,370 LOC** (**990 declarations**, standard axioms only); legacy `DemoCli`, `Curl/Proof/`, `Logic/Interface/{Refine,VCGen}.lean` removed. **All 5 `Curl` units / 18 functions** proved on Iris (`proof/Curl/IrisProof/`, **1,353 LOC**, **592 declarations**, standard axioms only): `ToolStderr` (53 LOC), `Strcopy` (93 LOC), `Timediff` (121 LOC), `ToolMain` (283 LOC), `Dynbuf` (all 12 non-variadic functions in 637 LOC / ~260 proof lines, meeting the Phase 3 `≤ 300` benchmark, down from 2,121 lines), and `Curl.safety` in `proof/Curl/Contract.lean` (53 LOC, 4 assumed `main` callees) + non-vacuity in `proof/Curl/NonVacuity.lean`. Open in logic: `goto`, varargs, `exit`, bit-fields, threads |
 | **curl-core reference build** | Builds, translates, exports its test tree | curl `b3ade9c1` (8.24.1-DEV), mbedTLS `ae4c2b25` (4.3.0, development head), zlib `358aaf67`, libpsl `06ea770d`, musl `7813e91`, all pinned by commit; HTTP/1 only; threaded resolver on; translated in the image with 0 errors: curl 236 / 236, mbedTLS with TF-PSA-Crypto 116 / 116, zlib 15 / 15, libpsl 2 / 2 TUs; the image also builds curl's test servers and exports `runtests.pl` with them |
 
 **Measured size of the proof** (2026-12-10, on the image `build/curl-core-musl`: the Core-IR under `ir/curl-core`, `bin/curl` and `curl.map`; counted by scratch scripts kept outside the repository, the binary figures also with `readelf`. A statement is a Core-IR statement other than `seq`, `skip`, `scope`. "Deduplicated" merges the 7 header inline functions that 28 units each carry a copy of; "reachable" is the closure from `main` over direct calls, functions whose address is taken, and functions in the initialisers of reachable objects).
@@ -75,15 +75,15 @@ The trusted statement does not change in kind: the final theorem is `Spec.Contra
 
 | Layer | Content | Trusted |
 |---|---|---|
-| `TCB/{Core,Semantics,Spec,Libc}` | IR, `step`, thread pool, theorem statement, libc/syscall/pthread model | **yes** |
-| `lean/Logic/Lang` | the semantics as an Iris thread-pool language: a thread is (statement, frame stack, per-thread state); a primitive step is `∃ oracle, step …`; undefined behaviour is stuckness; `pthread_create` forks | no |
-| `lean/Logic/Heap` | resource algebra for C memory: byte-level points-to with fractions, block tokens (heap / stack / global, size) for `free`, persistent read-only facts; typed, field, bit-field and array points-to derived from bytes; state interpretation tying it to `Mem` | no |
-| `lean/Logic/WP` | weakest precondition for IR statements with one postcondition per exit (normal, `break`, `continue`, `return`, `goto` label); loops, recursion and backward `goto` by Löb induction; function specifications as persistent propositions, so direct, indirect and table calls use one rule | no |
-| `lean/Logic/Conc` | lock invariants for mutexes, condition variables, thread creation / join / detach with ownership transfer, exclusive-owner rules for atomics, invariants for signal-handler flags | no |
-| `lean/Logic/Libc` | specifications of the `Libc.call` externals | no |
-| `lean/Logic/Adequacy` | a proved `wp` of `main` ⟹ `Spec.ContractSafety`, through Iris's thread-pool adequacy | no |
-| `lean/Logic/Auto` | MetaM automation on the Iris proof mode: symbolic execution, call rule with frame inference, registered struct invariants, loop-invariant library, segment-wise proving of big functions | no |
-| `lean/Curl/{Code,Math,IrisProof,Contract,NonVacuity}` | generated code & public contract, mathematical models, Iris proofs, front-door theorem & non-vacuity | no |
+| `tcb/{Core,Semantics,Spec,Libc}` | IR, `step`, thread pool, theorem statement, libc/syscall/pthread model | **yes** |
+| `proof/Logic/Lang` | the semantics as an Iris thread-pool language: a thread is (statement, frame stack, per-thread state); a primitive step is `∃ oracle, step …`; undefined behaviour is stuckness; `pthread_create` forks | no |
+| `proof/Logic/Heap` | resource algebra for C memory: byte-level points-to with fractions, block tokens (heap / stack / global, size) for `free`, persistent read-only facts; typed, field, bit-field and array points-to derived from bytes; state interpretation tying it to `Mem` | no |
+| `proof/Logic/WP` | weakest precondition for IR statements with one postcondition per exit (normal, `break`, `continue`, `return`, `goto` label); loops, recursion and backward `goto` by Löb induction; function specifications as persistent propositions, so direct, indirect and table calls use one rule | no |
+| `proof/Logic/Conc` | lock invariants for mutexes, condition variables, thread creation / join / detach with ownership transfer, exclusive-owner rules for atomics, invariants for signal-handler flags | no |
+| `proof/Logic/Libc` | specifications of the `Libc.call` externals | no |
+| `proof/Logic/Adequacy` | a proved `wp` of `main` ⟹ `Spec.ContractSafety`, through Iris's thread-pool adequacy | no |
+| `proof/Logic/Auto` | MetaM automation on the Iris proof mode: symbolic execution, call rule with frame inference, registered struct invariants, loop-invariant library, segment-wise proving of big functions | no |
+| `proof/Curl/{Code,Math,IrisProof,Contract,NonVacuity}` | generated code & public contract, mathematical models, Iris proofs, front-door theorem & non-vacuity | no |
 
 What Iris supplies and we stop building ourselves: the separation-logic proof mode (no heap variables in proofs), ghost state and invariants, fractional ownership, higher-order specifications (curl's 423 table entries, callbacks with `void *` user data), Löb induction, thread-pool adequacy.
 
@@ -101,7 +101,7 @@ While both logics exist, the new layer sits beside the old one under the same La
 
 | Link | Trusted or checked | Evidence / gate |
 |---|---|---|
-| C source → Core-IR (`TCB/c2lean`) | **trusted** | differential tests vs Clang `-O0` ASan/UBSan and `-O2`; audited construct by construct on 2026-12-10 (Phase 1 step 4): 84 unit tests, 18 new programs in `tests/`; what is rejected and what is accepted without modelling is listed in [UB-STANDARD.md](UB-STANDARD.md) §4 |
+| C source → Core-IR (`tcb/c2lean`) | **trusted** | differential tests vs Clang `-O0` ASan/UBSan and `-O2`; audited construct by construct on 2026-12-10 (Phase 1 step 4): 84 unit tests, 18 new programs in `tests/`; what is rejected and what is accepted without modelling is listed in [UB-STANDARD.md](UB-STANDARD.md) §4 |
 | Core-IR → `.olean` (`CoreLoader`) | kernel-checked | one definition per unit |
 | what runs = what is proved | by construction for the units a proof imports; **not yet for curl-core** | executor and proofs import the same `.olean`s; one executor. The curl-core test run uses the image's translation; the five units the proofs use are an older glibc-header translation (2 of them identical to it), and the two link differently (row E8) |
 | `Semantics.step` | **trusted** | UB-STANDARD rows with tests; corpus: 0 missed UB |
@@ -168,7 +168,7 @@ Every fix lands with its UB-STANDARD row and tests.
 ### Phase 2 — Logic core on Iris → T2
 1. `Logic/Lang`, `Logic/Heap`, `Logic/WP`: multi-exit weakest precondition; rules for every statement and expression form of the IR, including bit-fields on the storage unit, scopes with any number of address-taken locals, `switch`, `goto`, varargs; function specifications; `Logic/Libc`; `Logic/Adequacy`. *Done 2026-12-10:* the judgment `wpA` over an abstract environment; `CState prog` carrying `Eval.StaticInitOk` (string literals & initial globals); assignment, `if`, `while`, `switch`, `break`/`continue`, `scope` (`WP/Scope.lean`), load, store (fields, arrays, globals, `do {} while (0)` macros); function specifications as persistent propositions (`fnHolds`), one call rule for direct calls and calls through a pointer, return, recursion by Löb (`fnHolds_rec`); external calls (`wpA_call_ext`, `Logic.Libc`: `malloc`, `calloc`, `realloc`, `free`, `memcpy`, `memset`, `strlen`, `fcntl`, `open`, `signal`); adequacy with the final memory (`c_adequacy`, on `wp_strong_adequacy_gen`) and assembly `contractSafety_of_proved`. *Open:* `goto`, varargs, `exit`, bit-fields.
 2. `Logic/Conc`: the concurrent rules of §3.
-3. Re-prove all `Curl` units on Iris and remove legacy proofs; update `check-arch`, AGENTS.md §2, SEMANTICS.md. *Done 2026-12-10:* all 5 `Curl` units / 18 functions (`ToolStderr`, `Strcopy`, `Timediff`, `ToolMain`, all 12 non-variadic `Dynbuf` functions) and `Curl.safety` (`lean/Curl/Contract.lean`) proved on Iris; `DemoCli`, legacy `Curl/Proof/`, and `Logic/Interface/Refine.lean` removed; `Logic/Interface/Auto.lean` trimmed to `@[c_vc]` pure-eval lemmas; trusted code consolidated under `TCB/`. *Open:* retiring the remaining shared heaplet/step-relation files under `Logic/Soundness/` once Iris carries standalone soundness lemmas directly.
+3. Re-prove all `Curl` units on Iris and remove legacy proofs; update `check-arch`, AGENTS.md §2, SEMANTICS.md. *Done 2026-12-10:* all 5 `Curl` units / 18 functions (`ToolStderr`, `Strcopy`, `Timediff`, `ToolMain`, all 12 non-variadic `Dynbuf` functions) and `Curl.safety` (`proof/Curl/Contract.lean`) proved on Iris; `DemoCli`, legacy `Curl/Proof/`, and `Logic/Interface/{Refine,VCGen}.lean` removed; `Logic/Interface/Auto.lean` trimmed to `@[c_vc]` pure-eval lemmas; trusted code consolidated under `tcb/` and untrusted Lean code under `proof/`. *Open:* retiring the remaining shared heaplet/step-relation files under `proof/Logic/Soundness/` once Iris carries standalone soundness lemmas directly.
 
 Steps 1 and 3 need only the sequential semantics and can run beside Phase 1.
 
@@ -230,5 +230,5 @@ A proof that gets stuck, a hazard-scan hit or a sanitizer report is a candidate;
 
 - Functional correctness beyond what a public contract's `ensures` states.
 - Weak-memory behaviour of atomics (non-`seq_cst` orders are treated as plain accesses, which is stricter than C11), or verifying Clang itself (see [UB-STANDARD.md](UB-STANDARD.md) §4).
-- Any second interpreter, policy switches on `Semantics.step`, or glue languages outside Lean 4 and pure-`std` Rust. The one exception is the root `Dockerfile`, which defines the static musl `curl` and differential-test reference build and is not an input of any proof build (the differential test's own git-ignored Lean modules are generated from the Core-IR it exports).
+- Any second interpreter, policy switches on `Semantics.step`, or glue languages outside Lean 4 and pure-`std` Rust. The one exception is `env/Dockerfile`, which defines the static musl `curl` and differential-test reference build and is not an input of any proof build (the differential test's own git-ignored Lean modules are generated from the Core-IR it exports).
 - Non-reproducible hardening patches: an upstream bug is patched **only** if directly reproducible via the `curl` CLI under Release-mode ASan/UBSan/LSan ([AGENTS.md](../AGENTS.md) §5).
