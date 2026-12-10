@@ -29,7 +29,7 @@ Pins are the upstream head commits of 2026-12-09. To move a pin, change the `ARG
 **Why this shape.**
 - *musl, static*: the model runs libc as compiled C; the reference binary must link the same libc source.
 - *Threaded resolver (upstream default)*: the synchronous resolver interrupts `getaddrinfo` with a `SIGALRM` handler that calls `siglongjmp`, which is undefined behaviour under [docs/UB-STANDARD.md](../../docs/UB-STANDARD.md).
-- *mbedTLS instead of OpenSSL*: the whole binary has 2,812 functions (curl 1,415 · mbedTLS 967 · musl 395 · zlib 18 · libpsl 17) and curl calls 69 library functions (mbedTLS 57 · zlib 6 · libpsl 6). The same curl with OpenSSL has 12,280 functions, 10,325 of them OpenSSL, and calls 224 OpenSSL functions.
+- *mbedTLS instead of OpenSSL*: the whole binary has 2,809 function symbols (curl 1,415 · mbedTLS 967 · musl 387 · zlib 18 · libpsl 17 · toolchain 5; re-measured 2026-12-10) and curl calls 69 library functions (mbedTLS 57 · zlib 6 · libpsl 6). The same curl with OpenSSL has 12,280 functions, 10,325 of them OpenSSL, and calls 224 OpenSSL functions.
 - *No assembly, no SIMD*: the translator handles C only.
 
 **Build.**
@@ -87,7 +87,7 @@ done
 
 The 51 tests that need stunnel (HTTPS through curl's test servers) were skipped by `runtests.pl` on both sides. They would stop at the PTR-18 row: with mbedTLS translated with `-DMBEDTLS_SPECTRE_V1_COUNTERMEASURES=0` (an experiment outside the repository; the library calls that switch unsupported) the model completes a TLS 1.3 handshake and an HTTPS GET against `openssl s_server` in 31 s and under 300 million steps. Whether to model that conversion or to build the reference without the countermeasure is an open decision.
 
-A transfer that waits for a thread can block for ever in a host system call, and `diff-curl` has no wall-clock limit per invocation; CI leaves the tests of the table out with `--exclude` (`CURL_CORE_KNOWN_GAPS` in `.github/workflows/ci.yml`).
+A transfer that waits for a thread can block for ever in a host system call. `diff-curl` therefore bounds every model invocation by wall clock: `--wall-secs <secs>` (default `2 × --timeout + 60`; `0` switches the limit off). `--timeout` alone only becomes curl's `--max-time`, which the model has to notice itself. At the limit `diff-curl` kills the shim and the worker, starts a new worker, writes a `"status":"timeout"` record to `ub_log.jsonl` and counts the test under `TIMEOUT` in the summary line (`"timeout"` and `"timeout_tests"` in `summary.json`), apart from `UB` and `OOF`; a run with a timeout exits non-zero. With `--timeout 120 --wall-secs 40` the five tests of the first row end as recorded failures in 203 s (2026-12-10; not run at the default limit of 300 s). CI leaves the tests of the table out with `--exclude` (`CURL_CORE_KNOWN_GAPS` in `.github/workflows/ci.yml`).
 
 **Checks made on the binary of 2026-12-09** (re-run them after changing a pin or a switch):
 

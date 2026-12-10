@@ -33,22 +33,19 @@ pub(super) fn fold_null_field_offset(
     }
 }
 
-pub(super) fn parse_c_int_literal(s: &str) -> i128 {
+/// The value of an integer constant as Clang's AST dump prints it (decimal; C spellings with a
+/// base prefix or a suffix are accepted too). Text that is not an integer is an error, never 0.
+pub(super) fn parse_c_int_literal(s: &str) -> Result<i128, String> {
     let trimmed = s.trim_end_matches(|c| matches!(c, 'u' | 'U' | 'l' | 'L'));
-    if let Some(hex) = trimmed.strip_prefix("0x").or_else(|| trimmed.strip_prefix("0X")) {
-        i128::from_str_radix(hex, 16)
-            .or_else(|_| u128::from_str_radix(hex, 16).map(|u| u as i128))
-            .unwrap_or(0)
+    let parsed = if let Some(hex) = trimmed.strip_prefix("0x").or_else(|| trimmed.strip_prefix("0X")) {
+        i128::from_str_radix(hex, 16).or_else(|_| u128::from_str_radix(hex, 16).map(|u| u as i128))
     } else if trimmed.len() > 1 && trimmed.starts_with('0') {
         i128::from_str_radix(&trimmed[1..], 8)
             .or_else(|_| u128::from_str_radix(&trimmed[1..], 8).map(|u| u as i128))
-            .unwrap_or(0)
     } else {
-        trimmed
-            .parse::<i128>()
-            .or_else(|_| trimmed.parse::<u128>().map(|u| u as i128))
-            .unwrap_or(0)
-    }
+        trimmed.parse::<i128>().or_else(|_| trimmed.parse::<u128>().map(|u| u as i128))
+    };
+    parsed.map_err(|_| format!("integer constant `{s}` is not a number"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,8 +396,29 @@ fn parse_c_hex_float_bits(s: &str, is_f32: bool) -> Option<u64> {
     }
 }
 
-pub(super) fn parse_c_float_bits(raw: &str, ty: &CTy) -> (&'static str, u64) {
+/// The bits of a floating constant as Clang's AST dump prints it: a decimal or hexadecimal
+/// number, or `+Inf` for a constant beyond the range of its type (C17 6.4.4.2p3 lets the
+/// implementation choose the largest value or the next one up; Clang chooses infinity).
+/// Text that is neither is an error, never 0.
+pub(super) fn parse_c_float_bits(raw: &str, ty: &CTy) -> Result<(&'static str, u64), String> {
+    let is_f32 = matches!(ty.unqual(), CTy::Flt("f32"));
+    let inf = match raw.trim() {
+        "+Inf" | "Inf" => Some(false),
+        "-Inf" => Some(true),
+        _ => None,
+    };
+    if let Some(neg) = inf {
+        return Ok(if is_f32 {
+            ("f32", (if neg { f32::NEG_INFINITY } else { f32::INFINITY }).to_bits() as u64)
+        } else {
+            ("f64", (if neg { f64::NEG_INFINITY } else { f64::INFINITY }).to_bits())
+        });
+    }
     let trimmed = raw.trim().trim_end_matches(|c| matches!(c, 'f' | 'F' | 'l' | 'L'));
+    if !trimmed.bytes().any(|b| b.is_ascii_digit()) {
+        return Err(format!("floating constant `{raw}` is not a number"));
+    }
+    let bad = |_| format!("floating constant `{raw}` is not a number");
     let is_hex = trimmed.starts_with("0x")
         || trimmed.starts_with("0X")
         || trimmed.starts_with("+0x")
@@ -410,21 +428,21 @@ pub(super) fn parse_c_float_bits(raw: &str, ty: &CTy) -> (&'static str, u64) {
     match ty.unqual() {
         CTy::Flt("f32") => {
             if is_hex {
-                if let Some(bits) = parse_c_hex_float_bits(trimmed, true) {
-                    return ("f32", bits);
-                }
+                return parse_c_hex_float_bits(trimmed, true)
+                    .map(|bits| ("f32", bits))
+                    .ok_or_else(|| format!("hexadecimal floating constant `{raw}` is not a number"));
             }
-            let v: f32 = trimmed.parse().unwrap_or(0.0);
-            ("f32", v.to_bits() as u64)
+            let v: f32 = trimmed.parse().map_err(bad)?;
+            Ok(("f32", v.to_bits() as u64))
         }
         _ => {
             if is_hex {
-                if let Some(bits) = parse_c_hex_float_bits(trimmed, false) {
-                    return ("f64", bits);
-                }
+                return parse_c_hex_float_bits(trimmed, false)
+                    .map(|bits| ("f64", bits))
+                    .ok_or_else(|| format!("hexadecimal floating constant `{raw}` is not a number"));
             }
-            let v: f64 = trimmed.parse().unwrap_or(0.0);
-            ("f64", v.to_bits())
+            let v: f64 = trimmed.parse().map_err(bad)?;
+            Ok(("f64", v.to_bits()))
         }
     }
 }
@@ -587,12 +605,32 @@ impl<'a> FnLowerCtx<'a> {
         Expr::AddrOfGlobal(Some(self.tu_id.to_string()), gname, global_ty)
     }
 
+    /// One walk over a function body, in source order, before it is lowered:
+    /// - the name of every local that must live in a stack block: its address is taken (`&x`,
+    ///   `x.m`) or it is a struct, union or array. The decision is per name for the whole function,
+    ///   so two locals of one name in different blocks are both stack objects if either must be;
+    /// - a name for every label, by declaration id. Labels of one function have one name space
+    ///   (C17 6.2.3), but GNU `__label__` declares block-local labels, so two labels can share a
+    ///   spelling: the second and later ones are renamed `<name>__<n>`.
     pub(super) fn collect_addr_taken(&mut self, root: &JsonValue) {
         let mut stack = vec![root];
+        let mut label_count: HashMap<String, usize> = HashMap::new();
         while let Some(node) = stack.pop() {
             if node.get_str("kind") == Some("LabelStmt") {
                 if let (Some(did), Some(lname)) = (node.get_str("declId"), node.get_str("name")) {
-                    self.label_names.insert(did.to_string(), lname.to_string());
+                    if !self.label_names.contains_key(did) {
+                        let n = label_count.entry(lname.to_string()).or_insert(0);
+                        let unique = if *n == 0 { lname.to_string() } else { format!("{lname}__{n}") };
+                        *n += 1;
+                        self.label_names.insert(did.to_string(), unique);
+                    }
+                }
+            }
+            if node.get_str("kind") == Some("VarDecl") {
+                if let (Some(name), Ok(ty)) = (node.get_str("name"), type_from_node(node, self.typedefs)) {
+                    if matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _)) {
+                        self.addr_taken.insert(name.to_string());
+                    }
                 }
             }
             if node.get_str("kind") == Some("UnaryOperator") && node.get_str("opcode") == Some("&") {
@@ -622,14 +660,27 @@ impl<'a> FnLowerCtx<'a> {
                 }
             }
             if let Some(children) = node.get_array("inner") {
-                for c in children {
+                for c in children.iter().rev() {
                     stack.push(c);
                 }
             }
         }
     }
 
+    /// The name `collect_addr_taken` gave the label a `LabelStmt` (by `declId`) or a `GotoStmt`
+    /// (by `targetLabelDeclId`) refers to.
+    pub(super) fn label_name(&self, node: &JsonValue, id_key: &str) -> Result<String, String> {
+        let id = node
+            .get_str(id_key)
+            .ok_or_else(|| format!("{} without `{id_key}`", node.get_str("kind").unwrap_or("statement")))?;
+        self.label_names
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("label `{id}` is not defined in function `{}`", self.cur_fn_name))
+    }
+
     /// Lower an lvalue expression to its pointer address `(pre_stmts, addr_expr, elem_ty)`.
+
     pub(super) fn lower_lvalue(&mut self, node: &JsonValue) -> Result<(Vec<Stmt>, Expr, CTy), String> {
         let kind = node.get_str("kind").unwrap_or("");
         let ty = type_from_node(node, self.typedefs)?;
@@ -641,13 +692,19 @@ impl<'a> FnLowerCtx<'a> {
                     .ok_or("empty ParenExpr/PredefinedExpr/ExprWithCleanups")?;
                 self.lower_lvalue(inner)
             }
+            // A cast that leaves an lvalue an lvalue only changes qualifiers.
             "ImplicitCastExpr" | "CStyleCastExpr" => {
+                let cast_kind = node.get_str("castKind").unwrap_or("");
+                if !matches!(cast_kind, "NoOp" | "AtomicToNonAtomic" | "NonAtomicToAtomic") {
+                    return Err(format!("cast kind `{cast_kind}` of an lvalue is not supported"));
+                }
                 let inner = node
                     .get_array("inner")
                     .and_then(|v| v.first())
                     .ok_or("empty lvalue cast")?;
                 self.lower_lvalue(inner)
             }
+
             "GenericSelectionExpr" => {
                 let children = node.get_array("inner").ok_or("GenericSelectionExpr empty")?;
                 let sel = children
@@ -882,7 +939,7 @@ impl<'a> FnLowerCtx<'a> {
         if !ty.is_void()
             && !is_agg
             && !matches!(ty.unqual(), CTy::Array(_, _))
-            && expr_can_trap(&e)
+            && expr_can_trap(&e, &self.gen_temps)
         {
             let tmp = self.fresh_tmp(ty);
             pre.push(Stmt::SetLocal(tmp, e));
@@ -934,7 +991,7 @@ impl<'a> FnLowerCtx<'a> {
                         if inner.get_str("kind") == Some("OffsetOfExpr")
                             || inner.get_str("kind") == Some("GenericSelectionExpr")
                         {
-                            return Ok((vec![], Expr::IntLit(int_kind_of(&ty), parse_c_int_literal(val))));
+                            return Ok((vec![], Expr::IntLit(int_kind_of(&ty), parse_c_int_literal(val)?)));
                         }
                     }
                 }
@@ -943,7 +1000,7 @@ impl<'a> FnLowerCtx<'a> {
                     Err(e) => {
                         if let Some(val) = node.get_str("value") {
                             if matches!(ty.unqual(), CTy::Int(_) | CTy::Bool) {
-                                return Ok((vec![], Expr::IntLit(int_kind_of(&ty), parse_c_int_literal(val))));
+                                return Ok((vec![], Expr::IntLit(int_kind_of(&ty), parse_c_int_literal(val)?)));
                             }
                         }
                         Err(e)
@@ -960,19 +1017,20 @@ impl<'a> FnLowerCtx<'a> {
                 }
             }
             "IntegerLiteral" => {
-                let raw = node.get_str("value").unwrap_or("0");
-                let v = parse_c_int_literal(raw);
+                let raw = node.get_str("value").ok_or("IntegerLiteral without a value")?;
+                let v = parse_c_int_literal(raw)?;
                 Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
             }
             "FloatingLiteral" => {
-                let raw = node.get_str("value").unwrap_or("0.0");
-                let (fk, bits) = parse_c_float_bits(raw, &ty);
+                let raw = node.get_str("value").ok_or("FloatingLiteral without a value")?;
+                let (fk, bits) = parse_c_float_bits(raw, &ty)?;
                 Ok((vec![], Expr::FltLit(fk, bits)))
             }
             "ImplicitValueInitExpr" => Ok((vec![], zero_expr_for_type(&ty))),
             "CharacterLiteral" => {
                 let ek = int_kind_of(&ty);
-                let v = normalize_int_for_kind(node.get_i64("value").unwrap_or(0) as i128, ek);
+                let raw = node.get_i64("value").ok_or("CharacterLiteral without a value")?;
+                let v = normalize_int_for_kind(raw as i128, ek);
                 Ok((vec![], Expr::IntLit(ek, v)))
             }
             "StringLiteral" => {
@@ -1153,25 +1211,18 @@ impl<'a> FnLowerCtx<'a> {
                         let (pre, ce) = self.lower_expr(child)?;
                         Ok((pre, Expr::Cast(CTy::Bool, Box::new(ce))))
                     }
-                    _ => {
+                    // Conversions between scalar types (C17 6.3.1, 6.3.2.3), by `Eval`'s cast.
+                    "IntegralCast" | "BitCast" | "IntegralToPointer" | "PointerToIntegral"
+                    | "IntegralToFloating" | "FloatingToIntegral" | "FloatingCast" => {
                         let (pre, ce) = self.lower_expr(child)?;
-                        if kind == "CStyleCastExpr"
-                            || matches!(
-                                cast_kind,
-                                "IntegralCast"
-                                    | "BitCast"
-                                    | "IntegralToPointer"
-                                    | "PointerToIntegral"
-                                    | "IntegralToFloating"
-                                    | "FloatingToIntegral"
-                                    | "FloatingCast"
-                            )
-                        {
-                            Ok((pre, Expr::Cast(ty, Box::new(ce))))
-                        } else {
-                            Ok((pre, ce))
-                        }
+                        Ok((pre, Expr::Cast(ty, Box::new(ce))))
                     }
+                    // `_Atomic T` and `T` have one representation here (the qualifier is dropped
+                    // by the type parser), so the value passes unchanged.
+                    "AtomicToNonAtomic" | "NonAtomicToAtomic" => self.lower_expr(child),
+                    // Every other kind (GNU cast to union, vector and complex conversions, ...)
+                    // is rejected: a cast is never passed through unseen.
+                    other => Err(format!("cast kind `{other}` is not supported")),
                 }
             }
             "DeclRefExpr" => {
@@ -1184,7 +1235,7 @@ impl<'a> FnLowerCtx<'a> {
                         .and_then(|id| self.enum_consts.get(&format!("__id:{id}")))
                         .or_else(|| self.enum_consts.get(&name))
                         .copied()
-                        .unwrap_or(0);
+                        .ok_or_else(|| format!("enumeration constant `{name}` has no known value"))?;
                     self.const_asserts.insert(name, v);
                     Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
                 } else if rkind == "FunctionDecl" {
@@ -1238,12 +1289,20 @@ impl<'a> FnLowerCtx<'a> {
                     return Err(format!("UnaryExprOrTypeTraitExpr `{op}` missing type/argument"));
                 };
                 collect_tags_in_ty(&arg_ty, self.used_tags);
-                let sz = if op == "sizeof" {
-                    sizeof_ctype(&arg_ty, self.layouts).ok_or_else(|| {
-                        format!("cannot determine sizeof for type {arg_ty:?}")
-                    })?
-                } else {
-                    alignof_ctype(&arg_ty, self.layouts).unwrap_or(8)
+                let sz = match op {
+                    "sizeof" => sizeof_ctype(&arg_ty, self.layouts)
+                        .ok_or_else(|| format!("cannot determine sizeof for type {arg_ty:?}"))?,
+                    // `_Alignof (type-name)` (C17 6.5.3.4p3). GNU `__alignof__ expr` is the alignment
+                    // of the designated object, which an `aligned` attribute or `_Alignas` on its
+                    // declaration can raise above that of its type: not derivable from the type.
+                    "alignof" | "__alignof" if node.get("argType").is_some() => {
+                        alignof_ctype(&arg_ty, self.layouts)
+                            .ok_or_else(|| format!("cannot determine alignment of type {arg_ty:?}"))?
+                    }
+                    "alignof" | "__alignof" => {
+                        return Err("`__alignof__` applied to an expression is not supported".to_string());
+                    }
+                    other => return Err(format!("unsupported type trait operator `{other}`")),
                 };
                 if let Some(raw_qt) = node.get("argType").and_then(|t| t.get_str("qualType")) {
                     self.const_asserts
@@ -1505,7 +1564,7 @@ impl<'a> FnLowerCtx<'a> {
                         // has no layout in Clang's record-layout dump.
                         let first = self.unwrap_parens(terms[0]);
                         if first.get_str("kind") == Some("IntegerLiteral")
-                            && parse_c_int_literal(first.get_str("value").unwrap_or("1")) == 0
+                            && first.get_str("value").map(parse_c_int_literal) == Some(Ok(0))
                         {
                             return Ok((vec![], Expr::IntLit("i32", 0)));
                         }
@@ -1851,7 +1910,7 @@ impl<'a> FnLowerCtx<'a> {
                         let (mut stmts, e1) = self.lower_expr(&children[1])?;
                         let (s2, e2) = self.lower_expr(&children[2])?;
                         stmts.extend(s2);
-                        if expr_can_trap(&e2) {
+                        if expr_can_trap(&e2, &self.gen_temps) {
                             let t2 = self.fresh_tmp(type_from_node(&children[2], self.typedefs)?);
                             stmts.push(Stmt::SetLocal(t2, e2));
                         }
@@ -2018,10 +2077,15 @@ impl<'a> FnLowerCtx<'a> {
                     Ok((pre, Expr::Var(tmp, elem_ty)))
                 }
             }
-            "TypeTraitExpr" => {
-                let v = if node.get_bool("value").unwrap_or(false) { 1 } else { 0 };
-                Ok((vec![], Expr::IntLit("i32", v)))
-            }
+            // `__builtin_types_compatible_p(T, U)`: Clang's AST dump carries neither the trait nor
+            // its value. Inside an integer constant expression the enclosing `ConstantExpr` has the
+            // value and is used instead; anywhere else the node is rejected, never read as 0.
+            "TypeTraitExpr" => Err(
+                "type trait (`__builtin_types_compatible_p`) outside an integer constant expression: \
+                 Clang's AST dump does not carry its value"
+                    .to_string(),
+            ),
+
             "StmtExpr" => {
                 let comp = node
                     .get_array("inner")
@@ -2031,20 +2095,40 @@ impl<'a> FnLowerCtx<'a> {
                 if items.is_empty() {
                     return Ok((vec![], Expr::IntLit("i32", 0)));
                 }
-                let mut stmts = Vec::new();
+                // A statement expression is a compound statement: its declarations have block
+                // scope and its objects die when it ends. The value of the last expression leaves
+                // the block in a temporary, so a local of the block is never read after the block
+                // (two uses of one macro declare two locals of one name).
                 if ty.is_void() {
-                    for s in items {
-                        stmts.push(self.lower_stmt(s)?);
-                    }
-                    Ok((stmts, Expr::IntLit("i32", 0)))
+                    let body = self.lower_scoped(|this| {
+                        let mut stmts = Vec::new();
+                        for s in items {
+                            stmts.push(this.lower_stmt(s)?);
+                        }
+                        Ok(Stmt::seq_all(stmts))
+                    })?;
+                    Ok((vec![body], Expr::IntLit("i32", 0)))
                 } else {
-                    for s in &items[..items.len() - 1] {
-                        stmts.push(self.lower_stmt(s)?);
-                    }
-                    let (last_pre, last_e) = self.lower_expr(&items[items.len() - 1])?;
-                    stmts.extend(last_pre);
-                    Ok((stmts, last_e))
+                    let mut value = None;
+                    let body = self.lower_scoped(|this| {
+                        let mut stmts = Vec::new();
+                        for s in &items[..items.len() - 1] {
+                            stmts.push(this.lower_stmt(s)?);
+                        }
+                        let (last_pre, last_e) = this.lower_expr(&items[items.len() - 1])?;
+                        stmts.extend(last_pre);
+                        if expr_can_trap(&last_e, &this.gen_temps) {
+                            let tmp = this.fresh_tmp(ty.clone());
+                            stmts.push(Stmt::SetLocal(tmp.clone(), last_e));
+                            value = Some(Expr::Var(tmp, ty.clone()));
+                        } else {
+                            value = Some(last_e);
+                        }
+                        Ok(Stmt::seq_all(stmts))
+                    })?;
+                    Ok((vec![body], value.ok_or("StmtExpr without a value")?))
                 }
+
             }
             other => Err(format!("unsupported expression AST node: {other}")),
         }

@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use super::clang_ast::{declarations_with_sources, realpath_string};
+use super::clang_ast::{declarations_with_sources, node_positions, realpath_string};
+
 use super::ctype::{
     alignof_ctype, compute_offsetof, fn_sig_from_type, parse_ctype_with, sizeof_ctype,
     type_from_node,
@@ -16,7 +17,12 @@ use super::ir::{
 use super::json::JsonValue;
 use super::layout::sanitize_record_tag;
 use super::lower_expr::{normalize_int_for_kind, parse_c_int_literal};
-use super::lower_init::FnLowerCtx;
+use super::lower_init::{
+    check_decl_attrs, check_object_attrs, check_user_ident, over_aligned_typedef_key,
+    requested_alignment, spelled_typedef_name, FnLowerCtx,
+};
+
+
 use super::lower_stmt::collect_bitfield_and_enum_ids;
 
 pub struct CoreConfig {
@@ -30,7 +36,11 @@ pub struct CoreConfig {
     pub emit_json: bool,
 }
 
-fn register_typedef(decl: &JsonValue, typedefs: &mut HashMap<String, CTy>) {
+fn register_typedef(
+    decl: &JsonValue,
+    typedefs: &mut HashMap<String, CTy>,
+    layouts: &HashMap<String, RecordLayout>,
+) {
     if let Some(name) = decl.get_str("name") {
         let enum_node = decl
             .get_array("inner")
@@ -77,11 +87,28 @@ fn register_typedef(decl: &JsonValue, typedefs: &mut HashMap<String, CTy>) {
         if is_bare_fn_ty {
             typedefs.insert(format!("__bare_fn:{name}"), resolved.clone());
         }
+        // A typedef can ask for more alignment than its type has; the model gives an object
+        // the alignment of its type, so `check_object_attrs` rejects objects declared with it.
+        let over_aligned = match requested_alignment(decl) {
+            None => spelled_typedef_name(qt)
+                .is_some_and(|base| typedefs.contains_key(&over_aligned_typedef_key(base))),
+            Some(req) => match (req, alignof_ctype(&resolved, layouts)) {
+                (Ok(req), Some(natural)) => req > natural,
+                _ => true,
+            },
+        };
+        if over_aligned {
+            typedefs.insert(over_aligned_typedef_key(name), resolved.clone());
+        }
         typedefs.insert(name.to_string(), resolved);
     }
 }
 
-fn collect_nested_typedefs(root: &JsonValue, typedefs: &mut HashMap<String, CTy>) {
+fn collect_nested_typedefs(
+    root: &JsonValue,
+    typedefs: &mut HashMap<String, CTy>,
+    layouts: &HashMap<String, RecordLayout>,
+) {
     let mut stack = vec![root];
     let mut found = Vec::new();
     while let Some(node) = stack.pop() {
@@ -103,7 +130,7 @@ fn collect_nested_typedefs(root: &JsonValue, typedefs: &mut HashMap<String, CTy>
         }
     }
     for td in found {
-        register_typedef(td, typedefs);
+        register_typedef(td, typedefs, layouts);
     }
 }
 
@@ -130,46 +157,15 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     let mut header_static_vars: HashMap<String, &JsonValue> = HashMap::new();
     let mut main_decls: Vec<&JsonValue> = Vec::new();
     let mut bitfield_ids: HashSet<String> = HashSet::new();
-    collect_bitfield_and_enum_ids(ast, &mut bitfield_ids, &mut enum_consts);
+    let enum_pos = node_positions(ast, "EnumDecl");
+    collect_bitfield_and_enum_ids(ast, &enum_pos, &mut bitfield_ids, &mut enum_consts, &mut typedefs)?;
 
     // Pass 1: collect typedefs, enum constants, and function signatures across TU + headers
     for (decl, origin) in declarations_with_sources(ast) {
         let kind = decl.get_str("kind").unwrap_or("");
         match kind {
             "TypedefDecl" => {
-                register_typedef(decl, &mut typedefs);
-            }
-            "EnumDecl" => {
-                let mut next_val: i128 = 0;
-                let mut has_neg = false;
-                for c in decl.get_array("inner").unwrap_or(&[]) {
-                    if c.get_str("kind") == Some("EnumConstantDecl") {
-                        if let Some(cname) = c.get_str("name") {
-                            if let Some(init) = find_var_init(c) {
-                                if let Some(v) = eval_const_expr(init, &enum_consts, &typedefs, &cfg.layouts, &cfg.offsetofs) {
-                                    next_val = v;
-                                }
-                            }
-                            if next_val < 0 {
-                                has_neg = true;
-                            }
-                            if let Some(cid) = c.get_str("id") {
-                                enum_consts.insert(format!("__id:{cid}"), next_val);
-                            }
-                            enum_consts.insert(cname.to_string(), next_val);
-                            next_val += 1;
-                        }
-                    }
-                }
-                let enum_ty = if has_neg { CTy::Int("i32") } else { CTy::Int("u32") };
-                if let Some(id) = decl.get_str("id") {
-                    typedefs.insert(format!("__enum_id:{id}"), enum_ty.clone());
-                }
-                if let Some(ename) = decl.get_str("name") {
-                    if !ename.is_empty() {
-                        typedefs.insert(format!("enum {ename}"), enum_ty);
-                    }
-                }
+                register_typedef(decl, &mut typedefs, &cfg.layouts);
             }
             "FunctionDecl" => {
                 if let Some(name) = decl.get_str("name") {
@@ -287,11 +283,15 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         }
         match kind {
             "VarDecl" => {
-                if decl.get_str("storageClass") == Some("extern") {
+                // `extern int x;` declares; `extern int x = 5;` defines (C17 6.9.2p1).
+                if decl.get_str("storageClass") == Some("extern") && decl.get_str("init").is_none() {
                     continue;
                 }
+
                 let name = decl.get_str("name").ok_or("global VarDecl missing name")?.to_string();
+                check_user_ident(&name, "object")?;
                 let ty = type_from_node(decl, &typedefs)?;
+                check_object_attrs(decl, &ty, &cfg.layouts, &typedefs, "object")?;
                 let is_static = decl.get_str("storageClass") == Some("static")
                     || static_globals.contains(&name);
                 let is_const = is_const_ty(&ty);
@@ -325,6 +325,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             switch_label_maps: Vec::new(),
                             opaque_vals: Vec::new(),
                             temp_scopes: Vec::new(),
+                            gen_temps: HashSet::new(),
                         };
                         Some(gctx.lower_global_init_node(&ty, init_node)?)
                     } else {
@@ -367,6 +368,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         .and_then(|a| a.get_str("aliasee"))
                     {
                         let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
+                        check_decl_attrs(decl, "function", false)?;
                         let is_static = decl.get_str("storageClass") == Some("static")
                             || static_fns.contains(&name);
                         let (ret_ty, sig_params, variadic) = fn_sig_from_type(decl, &typedefs)?;
@@ -382,6 +384,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     continue;
                 };
                 let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
+                check_user_ident(&name, "function")?;
+                check_decl_attrs(decl, "function", false)?;
                 let is_static = decl.get_str("storageClass") == Some("static")
                     || static_fns.contains(&name);
                 let (ret_ty, sig_params, variadic) = fn_sig_from_type(decl, &typedefs)?;
@@ -391,7 +395,9 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 for c in children {
                     if c.get_str("kind") == Some("ParmVarDecl") {
                         let pname = c.get_str("name").unwrap_or("_arg").to_string();
+                        check_user_ident(&pname, "parameter")?;
                         let pty = type_from_node(c, &typedefs)?;
+                        check_object_attrs(c, &pty, &cfg.layouts, &typedefs, "parameter")?;
                         collect_tags_in_ty(&pty, &mut used_tags);
                         local_set.insert(pname.clone());
                         block_decls.insert(pname.clone());
@@ -399,8 +405,16 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     }
                 }
                 let mut fn_typedefs = typedefs.clone();
-                collect_nested_typedefs(body_node, &mut fn_typedefs);
+                collect_nested_typedefs(body_node, &mut fn_typedefs, &cfg.layouts);
                 let mut hoisted_globals = Vec::new();
+                // Whether a local is a register or a stack object is decided per name before
+                // the body is lowered. Lowering can still find a local that needs an address
+                // (an lvalue reached through `_Generic`, a cast or a comma); the body is then
+                // lowered again with that name known, so no use made before the discovery
+                // treats the local as a register.
+                let mut seed_addr_taken: HashSet<String> = HashSet::new();
+                let (mut ctx, mut body) = loop {
+                hoisted_globals.clear();
                 let mut ctx = FnLowerCtx {
                     tu_id: &cfg.c_name,
                     cur_fn_name: &name,
@@ -418,15 +432,16 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     hoisted_globals: &mut hoisted_globals,
                     local_static_map: HashMap::new(),
                     label_names: HashMap::new(),
-                    local_set,
-                    block_decls,
-                    addr_taken: HashSet::new(),
+                    local_set: local_set.clone(),
+                    block_decls: block_decls.clone(),
+                    addr_taken: seed_addr_taken.clone(),
                     locals: Vec::new(),
                     tmp_idx: 0,
                     switch_idx: 0,
                     switch_label_maps: Vec::new(),
                     opaque_vals: Vec::new(),
                     temp_scopes: Vec::new(),
+                    gen_temps: HashSet::new(),
                 };
                 // A struct or union parameter is an object like every other aggregate local:
                 // it lives in a stack block and each use goes through its address.
@@ -436,7 +451,20 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     }
                 }
                 ctx.collect_addr_taken(body_node);
-                let mut body = ctx.lower_compound(body_node, true)?;
+                let known = ctx.addr_taken.clone();
+                let body = ctx.lower_compound(body_node, true)?;
+                let found: Vec<String> = ctx
+                    .addr_taken
+                    .iter()
+                    .filter(|n| !known.contains(*n) && !ctx.gen_temps.contains(*n))
+                    .cloned()
+                    .collect();
+                if found.is_empty() {
+                    break (ctx, body);
+                }
+                seed_addr_taken = known;
+                seed_addr_taken.extend(found);
+                };
                 // Update is_address_taken flags on locals discovered during lowering
                 for loc in &mut ctx.locals {
                     if ctx.addr_taken.contains(&loc.name) {
@@ -516,6 +544,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 }
                 let fn_locals = std::mem::take(&mut ctx.locals);
                 drop(ctx);
+                check_lowered_fn(&name, &body)?;
                 globals.extend(hoisted_globals);
                 fns.push(FnDef {
                     is_static,
@@ -653,7 +682,97 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     )
 }
 
+/// What every lowered function body must satisfy, checked on the result so that a lowering
+/// that breaks it is an error and not a wrong program:
+/// - a label is defined once and every `goto` names a defined label (`Semantics.step` takes the
+///   first label of a name);
+/// - a local is either a register (read by `var`, written by `setLocal`, `load`, `call`) or a
+///   stack object (reached through `addrOfLocal`) under one name, never both.
+fn check_lowered_fn(fn_name: &str, body: &Stmt) -> Result<(), String> {
+    fn expr_uses<'e>(e: &'e Expr, reg: &mut HashSet<&'e str>, addr: &mut HashSet<&'e str>) {
+        match e {
+            Expr::Var(n, _) => {
+                reg.insert(n);
+            }
+            Expr::AddrOfLocal(n, _) => {
+                addr.insert(n);
+            }
+            Expr::Unary(_, a, _) | Expr::FieldAddr(a, _, _) | Expr::Cast(_, a) | Expr::VaArg(a, _) => {
+                expr_uses(a, reg, addr)
+            }
+            Expr::Binary(_, a, b, _) | Expr::PtrAdd(a, _, b) | Expr::PtrDiff(a, b, _) => {
+                expr_uses(a, reg, addr);
+                expr_uses(b, reg, addr);
+            }
+            Expr::IntLit(..) | Expr::FltLit(..) | Expr::NullPtr(_) | Expr::AddrOfGlobal(..)
+            | Expr::AddrOfFn { .. } | Expr::StrLit(_) => {}
+        }
+    }
+    let mut labels: HashSet<&str> = HashSet::new();
+    let mut gotos: Vec<&str> = Vec::new();
+    let mut reg: HashSet<&str> = HashSet::new();
+    let mut addr: HashSet<&str> = HashSet::new();
+    let mut stack = vec![body];
+    while let Some(s) = stack.pop() {
+        match s {
+            Stmt::Skip | Stmt::Break | Stmt::Continue | Stmt::Return(None) => {}
+            Stmt::Seq(a, b) | Stmt::SwitchCase(_, a, b) => {
+                stack.push(a);
+                stack.push(b);
+            }
+            Stmt::Scope(_, b) => stack.push(b),
+            Stmt::SetLocal(n, e) | Stmt::Load(n, e, _) | Stmt::LoadBitfield(n, e, _, _) => {
+                reg.insert(n);
+                expr_uses(e, &mut reg, &mut addr);
+            }
+            Stmt::Store(a, _, v) | Stmt::StoreBitfield(a, _, _, v) => {
+                expr_uses(a, &mut reg, &mut addr);
+                expr_uses(v, &mut reg, &mut addr);
+            }
+            Stmt::SealLocal(n) => {
+                addr.insert(n);
+            }
+            Stmt::Call(dst, callee, args) => {
+                if let Some(n) = dst {
+                    reg.insert(n);
+                }
+                expr_uses(callee, &mut reg, &mut addr);
+                for a in args {
+                    expr_uses(a, &mut reg, &mut addr);
+                }
+            }
+            Stmt::IfElse(c, a, b) => {
+                expr_uses(c, &mut reg, &mut addr);
+                stack.push(a);
+                stack.push(b);
+            }
+            Stmt::SwitchStmt(c, b) | Stmt::WhileLoop(c, b) => {
+                expr_uses(c, &mut reg, &mut addr);
+                stack.push(b);
+            }
+            Stmt::Goto(l) => gotos.push(l),
+            Stmt::Label(l, b) => {
+                if !labels.insert(l) {
+                    return Err(format!("function `{fn_name}`: label `{l}` is defined twice"));
+                }
+                stack.push(b);
+            }
+            Stmt::Return(Some(e)) => expr_uses(e, &mut reg, &mut addr),
+        }
+    }
+    if let Some(l) = gotos.iter().find(|l| !labels.contains(*l)) {
+        return Err(format!("function `{fn_name}`: `goto {l}` has no label"));
+    }
+    if let Some(n) = reg.intersection(&addr).next() {
+        return Err(format!(
+            "function `{fn_name}`: local `{n}` is used both as a register and through its address"
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn init_list_elems(init: &JsonValue) -> &[JsonValue] {
+
     if let Some(arr) = init.get_array("inner") {
         if !arr.is_empty() {
             return arr;
@@ -674,7 +793,9 @@ pub(super) fn find_var_init(decl: &JsonValue) -> Option<&JsonValue> {
     })
 }
 
-pub(super) fn expr_can_trap(e: &Expr) -> bool {
+/// Whether evaluating the pure expression `e` can be undefined. `temps` are the generated
+/// register temporaries (`FnLowerCtx::gen_temps`): reading one is always defined.
+pub(super) fn expr_can_trap(e: &Expr, temps: &HashSet<String>) -> bool {
     match e {
         Expr::IntLit(_, _)
         | Expr::FltLit(_, _)
@@ -683,7 +804,7 @@ pub(super) fn expr_can_trap(e: &Expr) -> bool {
         | Expr::AddrOfLocal(_, _)
         | Expr::AddrOfGlobal(_, _, _)
         | Expr::AddrOfFn { .. } => false,
-        Expr::Var(name, _) => !name.starts_with("__t"),
+        Expr::Var(name, _) => !temps.contains(name),
         _ => true,
     }
 }
@@ -707,6 +828,55 @@ pub(super) fn collect_tags_in_ty(ty: &CTy, out: &mut BTreeSet<String>) {
 }
 
 
+/// The value `v` as an object of `node`'s C type: `_Bool` or an integer type. `None` for every
+/// other type (pointers, floating point): such a constant is not folded here but lowered as an
+/// expression and evaluated by the semantics. Values are carried in an `i128`; a value of
+/// `unsigned __int128` is carried as its bit pattern (the form `Expr::IntLit` takes for `u128`).
+fn const_in_node_type(v: i128, node: &JsonValue, typedefs: &HashMap<String, CTy>) -> Option<i128> {
+    match type_from_node(node, typedefs).ok()?.unqual() {
+        CTy::Bool => Some(if v != 0 { 1 } else { 0 }),
+        CTy::Int("i128" | "u128") => Some(v),
+        CTy::Int(k) if const_kind_bits(k).is_some() => Some(normalize_int_for_kind(v, k)),
+        _ => None,
+    }
+}
+
+/// Width of an integer kind.
+fn const_kind_bits(k: &str) -> Option<u32> {
+    match k {
+        "i8" | "u8" => Some(8),
+        "i16" | "u16" => Some(16),
+        "i32" | "u32" => Some(32),
+        "i64" | "u64" => Some(64),
+        "i128" | "u128" => Some(128),
+        _ => None,
+    }
+}
+
+/// The result `v` of an arithmetic operator whose C type is that of `node` (C17 6.5p5, 6.2.5p9):
+/// reduced modulo 2^N for an unsigned type; `None` when a signed result is not representable
+/// (undefined behaviour, so not a constant expression: the semantics evaluates and reports it).
+fn const_arith_result(v: i128, node: &JsonValue, typedefs: &HashMap<String, CTy>) -> Option<i128> {
+    let n = const_in_node_type(v, node, typedefs)?;
+    let signed = matches!(type_from_node(node, typedefs).ok()?.unqual(), CTy::Int(k) if k.starts_with('i'));
+    if signed && n != v {
+        None
+    } else {
+        Some(n)
+    }
+}
+
+/// Whether `node` has type `unsigned __int128`, whose arithmetic is that of `u128` on the
+/// carried bit pattern.
+fn const_is_u128(node: &JsonValue, typedefs: &HashMap<String, CTy>) -> bool {
+    matches!(type_from_node(node, typedefs).ok().as_ref().map(|t| t.unqual()), Some(CTy::Int("u128")))
+}
+
+/// Integer constant folding (C17 6.6) for global and `static` initialisers, enumerators, `case` labels
+/// and bit-field widths. Every sub-expression is evaluated in its own C type, as Clang typed it:
+/// the operands arrive already converted (integer promotions and usual arithmetic conversions are
+/// explicit `ImplicitCastExpr` nodes), and the result is reduced to the type of the operator node.
+/// `None` means "not folded": the caller lowers the expression instead.
 pub(super) fn eval_const_expr(
     node: &JsonValue,
     enums: &HashMap<String, i128>,
@@ -715,29 +885,28 @@ pub(super) fn eval_const_expr(
     offsetofs: &HashMap<String, (String, String)>,
 ) -> Option<i128> {
     let kind = node.get_str("kind")?;
+    let sub = |n: &JsonValue| eval_const_expr(n, enums, typedefs, layouts, offsetofs);
     match kind {
         "ConstantExpr" | "ParenExpr" | "ExprWithCleanups" => {
             if let Some(val) = node.get_str("value") {
-                return Some(parse_c_int_literal(val));
+                return parse_c_int_literal(val).ok();
             }
-            eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)
+            sub(node.get_array("inner")?.first()?)
         }
         "ImplicitCastExpr" | "CStyleCastExpr" => {
-            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)?;
-            let ty = type_from_node(node, typedefs).ok()?;
-            match ty.unqual() {
-                CTy::Bool => Some(if v != 0 { 1 } else { 0 }),
-                CTy::Int(k) => Some(normalize_int_for_kind(v, k)),
-                _ => Some(v),
+            // Only conversions between integer types (C17 6.3.1.2, 6.3.1.3) are folded.
+            if !matches!(node.get_str("castKind")?, "IntegralCast" | "IntegralToBoolean" | "NoOp") {
+                return None;
             }
+            let v = sub(node.get_array("inner")?.first()?)?;
+            const_in_node_type(v, node, typedefs)
         }
         "GenericSelectionExpr" => {
             let sel = node
                 .get_array("inner")?
                 .iter()
                 .find(|c| c.get_bool("selected") == Some(true))?;
-            let expr = sel.get_array("inner")?.last()?;
-            eval_const_expr(expr, enums, typedefs, layouts, offsetofs)
+            sub(sel.get_array("inner")?.last()?)
         }
         "OffsetOfExpr" => {
             let id = node.get_str("id")?;
@@ -745,14 +914,17 @@ pub(super) fn eval_const_expr(
             let root_ty = parse_ctype_with(type_text, typedefs).ok()?;
             compute_offsetof(&root_ty, member_path, layouts, typedefs).map(|n| n as i128)
         }
-        "IntegerLiteral" => Some(parse_c_int_literal(node.get_str("value")?)),
-        "CharacterLiteral" => Some(node.get_i64("value")? as u32 as i32 as i128),
+        "IntegerLiteral" => parse_c_int_literal(node.get_str("value")?).ok(),
+        "CharacterLiteral" => const_in_node_type(node.get_i64("value")? as i128, node, typedefs),
         "DeclRefExpr" => {
             let ref_decl = node.get("referencedDecl")?;
             if let Some(id) = ref_decl.get_str("id") {
                 if let Some(&v) = enums.get(&format!("__id:{id}")) {
                     return Some(v);
                 }
+            }
+            if ref_decl.get_str("kind") != Some("EnumConstantDecl") {
+                return None;
             }
             let name = ref_decl.get_str("name")?;
             enums.get(name).copied()
@@ -772,60 +944,96 @@ pub(super) fn eval_const_expr(
             };
             match name {
                 "sizeof" => sizeof_ctype(&target_ty, layouts).map(|n| n as i128),
-                "alignof" | "__alignof" => alignof_ctype(&target_ty, layouts).map(|n| n as i128),
+                // `_Alignof (type)` only: the alignment of an expression's object can be raised by an
+                // attribute on its declaration, which the type does not show.
+                "alignof" | "__alignof" if node.get("argType").is_some() => {
+                    alignof_ctype(&target_ty, layouts).map(|n| n as i128)
+                }
                 _ => None,
             }
         }
         "UnaryOperator" => {
-            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)?;
+            let v = sub(node.get_array("inner")?.first()?)?;
             match node.get_str("opcode")? {
-                "-" => Some(v.wrapping_neg()),
-                "+" => Some(v),
-                "~" => Some(!v),
+                "-" if const_is_u128(node, typedefs) => Some(v.wrapping_neg()),
+                "-" => const_arith_result(v.checked_neg()?, node, typedefs),
+                "+" | "__extension__" => Some(v),
+                "~" => const_in_node_type(!v, node, typedefs),
                 "!" => Some(if v == 0 { 1 } else { 0 }),
-                "__extension__" => Some(v),
                 _ => None,
             }
         }
         "ConditionalOperator" => {
             let cs = node.get_array("inner")?;
-            let c = eval_const_expr(cs.first()?, enums, typedefs, layouts, offsetofs)?;
-            if c != 0 {
-                eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)
-            } else {
-                eval_const_expr(cs.get(2)?, enums, typedefs, layouts, offsetofs)
-            }
+            let c = sub(cs.first()?)?;
+            let v = if c != 0 { sub(cs.get(1)?)? } else { sub(cs.get(2)?)? };
+            const_in_node_type(v, node, typedefs)
         }
         "BinaryOperator" => {
             let cs = node.get_array("inner")?;
-            let l = eval_const_expr(cs.first()?, enums, typedefs, layouts, offsetofs)?;
+            let l = sub(cs.first()?)?;
             let op = node.get_str("opcode")?;
             if op == "&&" {
-                return if l == 0 {
-                    Some(0)
-                } else {
-                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)? != 0 { 1 } else { 0 })
-                };
+                return if l == 0 { Some(0) } else { Some(if sub(cs.get(1)?)? != 0 { 1 } else { 0 }) };
             }
             if op == "||" {
-                return if l != 0 {
-                    Some(1)
-                } else {
-                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)? != 0 { 1 } else { 0 })
+                return if l != 0 { Some(1) } else { Some(if sub(cs.get(1)?)? != 0 { 1 } else { 0 }) };
+            }
+            let r = sub(cs.get(1)?)?;
+            let arith = |v: Option<i128>| const_arith_result(v?, node, typedefs);
+            // Both operands have the common type after the usual arithmetic conversions; for
+            // `unsigned __int128` the operations are those of `u128` on the bit patterns.
+            if const_is_u128(cs.first()?, typedefs) {
+                let (ul, ur) = (l as u128, r as u128);
+                let bit = |b: bool| Some(if b { 1 } else { 0 });
+                return match op {
+                    "+" => Some(ul.wrapping_add(ur) as i128),
+                    "-" => Some(ul.wrapping_sub(ur) as i128),
+                    "*" => Some(ul.wrapping_mul(ur) as i128),
+                    "/" => ul.checked_div(ur).map(|x| x as i128),
+                    "%" => ul.checked_rem(ur).map(|x| x as i128),
+                    "|" => Some((ul | ur) as i128),
+                    "&" => Some((ul & ur) as i128),
+                    "^" => Some((ul ^ ur) as i128),
+                    "<<" if (0..128).contains(&r) => Some((ul << (r as u32)) as i128),
+                    ">>" if (0..128).contains(&r) => Some((ul >> (r as u32)) as i128),
+                    "==" => bit(ul == ur),
+                    "!=" => bit(ul != ur),
+                    "<" => bit(ul < ur),
+                    "<=" => bit(ul <= ur),
+                    ">" => bit(ul > ur),
+                    ">=" => bit(ul >= ur),
+                    _ => None,
                 };
             }
-            let r = eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)?;
             match op {
-                "+" => Some(l.wrapping_add(r)),
-                "-" => Some(l.wrapping_sub(r)),
-                "*" => Some(l.wrapping_mul(r)),
-                "/" => if r != 0 { Some(l / r) } else { None },
-                "%" => if r != 0 { Some(l % r) } else { None },
-                "|" => Some(l | r),
-                "&" => Some(l & r),
-                "^" => Some(l ^ r),
-                "<<" => Some(l.wrapping_shl(r as u32)),
-                ">>" => Some(l.wrapping_shr(r as u32)),
+                "+" => arith(l.checked_add(r)),
+                "-" => arith(l.checked_sub(r)),
+                "*" => arith(l.checked_mul(r)),
+                "/" => arith(if r != 0 { l.checked_div(r) } else { None }),
+                "%" => arith(if r != 0 { l.checked_rem(r) } else { None }),
+                "|" => const_in_node_type(l | r, node, typedefs),
+                "&" => const_in_node_type(l & r, node, typedefs),
+                "^" => const_in_node_type(l ^ r, node, typedefs),
+                "<<" | ">>" => {
+                    // C17 6.5.7p3: a negative count or one not below the width of the promoted left
+                    // operand is undefined; p4: so is `<<` of a negative value.
+                    let bits = match type_from_node(node, typedefs).ok()?.unqual() {
+                        CTy::Int(k) => const_kind_bits(k)?,
+                        _ => return None,
+                    };
+                    if r < 0 || r >= bits as i128 || (op == "<<" && l < 0) {
+                        return None;
+                    }
+                    if op == "<<" {
+                        // The carrier is as wide as `__int128`: a value shifted out is lost
+                        // without a trace, so shift back and compare.
+                        let shifted = l.checked_shl(r as u32)?;
+                        arith(((shifted >> (r as u32)) == l).then_some(shifted))
+                    } else {
+                        const_in_node_type(l >> (r as u32), node, typedefs)
+                    }
+                }
                 "==" => Some(if l == r { 1 } else { 0 }),
                 "!=" => Some(if l != r { 1 } else { 0 }),
                 "<" => Some(if l < r { 1 } else { 0 }),
@@ -838,4 +1046,3 @@ pub(super) fn eval_const_expr(
         _ => None,
     }
 }
-

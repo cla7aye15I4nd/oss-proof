@@ -2698,7 +2698,44 @@ fn format_start_line(fuel: u64, argv: &[String]) -> String {
     line
 }
 
-fn append_ub_log(
+/// The curl arguments of a `START` line (inverse of `format_start_line`, without `argv[0]`).
+/// A token that does not decode is kept as written, so a record of the run is never lost.
+pub(crate) fn parse_start_argv(line: &str) -> Vec<String> {
+    line.split_whitespace()
+        .skip(4)
+        .map(|tok| {
+            tok.strip_prefix("h:")
+                .and_then(|hex| decode_hex(hex).ok())
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_else(|| tok.to_string())
+        })
+        .collect()
+}
+
+/// Process id of the peer of a connected Unix-domain socket (`SO_PEERCRED`).
+pub(crate) fn peer_pid(stream: &UnixStream) -> Option<u32> {
+    const SOL_SOCKET: i32 = 1;
+    const SO_PEERCRED: i32 = 17;
+    // struct ucred { pid_t pid; uid_t uid; gid_t gid; }
+    let mut cred = [0u8; 12];
+    let mut len = cred.len() as u32;
+    let rc = unsafe {
+        getsockopt(
+            stream.as_raw_fd(),
+            SOL_SOCKET,
+            SO_PEERCRED,
+            cred.as_mut_ptr(),
+            &mut len,
+        )
+    };
+    if rc != 0 || len as usize != cred.len() {
+        return None;
+    }
+    let pid = i32::from_ne_bytes([cred[0], cred[1], cred[2], cred[3]]);
+    u32::try_from(pid).ok().filter(|p| *p != 0)
+}
+
+pub(crate) fn append_ub_log(
     log_path: &Path,
     status: &str,
     exit_code: i64,

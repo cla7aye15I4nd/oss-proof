@@ -23,10 +23,10 @@ The default branch is `develop`; CI runs on it. (A branch named `main` exists an
 | | |
 |---|---|
 | Semantics | one total, executable `Semantics.step` + `Libc.call`; asynchronous signals modelled; threads not yet |
-| Trusted base, measured by `lake test` | kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator **8,526 LOC** · libc/syscall model **2,500 LOC** |
+| Trusted base, measured by `lake test` | kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator **9,292 LOC** · libc/syscall model **2,500 LOC** |
 | libc | 236 musl translation units run as ordinary compiled C on the semantics |
 | Proofs | `DemoCli.Final.safety` (whole program); `Curl.Final.safety` for `main` with 18 curl functions proved and 4 callees still assumed; 0 `sorry`, standard axioms only |
-| Tests | 62 Rust unit tests · 79 semantic litmus tests · 81 local C programs and 1,333 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (879 of 894 tests pass, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
+| Tests | 80 Rust unit tests · 80 semantic litmus tests · 93 local C programs and 1,327 external ones agreeing with Clang, 0 mismatches · curl's own test suite on the proof object (879 of 894 tests pass, 8 CI shards) and on upstream head with every protocol (16 CI shards) |
 | Next | program logic rebuilt on Iris; threads in the semantics; the 16 tests of curl's suite the model does not pass on curl-core, and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5, Phase 4) |
 
 ## How it fits together
@@ -76,7 +76,7 @@ $W env LEAN_NUM_THREADS=2 lake test                        # unit tests, litmus,
 $W env LEAN_NUM_THREADS=2 lake test -- diff --only corpus  # C corpora vs Clang
 ```
 
-`lake test` prints the three trusted-base sizes and, for each final theorem, the axioms it depends on. The external corpora (Cerberus, GCC torture, …) are used when cloned to `build/cerberus`; without them the corpus step runs the 79 local programs only.
+`lake test` prints the three trusted-base sizes and, for each final theorem, the axioms it depends on. The external corpora (Cerberus, GCC torture, …) are used when cloned to `build/cerberus`; without them the corpus step runs the 93 local programs only.
 
 ## The curl reference image
 

@@ -609,11 +609,34 @@ outside the library; musl's public `struct _IO_FILE { char __x; }` stands for th
 `Core.Program.tags` is one environment by tag name, so the linker gives a unit's record a name of
 its own when it differs from the record already linked under that tag, and rewrites the unit to
 that name. Only objects have a layout: the pointee of a pointer type keeps its C tag, so a
-function type whose parameters point to such a record is the same type in every unit. -/
+function type whose parameters point to such a record is the same type in every unit.
+
+## `static` symbols are local to a translation unit
+
+A symbol with internal linkage is named by its unit (`SymRef.tu? = some tuId`), and `tuId` is the
+base name of the source file. Two units of one link can have the same base name (curl-core with
+its libraries and musl links two `base64.c`, two `md5.c`, two `strerror.c`, …), and their
+`static` objects and functions of one name are different entities (C17 6.2.2p3). Under one unit
+name the first definition would win and the later unit would call the earlier unit's function
+and share its object. So the linker gives every unit whose name is already taken a unit name of
+its own (`freshUnitName`) and rewrites the unit's `static` symbols to it. -/
 
 private abbrev TagRenaming := Std.TreeMap String String
 
-private def TagRenaming.tag (ren : TagRenaming) (t : String) : String := (ren[t]?).getD t
+/-- What the linker renames in one unit: the records that stay its own, and the unit name of its
+`static` symbols (`(tuId, own name)`) when an earlier unit has the same `tuId`. -/
+private structure Renaming where
+  tags : TagRenaming := {}
+  unit? : Option (String × String) := none
+
+private def Renaming.isEmpty (ren : Renaming) : Bool := ren.tags.isEmpty && ren.unit?.isNone
+
+private def Renaming.tag (ren : Renaming) (t : String) : String := (ren.tags[t]?).getD t
+
+private def Renaming.sym (ren : Renaming) (s : SymRef) : SymRef :=
+  match ren.unit? with
+  | some (old, own) => if s.tu? == some old then { s with tu? := some own } else s
+  | none => s
 
 /-- A value of this type holds, not behind a pointer, a record that `ren` renames. -/
 private partial def embedsRenamed (ren : TagRenaming) : CTy → Bool
@@ -621,7 +644,7 @@ private partial def embedsRenamed (ren : TagRenaming) : CTy → Bool
   | .array t _ | .const_ t => embedsRenamed ren t
   | _ => false
 
-private partial def renTy (ren : TagRenaming) : CTy → CTy
+private partial def renTy (ren : Renaming) : CTy → CTy
   | .structTy t => .structTy (ren.tag t)
   | .unionTy t => .unionTy (ren.tag t)
   | .array t n => .array (renTy ren t) n
@@ -629,11 +652,11 @@ private partial def renTy (ren : TagRenaming) : CTy → CTy
   | .fnPtr r ps va => .fnPtr (renTy ren r) (ps.map (renTy ren)) va
   | t => t
 
-private partial def renExpr (ren : TagRenaming) : Core.Expr → Core.Expr
+private partial def renExpr (ren : Renaming) : Core.Expr → Core.Expr
   | .var n t => .var n (renTy ren t)
   | .addrOfLocal n t => .addrOfLocal n (renTy ren t)
-  | .addrOfGlobal s t => .addrOfGlobal s (renTy ren t)
-  | .addrOfFn s r ps va => .addrOfFn s (renTy ren r) (ps.map (renTy ren)) va
+  | .addrOfGlobal s t => .addrOfGlobal (ren.sym s) (renTy ren t)
+  | .addrOfFn s r ps va => .addrOfFn (ren.sym s) (renTy ren r) (ps.map (renTy ren)) va
   | .unary op a t => .unary op (renExpr ren a) (renTy ren t)
   | .binary op l r t => .binary op (renExpr ren l) (renExpr ren r) (renTy ren t)
   | .ptrAdd b et i => .ptrAdd (renExpr ren b) (renTy ren et) (renExpr ren i)
@@ -643,10 +666,10 @@ private partial def renExpr (ren : TagRenaming) : Core.Expr → Core.Expr
   | .vaArg ap t => .vaArg (renExpr ren ap) (renTy ren t)
   | e => e
 
-private def renDecl (ren : TagRenaming) (d : Core.LocalDecl) : Core.LocalDecl :=
+private def renDecl (ren : Renaming) (d : Core.LocalDecl) : Core.LocalDecl :=
   { d with ty := renTy ren d.ty }
 
-private partial def renStmt (ren : TagRenaming) : Core.Stmt → Core.Stmt
+private partial def renStmt (ren : Renaming) : Core.Stmt → Core.Stmt
   | .seq a b => .seq (renStmt ren a) (renStmt ren b)
   | .scope ds b => .scope (ds.map (renDecl ren)) (renStmt ren b)
   | .setLocal n e => .setLocal n (renExpr ren e)
@@ -663,7 +686,7 @@ private partial def renStmt (ren : TagRenaming) : Core.Stmt → Core.Stmt
   | .returnStmt v => .returnStmt (v.map (renExpr ren))
   | s => s
 
-private partial def renInit (ren : TagRenaming) : GlobalInit → GlobalInit
+private partial def renInit (ren : Renaming) : GlobalInit → GlobalInit
   | .expr e => .expr (renExpr ren e)
   | .cons h t => .cons (renInit ren h) (renInit ren t)
   | .unionField f v => .unionField f (renInit ren v)
@@ -687,29 +710,46 @@ private def localRecords (tags : Core.TypeEnv) (idx : Nat) (tu : TranslationUnit
         grew := true
   return ren
 
-private def renTU (ren : TagRenaming) (tu : TranslationUnit) : TranslationUnit :=
+private def renTU (ren : Renaming) (tu : TranslationUnit) : TranslationUnit :=
   { tu with
+    tuId := match ren.unit? with
+      | some (_, own) => own
+      | none => tu.tuId
     tags := tu.tags.map fun r =>
       { r with tag := ren.tag r.tag, fields := r.fields.map fun f => { f with ty := renTy ren f.ty } }
     globals := tu.globals.map fun g =>
-      { g with ty := renTy ren g.ty, init? := g.init?.map (renInit ren) }
+      { g with sym := ren.sym g.sym, ty := renTy ren g.ty, init? := g.init?.map (renInit ren) }
     fns := tu.fns.map fun f =>
-      { f with retTy := renTy ren f.retTy, params := f.params.map fun p => (p.1, renTy ren p.2)
+      { f with sym := ren.sym f.sym, retTy := renTy ren f.retTy
+               params := f.params.map fun p => (p.1, renTy ren p.2)
                locals := f.locals.map (renDecl ren), body := renStmt ren f.body }
     extProtos := tu.extProtos.map fun p =>
-      { p with retTy := renTy ren p.retTy, params := p.params.map (renTy ren) } }
+      { p with sym := ren.sym p.sym, retTy := renTy ren p.retTy, params := p.params.map (renTy ren) } }
+
+/-- A unit name no unit of the link has: `base`, primed until it is not in `taken`. -/
+private partial def freshUnitName (taken : Std.TreeSet String) (base : String) : String :=
+  if taken.contains base then freshUnitName taken (base ++ "'") else base
 
 /-- Link an array of `TranslationUnit`s into a `Core.Program`, giving earlier TUs priority on
-symbols and preferring initialized globals over tentative declarations. A unit's records that
-differ from the ones linked before it stay its own (`localRecords`). -/
+symbols with external linkage and preferring initialized globals over tentative declarations. A
+unit's records that differ from the ones linked before it stay its own (`localRecords`), and so
+do its `static` symbols when an earlier unit has the same `tuId` (`freshUnitName`). -/
 def linkTUArray (tus : Array TranslationUnit) : Core.Program := Id.run do
+  let mut unitNames : Std.TreeSet String := tus.foldl (fun s tu => s.insert tu.tuId) {}
+  let mut linkedIds : Std.TreeSet String := {}
   let mut tags : Core.TypeEnv := {}
   let mut globalsMap : Std.TreeMap Core.SymRef Core.GlobalDef := {}
   let mut fnsArr : Array Core.FnDef := #[]
   let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
   let mut extProtosArr : Array Core.FnProto := #[]
   for tu0 in tus, idx in [0:tus.size] do
-    let ren := localRecords tags idx tu0
+    let mut unit? : Option (String × String) := none
+    if linkedIds.contains tu0.tuId then
+      let own := freshUnitName unitNames s!"{tu0.tuId}@{idx}"
+      unitNames := unitNames.insert own
+      unit? := some (tu0.tuId, own)
+    linkedIds := linkedIds.insert tu0.tuId
+    let ren : Renaming := { tags := localRecords tags idx tu0, unit? }
     let tu := if ren.isEmpty then tu0 else renTU ren tu0
     for r in tu.tags do
       tags := tags.insertIfNew r.tag r
