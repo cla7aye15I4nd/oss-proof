@@ -294,4 +294,18 @@ structure MemStrAxioms (L : CProgramLogic) where
       (@IProp.sep L.Heap L.sepAlg (L.ByteSlice b2 off2 (s2.map some ++ [some 0])) (fun _ => True)) h) →
     L.ExtValid "strcmp" (strcmpSummary L b1 b2 sz1 sz2 off1 off2 s1 s2 P)
 
+/-- Preconditions for noreturn process termination calls (`exit`/`_exit`/`_Exit` and `abort`). -/
+def exitPre (L : CProgramLogic) (args : List AbsVal) : IProp L.Heap :=
+  @IProp.pure L.Heap L.sepAlg (∃ c : Int, args = [.int .i32 c])
+
+def abortPre (L : CProgramLogic) (args : List AbsVal) : IProp L.Heap :=
+  @IProp.pure L.Heap L.sepAlg (args = [])
+
+/-- Bundled soundness witnesses for noreturn termination calls (`abort`, `exit`, `_exit`, `_Exit`). -/
+structure ExitAxioms (L : CProgramLogic) where
+  hAbort : L.ExtValidExit "abort" [] .void false (abortPre L)
+  hExit : L.ExtValidExit "exit" [.int .i32] .void false (exitPre L)
+  h_exit : L.ExtValidExit "_exit" [.int .i32] .void false (exitPre L)
+  h_Exit : L.ExtValidExit "_Exit" [.int .i32] .void false (exitPre L)
+
 end Logic.Interface.Libc

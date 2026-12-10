@@ -9,7 +9,9 @@ Plugs concrete `Logic.Soundness.c99Logic` + `Logic.Soundness.LibcSound` into
 `Curl.Proof` via `adequacy`:
 - Unconditionally verified: mechanically translated `src/tool_main.c:main_checkfds`,
   `src/tool_stderr.c:tool_init_stderr`, `lib/curlx/timediff.c:{curlx_mstotv, curlx_tvtoms}`,
-  and POSIX external axioms `fcntl`, `open`, `signal`.
+  `lib/curlx/strcopy.c:curlx_strcopy`, all 12 core functions of `lib/curlx/dynbuf.c`
+  (`dynbuf_suite_sound`), and POSIX/libc external axioms (`fcntl`, `open`, `signal`,
+  `c99AllocAxioms`, `c99MemStrAxioms`).
 - `Curl.Final.safety` proves `Spec.ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts`
   modularly for ANY linked continuation `extraTUs` supplying the remaining 4 internal callees
   (`errorf`, `globalconf_init`, `operate`, `globalconf_free`).
@@ -23,7 +25,7 @@ Plugs concrete `Logic.Soundness.c99Logic` + `Logic.Soundness.LibcSound` into
 
 namespace Curl.Final
 
-open Core Semantics Spec Logic.Soundness Curl.Proof.ToolMain
+open Core Semantics Spec Logic.Soundness Curl.Proof.ToolMain Curl.Proof.DynbufAuto Curl.Math.Dynbuf
 
 /-- Modular whole-program safety theorem for `Curl.Code.tus ++ extraTUs`:
 discharges `main_checkfds`, `tool_init_stderr`, `fcntl`, `open`, and `signal` unconditionally
@@ -51,6 +53,49 @@ theorem safety_nonvacuous :
     ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts Libc.call :=
   safety [Curl.Proof.stubExtraTU] rfl rfl rfl rfl
     (Curl.Proof.curl_stub_deps_valid (c99Logic (extRel Libc.call)))
+
+/-- Concrete soundness instantiation of all 12 verified `lib/curlx/dynbuf.c` functions on
+`linkTUs Curl.Code.tus` against `Semantics.step` + `Libc.call` (discharging `c99AllocAxioms`
+and `c99MemStrAxioms` unconditionally with zero unproven assumptions). -/
+theorem dynbuf_suite_sound
+    (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)
+    (bp : Nat) (offp : Int) (lop hip : Nat) (oldPlen : Option Logic.Interface.AbsVal)
+    (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat)
+    (add str : List UInt8) :
+    let L := c99Logic (extRel Libc.call)
+    let prog := linkTUs Curl.Code.tus
+    L.FnValid prog ⟨none, "curlx_dyn_init"⟩ (dynInitSummary L prog.tags b off lo hi) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_free"⟩ (dynFreeSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_reset"⟩ (dynResetSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_ptr"⟩ (dynPtrSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_uptr"⟩ (dynUptrSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_len"⟩ (dynLenSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_take"⟩
+      (dynTakeSummary L prog.tags b off lo hi m bp offp lop hip oldPlen) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_setlen"⟩ (dynSetlenSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_tail"⟩ (dynTailSummary L prog.tags b off lo hi m) ∧
+    L.FnValid prog ⟨some "curlx/dynbuf.c", "dyn_nappend"⟩
+      (dynNappendSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_addn"⟩
+      (dynAddnSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add) ∧
+    L.FnValid prog ⟨none, "curlx_dyn_add"⟩
+      (dynAddSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc str) :=
+  let L := c99Logic (extRel Libc.call)
+  ⟨Curl.Proof.curl_dyn_init_valid L b off lo hi,
+   Curl.Proof.curl_dyn_free_valid L b off lo hi m c99AllocAxioms,
+   Curl.Proof.curl_dyn_reset_valid L b off lo hi m,
+   Curl.Proof.curl_dyn_ptr_valid L b off lo hi m,
+   Curl.Proof.curl_dyn_uptr_valid L b off lo hi m,
+   Curl.Proof.curl_dyn_len_valid L b off lo hi m,
+   Curl.Proof.curl_dyn_take_valid L b off lo hi m bp offp lop hip oldPlen,
+   Curl.Proof.curl_dyn_setlen_valid L b off lo hi m,
+   Curl.Proof.curl_dyn_tail_valid L b off lo hi m c99MemStrAxioms,
+   Curl.Proof.curl_dyn_nappend_valid L b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add
+     c99AllocAxioms c99MemStrAxioms,
+   Curl.Proof.curl_dyn_addn_valid L b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add
+     c99AllocAxioms c99MemStrAxioms,
+   Curl.Proof.curl_dyn_add_valid L b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc str
+     c99AllocAxioms c99MemStrAxioms⟩
 
 private def zeroPtrBlk (dom : AllocDomain) (ba : Nat) (hpos : 0 < ba) (hba : ba % 8 = 0) : Block where
   size := 8

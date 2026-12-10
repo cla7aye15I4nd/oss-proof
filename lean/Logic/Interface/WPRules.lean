@@ -490,6 +490,9 @@ structure CProgramLogic where
   FnValid : Program → SymRef → FnSummary Heap → Prop
   /-- Abstract meaning of an external libc/POSIX function summary holding for `name`. -/
   ExtValid : String → FnSummary Heap → Prop
+  /-- Abstract meaning of a noreturn external call (`exit`, `_exit`, `_Exit`, `abort`) that
+  terminates cleanly via `.exited` (never UB) whenever `pre argVals` holds. -/
+  ExtValidExit : String → List CTy → CTy → Bool → (List AbsVal → IProp Heap) → Prop
   /-- Abstract meaning of a DSL `FnContract` holding in `prog` with stack budget `stackBudget`. -/
   ContractHolds : Program → FnContract → Nat → Prop
   /-- Pure projection from `SpecPred`: pure clauses entail `PureEval.evalPureSpec`. -/
@@ -508,6 +511,9 @@ structure CProgramLogic where
   /-- Structural rule: `skip`. -/
   wp_skip : ∀ prog fn Q R env,
     IProp.entails (Q env) (wp prog fn .skip Q R env)
+  /-- Structural rule: labeled statement `lbl: body` transparently steps to `body`. -/
+  wp_label : ∀ prog fn lbl body Q R env,
+    IProp.entails (wp prog fn body Q R env) (wp prog fn (.labelStmt lbl body) Q R env)
   /-- Structural rule: sequential composition `s1 ;; s2`. -/
   wp_seq : ∀ prog fn s1 s2 Q R env,
     IProp.entails
@@ -677,6 +683,22 @@ structure CProgramLogic where
             match dst? with
             | none => Q env (sepAlg.op hk h')
             | some d => Q (env.update d rv) (sepAlg.op hk h'))) h)
+      (wp prog fn (.call dst? callee args) Q R env)
+  /-- Structural rule: noreturn external call (`exit`, `_exit`, `_Exit`, `abort`) terminating
+  cleanly via `.exited` (establishes arbitrary `(Q, R)`). -/
+  wp_call_ext_exit : ∀ prog fn dst? callee sym rty ptys va args strs argVals livePtrs exactBlks pre Q R env,
+    prog.findFn? sym = none →
+    ExtValidExit sym.name ptys rty va pre →
+    PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)) →
+    PureEval.evalRichExprList prog.tags env strs args = some (argVals, livePtrs, exactBlks) →
+    (if va then ptys.length ≤ argVals.length else argVals.length = ptys.length) →
+    (∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v) →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b sz, (b, sz) ∈ exactBlks → ReadableBlock b sz h) ∧
+        (∀ bs v, (bs, v) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr v bs) (fun _ => True)) h) ∧
+        (@IProp.sep Heap sepAlg (pre argVals) (fun _ => True)) h)
       (wp prog fn (.call dst? callee args) Q R env)
   /-- Structural rule: lexical block scope `Stmt.scope decls body` for non-address-taken locals.
   Clears newly declared names on entry (rejecting uninitialized reads) and restores outer
@@ -958,6 +980,67 @@ theorem wp_call_ext_direct (L : CProgramLogic)
   intro h hp
   apply L.wp_call_ext prog fn dst? (.addrOfFn sym rty ptys va) sym rty ptys va
     args [] argVals [] [] S Q R env hnfn hext hptys hrty hva rfl
+    (PureEval.evalRichExprList_of_evalExprList prog.tags env [] heargs) hlen hcast hdst h
+  refine ⟨(fun _ hm => by cases hm), (fun _ _ hm => by cases hm), (fun _ _ hm => by cases hm), ?_⟩
+  cases dst? <;> exact hp
+
+/-- Derived rule: empty `do {} while (0)` (`DEBUGASSERT` lowered by `c2lean`) is a no-op. -/
+theorem wp_do_while_zero_skip (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv) :
+    IProp.entails (Q env)
+      (L.wp prog fn (.whileLoop (.intLit .i32 1)
+        (.ifElse (.unary .logNot (.intLit .i32 0) (.int .i32)) .breakStmt .skip)) Q R env) := by
+  apply L.wp_while_if_break prog fn _ _ Q Q R env
+  intro e h hq
+  exact ⟨.int .i32 1, true, by rfl, rfl, hq⟩
+
+/-- Derived rule: sequential empty `do {} while (0); rest` reduces directly to `rest`. -/
+theorem wp_do_while_zero_seq (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (rest : Stmt) (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv) :
+    IProp.entails (L.wp prog fn rest Q R env)
+      (L.wp prog fn (.seq (.whileLoop (.intLit .i32 1)
+        (.ifElse (.unary .logNot (.intLit .i32 0) (.int .i32)) .breakStmt .skip)) rest) Q R env) := by
+  intro h hw
+  apply L.wp_seq prog fn _ rest Q R env h
+  exact wp_do_while_zero_skip L prog fn (L.wp prog fn rest Q R) R env h hw
+
+/-- Derived rule: single-pass `do { body } while (0)` reduces directly to `body`. -/
+theorem wp_do_while_zero_body (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (body : Stmt) (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv) :
+    IProp.entails (L.wp prog fn body Q R env)
+      (L.wp prog fn (.whileLoop (.intLit .i32 1)
+        (.seq body (.ifElse (.unary .logNot (.intLit .i32 0) (.int .i32)) .breakStmt .skip))) Q R env) := by
+  apply L.wp_while_post_break prog fn body _ (L.wp prog fn body Q R) Q R env
+  intro e h hwp
+  refine L.wp_conseq prog fn body Q _ R R e ?_ (fun _ => IProp.entails_refl _) h hwp
+  intro e' h' hq
+  exact ⟨.int .i32 1, true, by rfl, rfl, hq⟩
+
+/-- Convenience specialization of `wp_call_ext` for indirect function-pointer calls
+(e.g. `Curl_cfree`, `Curl_crealloc`) with pure arguments. -/
+theorem wp_call_ext_indirect (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (dst? : Option String) (callee : Expr)
+    (sym : SymRef) (rty : CTy) (ptys : List CTy) (va : Bool)
+    (args : List Expr) (argVals : List AbsVal) (S : FnSummary L.Heap)
+    (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv)
+    (hnfn : prog.findFn? sym = none) (hext : L.ExtValid sym.name S)
+    (hptys : S.paramTys = ptys) (hrty : S.retTy = rty) (hva : S.variadic = va)
+    (hcal : PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
+    (heargs : PureEval.evalExprList env args = some argVals)
+    (hlen : if va then ptys.length ≤ argVals.length else argVals.length = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v)
+    (hdst : ∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) :
+    IProp.entails
+      (@IProp.sep L.Heap L.sepAlg (S.pre argVals)
+        (fun hk => ∀ rv h', L.sepAlg.compat hk h' →
+          S.post argVals rv h' →
+          match dst? with
+          | none => Q env (L.sepAlg.op hk h')
+          | some d => Q (env.update d rv) (L.sepAlg.op hk h')))
+      (L.wp prog fn (.call dst? callee args) Q R env) := by
+  intro h hp
+  apply L.wp_call_ext prog fn dst? callee sym rty ptys va
+    args [] argVals [] [] S Q R env hnfn hext hptys hrty hva hcal
     (PureEval.evalRichExprList_of_evalExprList prog.tags env [] heargs) hlen hcast hdst h
   refine ⟨(fun _ hm => by cases hm), (fun _ _ hm => by cases hm), (fun _ _ hm => by cases hm), ?_⟩
   cases dst? <;> exact hp

@@ -1683,4 +1683,47 @@ theorem c99MemStrAxioms : MemStrAxioms (c99Logic (extRel Libc.call)) where
   hStrcmp := fun b1 b2 sz1 sz2 off1 off2 s1 s2 P hP =>
     transfer (by decide) (extValid_strcmp b1 b2 sz1 sz2 off1 off2 s1 s2 P hP)
 
+private theorem extValidExit_exit_like (name : String)
+    (hcall : ∀ o bv m os, Libc.call o name [.int .i32 bv] m os = .exit bv.toInt m os)
+    (hnva : isVaBuiltin name = false) :
+    c99ExtValidExit (extRel Libc.call) name [.int .i32] .void false (exitPre (c99Logic (extRel Libc.call))) := by
+  refine ⟨hnva, ?_⟩
+  intro _ sargs aargs _ _ m os hmap ⟨⟨c, heq⟩, _⟩ _ _
+  subst heq
+  cases sargs with
+  | nil => simp [List.mapM_nil] at hmap
+  | cons v rest =>
+    cases rest with
+    | cons v2 rest2 =>
+      simp only [List.mapM_cons, bind, Option.bind, pure, Pure.pure] at hmap
+      cases h1 : toAbsVal v <;> simp [h1] at hmap
+      cases h2 : toAbsVal v2 <;> simp [h2] at hmap
+      cases h3 : List.mapM toAbsVal rest2 <;> simp [h3] at hmap
+    | nil =>
+      simp only [List.mapM_cons, List.mapM_nil, bind, Option.bind, pure, Pure.pure] at hmap
+      cases v <;> simp [toAbsVal] at hmap
+      rcases hmap with ⟨rfl, _⟩
+      refine ⟨⟨_, ⟨{}, rfl⟩⟩, ?_⟩
+      rintro out ⟨o, rfl⟩
+      exact ⟨_, m, os, hcall o _ m os⟩
+
+/-- Bundled soundness of noreturn process termination calls (`abort`, `exit`, `_exit`, `_Exit`) against `Libc.call`. -/
+theorem c99ExitAxioms : ExitAxioms (c99Logic (extRel Libc.call)) where
+  hAbort := by
+    refine ⟨rfl, ?_⟩
+    intro _ sargs aargs _ _ m os hmap ⟨heq, _⟩ _ _
+    subst heq
+    cases sargs with
+    | cons v rest =>
+      simp only [List.mapM_cons, bind, Option.bind, pure, Pure.pure] at hmap
+      cases h1 : toAbsVal v <;> simp [h1] at hmap
+      cases h2 : List.mapM toAbsVal rest <;> simp [h2] at hmap
+    | nil =>
+      refine ⟨⟨_, ⟨{}, rfl⟩⟩, ?_⟩
+      rintro out ⟨o, rfl⟩
+      exact ⟨Libc.abortStatus, m, os, rfl⟩
+  hExit := extValidExit_exit_like "exit" (fun _ _ _ _ => rfl) rfl
+  h_exit := extValidExit_exit_like "_exit" (fun _ _ _ _ => rfl) rfl
+  h_Exit := extValidExit_exit_like "_Exit" (fun _ _ _ _ => rfl) rfl
+
 end Logic.Soundness

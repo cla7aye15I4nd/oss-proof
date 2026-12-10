@@ -5,6 +5,7 @@ import Curl.Proof.ToolMain
 import Curl.Proof.CurlxTimediff
 import Curl.Proof.ToolStderr
 import Curl.Proof.CurlxStrcopy
+import Curl.Proof.DynbufAuto
 
 /-!
 # Opaque-Barrier Proofs for `Curl` (`Curl.Proof`)
@@ -14,6 +15,10 @@ Verifies real upstream `curl` + `libcurl` Profile 0 units linked in `Curl.Code.t
 - `src/tool_main.c`: `main_checkfds` + `main(int argc, char **argv)` public contract
 - `lib/curlx/timediff.c`: `curlx_mstotv` + `curlx_tvtoms` (with pure-math model `Curl.Math.Timediff`)
 - `lib/curlx/strcopy.c`: `curlx_strcopy` (verified across all 3 truncation/copy paths)
+- `lib/curlx/dynbuf.c`: all 12 core API & internal functions (`curlx_dyn_init`, `curlx_dyn_free`,
+  `curlx_dyn_reset`, `curlx_dyn_ptr`, `curlx_dyn_uptr`, `curlx_dyn_len`, `curlx_dyn_take`,
+  `curlx_dyn_setlen`, `curlx_dyn_tail`, `dyn_nappend`, `curlx_dyn_addn`, `curlx_dyn_add`)
+  verified via `Logic.Interface.Auto` against `Curl.Math.Dynbuf.DynbufModel`
 - `src/tool_stderr.c`: `tool_init_stderr` (discharged directly into `main` from `L.InitialGlobals`)
 
 To keep modular verification genuinely non-vacuous before all Profile 0 units are linked,
@@ -27,6 +32,7 @@ namespace Curl.Proof
 
 open Core Logic.Interface Logic.Interface.VCGen Logic.Interface.Libc Curl.Code
 open Curl.Proof.ToolMain Curl.Proof.CurlxTimediff Curl.Proof.ToolStderr Curl.Proof.CurlxStrcopy
+open Curl.Proof.DynbufAuto Curl.Math.Dynbuf
 
 /-- Linked `lib/curlx/timediff.c:curlx_mstotv` summary theorem in `Curl.Code.tus`. -/
 theorem curl_mstotv_valid (L : CProgramLogic) :
@@ -56,6 +62,107 @@ theorem curl_strcopy_valid (L : CProgramLogic)
     L.FnValid prog (Curl.Code.CurlxStrcopy.tu.fns[0]!).sym
       (strcopySummary L bd bs dsz ssz doff soff dstOld srcBs M) :=
   curlx_strcopy_valid L (linkTUs tus) bd bs dsz ssz doff soff dstOld srcBs M rfl rfl hMem hM
+
+/-- `struct dynbuf` layout witness on the linked `Curl.Code.tus` program. -/
+theorem curl_dynbuf_tagOk : DynbufTagOk (linkTUs tus).tags :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_init` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_init_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_init"⟩ (dynInitSummary L prog.tags b off lo hi) :=
+  curlx_dyn_init_valid L (linkTUs tus) b off lo hi rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_free` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_free_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) (hAlloc : AllocAxioms L) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_free"⟩ (dynFreeSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_free_valid L (linkTUs tus) b off lo hi m rfl rfl curl_dynbuf_tagOk hAlloc
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_reset` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_reset_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_reset"⟩ (dynResetSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_reset_valid L (linkTUs tus) b off lo hi m rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_ptr` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_ptr_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_ptr"⟩ (dynPtrSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_ptr_valid L (linkTUs tus) b off lo hi m rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_uptr` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_uptr_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_uptr"⟩ (dynUptrSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_uptr_valid L (linkTUs tus) b off lo hi m rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_len` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_len_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_len"⟩ (dynLenSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_len_valid L (linkTUs tus) b off lo hi m rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_take` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_take_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) (bp : Nat) (offp : Int) (lop hip : Nat) (oldPlen : Option AbsVal) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_take"⟩
+      (dynTakeSummary L prog.tags b off lo hi m bp offp lop hip oldPlen) :=
+  curlx_dyn_take_valid L (linkTUs tus) b off lo hi m bp offp lop hip oldPlen rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_setlen` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_setlen_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_setlen"⟩ (dynSetlenSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_setlen_valid L (linkTUs tus) b off lo hi m rfl curl_dynbuf_tagOk
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_tail` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_tail_valid (L : CProgramLogic) (b : Nat) (off : Int) (lo hi : Nat)
+    (m : DynbufModel) (hMem : MemStrAxioms L) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_tail"⟩ (dynTailSummary L prog.tags b off lo hi m) :=
+  curlx_dyn_tail_valid L (linkTUs tus) b off lo hi m rfl
+    (curl_dyn_reset_valid L b off lo hi m) rfl curl_dynbuf_tagOk hMem
+
+/-- Linked `lib/curlx/dynbuf.c:dyn_nappend` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_nappend_valid (L : CProgramLogic)
+    (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)
+    (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat) (add : List UInt8)
+    (hAlloc : AllocAxioms L) (hMem : MemStrAxioms L) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨some "curlx/dynbuf.c", "dyn_nappend"⟩
+      (dynNappendSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add) :=
+  dyn_nappend_valid L (linkTUs tus) b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add
+    rfl (curl_dyn_free_valid L b off lo hi m hAlloc) rfl rfl curl_dynbuf_tagOk hAlloc hMem
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_addn` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_addn_valid (L : CProgramLogic)
+    (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)
+    (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat) (add : List UInt8)
+    (hAlloc : AllocAxioms L) (hMem : MemStrAxioms L) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_addn"⟩
+      (dynAddnSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add) :=
+  curlx_dyn_addn_valid L (linkTUs tus) b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add rfl
+    (curl_dyn_nappend_valid L b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc add hAlloc hMem)
+
+/-- Linked `lib/curlx/dynbuf.c:curlx_dyn_add` summary theorem in `Curl.Code.tus`. -/
+theorem curl_dyn_add_valid (L : CProgramLogic)
+    (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)
+    (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat) (str : List UInt8)
+    (hAlloc : AllocAxioms L) (hMem : MemStrAxioms L) :
+    let prog := linkTUs tus
+    L.FnValid prog ⟨none, "curlx_dyn_add"⟩
+      (dynAddSummary L prog.tags b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc str) :=
+  curlx_dyn_add_valid L (linkTUs tus) b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc str rfl rfl
+    (curl_dyn_nappend_valid L b off lo hi m bSrc szSrc wSrc offSrc loSrc hiSrc str hAlloc hMem) hMem
 
 private theorem findFn?_append_left (base extra : List TranslationUnit) (sym : SymRef) (fn : FnDef)
     (h : (linkTUs base).findFn? sym = some fn) :

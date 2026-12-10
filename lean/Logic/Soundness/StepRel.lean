@@ -31,6 +31,7 @@ def vaBuiltinNext (dst? : Option String) (fr : Frame) (rest : List Frame)
 rule per violated side condition. -/
 inductive StepRel (prog : Program) (ext : ExtHandler) :
     RunState → RunState → Prop where
+  | exited_self {c m os} : StepRel prog ext (.exited c m os) (.exited c m os)
   | empty_frames_ub {s globals m os} : StepRel prog ext (.running s [] globals m os) .ub
   | skip_stmt {sNext restItems fr rest globals m os} (hrest : fr.rest = .stmt sNext :: restItems) :
       StepRel prog ext (.running .skip (fr :: rest) globals m os) (.running sNext ({ fr with rest := restItems } :: rest) globals m os)

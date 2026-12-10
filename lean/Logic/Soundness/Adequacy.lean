@@ -63,6 +63,18 @@ private theorem safeRetN_step {prog : Program} {ext : ExtHandler}
     exact ⟨hnub, fun rv m os heq => False.elim (hnret rv m os heq), .inr hprog,
       fun s' hstep => hnext k (Nat.lt_succ_self k) s' hstep⟩
 
+private theorem safeRetN_exited {prog : Program} {ext : ExtHandler}
+    {Phi : Val → Mem → OSState → Prop} (c : Int) (m : Mem) (os : OSState) :
+    ∀ n, SafeRetN prog ext Phi n (.exited c m os) := by
+  intro n
+  induction n with
+  | zero => exact ⟨Bool.false_ne_true, (fun _ _ _ h => by cases h), Or.inr ⟨_, StepRel.exited_self⟩⟩
+  | succ n ih =>
+    refine ⟨Bool.false_ne_true, (fun _ _ _ h => by cases h), Or.inr ⟨_, StepRel.exited_self⟩, ?_⟩
+    intro s' hstep
+    cases hstep
+    exact ih
+
 private theorem safeRetN_returned {prog : Program} {ext : ExtHandler}
     {Phi : Val → Mem → OSState → Prop} {n : Nat} {rv : Val} {m : Mem} {os : OSState}
     (hphi : Phi rv m os) : SafeRetN prog ext Phi n (.returned rv m os) := by
@@ -548,6 +560,17 @@ def c99ExtValid (ext : ExtHandler) (name : String) (S : FnSummary Heaplet) : Pro
         m'.stackDepth = m.stackDepth ∧
         m.nextBlock ≤ m'.nextBlock ∧
         (∀ b bs, m.hasRoCStr b bs → m'.hasRoCStr b bs))
+
+def c99ExtValidExit (ext : ExtHandler) (name : String)
+    (_ptys : List CTy) (_rty : CTy) (_va : Bool) (pre : List AbsVal → IProp Heaplet) : Prop :=
+  isVaBuiltin name = false ∧
+  ∀ (globals : GlobalAddrEnv) (sargs : List Val) (aargs : List AbsVal) (h F : Heaplet) (m : Mem) (os : OSState),
+    sargs.mapM toAbsVal = some aargs →
+    pre aargs h →
+    Heaplet.compat h F →
+    Heaplet.Holds globals m (Heaplet.op h F) →
+    (∃ out, ext name sargs m os out) ∧
+    (∀ out, ext name sargs m os out → ∃ c m' os', out = .exit c m' os')
 
 private def c99WP (ext : ExtHandler) (prog : Program) (fn : FnDef)
     (s : Stmt) (Q : Assert Heaplet) (R : AbsVal → IProp Heaplet) (env : AbsEnv) : IProp Heaplet :=
@@ -1050,6 +1073,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
   wp := c99WP ext
   FnValid := c99FnValid ext
   ExtValid := c99ExtValid ext
+  ExtValidExit := c99ExtValidExit ext
   ContractHolds := fun prog c budget => ∀ globals, ContractCallSafeRel prog ext globals c budget
   specPred_pure_elim := fun args ret? p h hp => c99SpecPred_pure_elim p h hp
   specPred_pure_intro := by
@@ -1074,6 +1098,16 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
     exact hnorm n fr env h m os (Nat.le_refl n) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _)
       hdep hstat hag haddr hQ hcf hholds
+  wp_label := by
+    intro prog fn lbl body Q R env h hbody n F Phi fr rest globals m os
+      hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm hretC
+    refine safeRetN_step ⟨_, StepRel.label⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    intro k hk s' hstep
+    cases hstep with
+    | label =>
+      exact hbody k F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddr hcf hholds
+        (fun j fr' env' h' m' os' hj => hnorm j fr' env' h' m' os' (by omega))
+        (fun j rv av h' m' os' hj => hretC j rv av h' m' os' (by omega))
   wp_seq := by
     intro prog fn s1 s2 Q R env h h1 n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm hretC
@@ -2026,6 +2060,60 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         simp only [hsc']
         exact hnorm k { fr with locals := fr.locals.insert d sv' } (env.update d av) _ m' os' (Nat.le_of_lt hk)
           hfn hret hlt rfl rfl rfl rfl hnb' hdep' hstat' (envAgree_update hag hto') (addrEnvAgree_update haddr) hQret hc_new_F hholdsRet
+  wp_call_ext_exit := by
+    intro prog fn dst? calleeExpr sym rty ptys va args strs argVals livePtrs exactBlks pre Q R env
+      hnfn hextExit hcalE heargs hlenA hcastArgs
+      h ⟨hlive, hblks, hstrs, ⟨hpre, hcont, hcpre, heq, hSpre, _⟩⟩
+      n F Phi fr rest globals m os _ _ _ _ _ _ hag haddr hcf hholds _ _
+    have hcalEval : Eval.evalExpr prog fr.locals fr.addrLocals globals m calleeExpr =
+        some (.fnPtr sym (.fnPtr rty ptys va)) := by
+      obtain ⟨svC, hseC, htoC⟩ := pureEval_sound (prog := prog) (addrLocals := fr.addrLocals)
+        (globals := globals) (m := m) hag hcalE
+      cases svC with
+      | fnPtr sym' sig' =>
+        simp only [toAbsVal, Option.some.injEq, AbsVal.fnPtr.injEq] at htoC
+        rcases htoC with ⟨rfl, rfl⟩
+        exact hseC
+      | void | bool _ | int _ _ | flt _ | ptr _ _ _ | null | undef | agg _ =>
+        simp [toAbsVal] at htoC
+    obtain ⟨sargs, hsargs, hmapArgs⟩ := evalRichExprList_sound hag haddr hholds
+      (hasRoCStr_of_strs hholds hstrs) heargs hlive hblks
+    subst heq
+    have hlenSA : sargs.length = argVals.length := mapM_length hmapArgs
+    have hlenGen : if va then ptys.length ≤ sargs.length else sargs.length = ptys.length := by
+      cases va <;> simp at hlenA ⊢ <;> omega
+    obtain ⟨coerced, hcoerced, hmapCoerced⟩ := coerceArgs_gen_sound hlenGen hmapArgs hcastArgs
+    have hsigEq : (CTy.fnPtr rty ptys va).unqual = .fnPtr rty ptys va := rfl
+    have ⟨_, hc_pre_contF⟩ := Heaplet.compat_assoc hpre hcont F hcpre hcf
+    have hholds' : Heaplet.Holds globals m (Heaplet.op hpre (Heaplet.op hcont F)) := by
+      rwa [← Heaplet.op_assoc hpre hcont F hcpre hcf]
+    obtain ⟨hnva, hextBody⟩ := hextExit
+    obtain ⟨⟨out0, hout0⟩, hextAll⟩ := hextBody globals coerced argVals hpre (Heaplet.op hcont F) m os hmapCoerced hSpre hc_pre_contF hholds'
+    have hncf0 : ∀ f a m1 os1 r, out0 ≠ .callFn f a m1 os1 r := by
+      intro f a m1 os1 r heq; obtain ⟨_, _, _, hex⟩ := hextAll out0 hout0; rw [heq] at hex; cases hex
+    refine safeRetN_step ⟨_, StepRel.call_ext hcalEval hsargs hnfn hsigEq hcoerced hnva hncf0 hout0⟩
+      Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+    intro k _ s' hstep
+    cases hstep with
+    | call_internal hcal2 _ hfind2 =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hnfn] at hfind2; cases hfind2
+    | call_va hcal2 _ _ _ _ hva =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hnva] at hva; cases hva
+    | call_ext_cb hcal2 hsargs2 _ hsig2 hco2 _ hextCb =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hsargs] at hsargs2; cases hsargs2
+      simp only [CTy.unqual, CTy.fnPtr.injEq] at hsig2; rcases hsig2 with ⟨rfl, rfl, rfl⟩
+      rw [hcoerced] at hco2; cases hco2
+      obtain ⟨_, _, _, hex⟩ := hextAll _ hextCb; cases hex
+    | call_ub hbad =>
+      exact False.elim (hbad ⟨sym, .fnPtr rty ptys va, sargs, hcalEval, hsargs,
+        Or.inr ⟨rty, ptys, va, coerced, hnfn, hsigEq, hcoerced⟩⟩)
+    | call_ext hcal2 hsargs2 _ hsig2 hco2 _ _ hextOut =>
+      rw [hcalEval] at hcal2; cases hcal2; rw [hsargs] at hsargs2; cases hsargs2
+      simp only [CTy.unqual, CTy.fnPtr.injEq] at hsig2; rcases hsig2 with ⟨rfl, rfl, rfl⟩
+      rw [hcoerced] at hco2; cases hco2
+      obtain ⟨c, m', os', hex⟩ := hextAll _ hextOut
+      subst hex
+      exact safeRetN_exited c m' os' k
   wp_scope := by
     intro prog fn decls body Q R env hnotaken
     dsimp only

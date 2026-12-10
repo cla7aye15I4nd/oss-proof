@@ -31,7 +31,7 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 | **Compiler & Libc TCB** | **Phase 2 Done** | Compiler `tools/src/c2lean/*.rs`: **8,270 LOC**; `lean/Libc*.lean`: **2,477 LOC** (**-77.9%**, down from **11,185 LOC** across 10 slimmed files: `Alloc`, `MemStr`, `Builtins`, and thin Linux x86-64 syscalls) |
 | **Differential Testing** | **Green** | Rust unit tests **56/56**; Litmus **69/69**; local `tests/sem-diff/` **77/77**; Cerberus + GCC-Torture **1,405 / 1,611** pass in **27.9 s** (**0 mismatches, 0 missed UB**, 197 strict/unmodelled extra UB, 9 OOF) |
 | **Standalone `curl` CLI Suite** | **Green (17/17 CI)** | All **16 `curl-cli-diff` shards** + `verify` green in CI on `Curl.Code.All` + `Musl.All`; live `diff-curl` smoke (`30` tests): **30/30 PASS (0 UB, 0 OOF, 0 leaks, 236 MiB RSS)** |
-| **Formal Proofs (`Curl`)** | **Phase 4a Next** | **6 functions** proved & gated (`main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`, `curlx_strcopy`); `curlx/dynbuf` math model (`Curl/Math/Dynbuf.lean`); next: `WPRules` upgrades + heap-aware MetaM `wp_auto`/`sep_cancel` engine + `curlx/dynbuf` pilot |
+| **Formal Proofs (`Curl`)** | **Phase 4a Done** | **18 functions** proved & gated (`main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`, `curlx_strcopy`, plus all **12** core `curlx/dynbuf.c` functions: `init`, `free`, `reset`, `ptr`, `uptr`, `len`, `take`, `setlen`, `tail`, `dyn_nappend`, `addn`, `add` via `Curl.Final.dynbuf_suite_sound`); 0-TCB `Logic.Interface.Auto` engine (`wp_auto`, `sep_cancel`, framed WP, 1,669 LOC) |
 
 ---
 
@@ -52,9 +52,12 @@ Replaced pure user-space C logic in `lean/Libc/` with **235 compiled musl C `.ol
 1. Build and translate latest-commit Linux x86-64 **no-asm** dependencies (OpenSSL, zlib, brotli, zstd, nghttp2, nghttp3, ngtcp2, libssh2, libpsl, libidn2, libunistring, c-ares, gsasl, krb5, openldap) directly into `.olean` modules via `oss-proof footprint` + `CoreLoader`.
 2. Run expanded `curl` CLI test suites (HTTP/2, HTTP/3, TLS, SSH, KRB5, LDAP, compression) and Core-IR hazard/reachability audits to discover genuine Release-mode ASan/UBSan/LSan-reproducible bugs; emit upstream-format patches under `patch/`.
 
-### Phase 4 — Automated Bottom-Up Proof Engine → `Curl.Final.safety` (`extraTUs = []`) *(In Progress — Phase 4a)*
-1. **Logic & Automation (`Phase 4a`)**: extend `Logic.Interface.WPRules` + `Logic.Soundness` (`do { } while(0)`, `goto`/CFG, bitfields, struct/union copy, multi-local `scope_addr`, `.exit`), build 0-TCB heap-aware MetaM `wp_auto`/`sep_cancel` tactics in `Logic/Interface/Auto.lean`, and validate on real `Curl.Code.CurlxDynbuf`.
-2. **Bottom-up verification**: prove `curlx/dynbuf` → containers (`llist`/`hash`/`slist`/`bufq`) → URL/HTTP/1.1/transfer core → `src/tool_*` CLI frontend → retire all 4 assumptions in `ToolMainInternalDeps` until `Curl.Final.safety` holds with `extraTUs = []`.
+### Phase 4 — Automated Bottom-Up Proof Engine → `Curl.Final.safety` (`extraTUs = []`) *(Phase 4a Completed, Phase 4b Next)*
+1. **Logic & Automation (`Phase 4a` — Completed)**:
+   - Extended `Logic.Interface.WPRules` / `LibcAxioms` and proved sound in `Logic.Soundness` (`wp_label`, `wp_call_ext_exit`, `wp_do_while_zero_*`, `wp_call_ext_indirect`, `ExitAxioms` / `c99ExitAxioms`).
+   - Built 0-TCB heap-aware MetaM proof automation engine (`lean/Logic/Interface/Auto.lean`, 1,669 LOC): reflective AC `sep_cancel`, `wp_eval` with O(n) `AbsEnv` lookup projection, `wp_step`/`wp_auto` symbolic execution over struct-field/global/pointer loads & stores, `ifElse`, `scope`, and `do { } while (0)`.
+   - Validated on real unmodified upstream `curl/lib/curlx/dynbuf.c` (`lean/Projects/Curl/Proof/DynbufAuto.lean`, 2,121 LOC, ~9.4 s build): all **12** core functions (`curlx_dyn_init`, `free`, `reset`, `ptr`, `uptr`, `len`, `take`, `setlen`, `tail`, `dyn_nappend`, `addn`, `add`) proved against `Curl.Math.Dynbuf.DynbufModel` and instantiated end-to-end in `Curl.Final.dynbuf_suite_sound` (including the real upstream `curlx_dyn_setlen` precondition `0 < m.allc ∨ m.data.length < set`).
+2. **Bottom-up verification (`Phase 4b` — Next)**: add `goto`/CFG + bitfield + struct-copy + multi-local `scope_addr` rules as needed, then scale from `curlx/dynbuf` → containers (`llist`/`hash`/`slist`/`bufq`) → URL/HTTP/1.1/transfer core → `src/tool_*` CLI frontend → retire all 4 assumptions in `ToolMainInternalDeps` until `Curl.Final.safety` holds with `extraTUs = []`.
 
 ---
 
