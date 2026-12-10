@@ -56,7 +56,7 @@ C source ──► oss-proof c2lean                       (trusted: translator)
 - Clang, CMake, Perl (for the C corpora and curl's test suite)
 - Docker (only to rebuild the curl reference image)
 
-No other dependency: `lake-manifest.json` lists no Lean packages and `tools/Cargo.toml` has no crates.
+Lean packages: exactly three, pinned by commit in `lake-manifest.json` and fetched by the first `lake build` — [`iris-lean`](https://github.com/leanprover-community/iris-lean) `0e7603a8` and the two it needs, `batteries` `b4b25a38` and `Qq` `ff055a2f`. Only the program logic imports them; the trusted layers do not (`lake test` checks this). Building Iris from source takes about 2 minutes once (measured 2026-12-10: 623 jobs, 115 s, peak 2.2 GB). `tools/Cargo.toml` has no crates.
 
 ## Build and check
 
@@ -97,7 +97,8 @@ Today CI runs the suite on an older configuration (`curl-full`: glibc headers, n
 | `lean/Core`, `lean/Semantics`, `lean/Spec` | IR, operational semantics, theorem statement — **trusted** |
 | `lean/Libc*.lean` | allocator, byte primitives, Linux syscalls — **trusted** |
 | `lean/Musl/All` | compiled musl C (generated) |
-| `lean/Logic` | program logic and its soundness proof |
+| `lean/Logic/Interface`, `lean/Logic/Soundness` | the first-order program logic and its soundness proof (in use; to be replaced) |
+| `lean/Logic/{Lang,Heap,WP,Adequacy}` | the program logic on Iris (being built, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2) |
 | `lean/Projects/<P>` | generated code, specifications, proofs and final theorem of project `P` |
 | `lean/Tests`, `lean/Tool` | executors, litmus tests, the `cproof` test driver |
 | `tools/` | the `oss-proof` CLI: `c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog` (`tools/src/c2lean` is **trusted**) |

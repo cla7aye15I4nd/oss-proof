@@ -11,6 +11,10 @@ import Tests.SemanticsLitmus
 Engineering Guardrail #2: Mechanically enforces the opaque program-logic barrier
 directly against compiled `.olean` module import graphs:
 - `Logic.Interface` (and submodules) MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
+- The trusted layers (`Core`, `CoreLoader`, `Semantics`, `Libc`, `Spec`), compiled C, project `Code`/`Math`
+  and the first-order logic (`Logic.Interface`, `Logic.Soundness`) MUST NOT import a Lean package
+  (`Iris`, `Batteries`, `Qq`) or the Iris-based logic (`Logic.Lang`, `Logic.Heap`, `Logic.WP`, `Logic.Adequacy`).
+- The Iris-based logic MUST NOT import `Libc`, `Tests`, `Tool`, compiled C or a project.
 - `<Project>.Code` MUST NOT transitively import `Semantics.*`, `Logic.*`, or `Spec.*`.
 - `<Project>.Proof` MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
 - `<Project>.Math` MUST NOT transitively import `Core.*`, `Semantics.*`, `Logic.*`, or `Spec.*`.
@@ -31,11 +35,22 @@ private def hasPrefix (modName : Name) (pfx : String) : Bool :=
 
 private def isStdlibMod (modName : Name) : Bool :=
   hasPrefix modName "Init" || hasPrefix modName "Std" ||
-  hasPrefix modName "Lean" || hasPrefix modName "Lake" ||
-  hasPrefix modName "Batteries"
+  hasPrefix modName "Lean" || hasPrefix modName "Lake"
+
+/-- Module prefixes of the pinned Lean packages of `lakefile.toml`. Only the Iris-based logic may
+import them. -/
+private def packagePrefixes : List String := ["Iris", "Batteries", "Qq"]
+
+/-- Module prefixes of the Iris-based program logic. -/
+private def irisLogicPrefixes : List String :=
+  ["Logic.Notation", "Logic.Lang", "Logic.Heap", "Logic.WP", "Logic.Adequacy"]
+
+/-- Root modules of the Iris-based program logic whose import closure is audited. -/
+private def irisLogicRoots : List Name := [`Logic.Adequacy]
 
 /-- Collect all transitive non-stdlib `.olean` imports by reading only project `.olean` headers
-(avoids mapping gigabytes of `Init`/`Lean` stdlib environments). -/
+(avoids mapping gigabytes of `Init`/`Lean` stdlib environments). A module of a Lean package is
+reported, but its own imports are not followed. -/
 private def loadTransitiveImports (rootMod : Name) : IO (Array Name) := do
   initSearchPath (← findSysroot)
   let mut visited : NameSet := {}
@@ -50,6 +65,8 @@ private def loadTransitiveImports (rootMod : Name) : IO (Array Name) := do
         continue
       visited := visited.insert m
       result := result.push m
+      if packagePrefixes.any (hasPrefix m) then
+        continue
       let olean ← findOLean m
       let (md, _) ← readModuleData olean
       for imp in md.imports do
@@ -70,26 +87,38 @@ private def checkForbidden (rootMod : Name) (forbidden : List String) : IO (List
 private def runCheckArch (projects : List String) : IO UInt32 := do
   let mut allErrs : List String := []
   IO.println "[check-arch] Auditing opaque abstraction barrier on compiled .olean graphs..."
+  -- No trusted layer, no compiled C and no part of the first-order logic depends on a Lean package.
+  let pkgs := packagePrefixes
   -- 1. Core and CoreLoader must never import Semantics, Libc, Tests, Logic, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Core ["Semantics", "Libc", "Tests", "Logic", "Spec"])
-  allErrs := allErrs ++ (← checkForbidden `CoreLoader ["Semantics", "Libc", "Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Core (["Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
+  allErrs := allErrs ++ (← checkForbidden `CoreLoader (["Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
   -- 2. Logic.Interface must never import Semantics, Libc, Tests, Logic.Soundness, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Logic.Interface ["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Logic.Interface
+    (["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"] ++ irisLogicPrefixes ++ pkgs))
+  -- 2b. The first-order soundness proofs stay independent of the Iris-based logic.
+  allErrs := allErrs ++ (← checkForbidden `Logic.Soundness (["Tests", "Tool"] ++ irisLogicPrefixes ++ pkgs))
+  -- 2c. The Iris-based logic sees the semantics, the statement and the first-order heap model, but
+  -- neither the libc model, nor the executors, nor any program.
+  for root in irisLogicRoots do
+    allErrs := allErrs ++ (← checkForbidden root (["Libc", "Tests", "Tool", "Musl"] ++ projects))
   -- 3. Pure C11 Semantics TCB must never import Libc, Tests, Logic, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Semantics ["Libc", "Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Semantics (["Libc", "Tests", "Logic", "Spec"] ++ pkgs))
+  -- 3b. The theorem statement sees the IR and the semantics only.
+  allErrs := allErrs ++ (← checkForbidden `Spec.ContractSafety (["Libc", "Tests", "Logic"] ++ pkgs))
   -- 4. Modular Libc specs must never import Tests, Logic, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Libc ["Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Libc (["Tests", "Logic", "Spec"] ++ pkgs))
   -- 4b. Compiled musl C library (`Musl.All`) is ordinary Core-IR code (0 Kernel/Libc TCB).
-  allErrs := allErrs ++ (← checkForbidden `Musl.All ["Semantics", "Libc", "Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `Musl.All (["Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
   -- 5. Per-project barrier rules:
   for proj in projects do
     let pName := Name.mkSimple proj
     let codeMod := Name.mkStr pName "Code"
     let proofMod := Name.mkStr pName "Proof"
     let mathMod := Name.mkStr pName "Math"
-    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Libc", "Tests", "Logic", "Spec"])
-    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"])
-    allErrs := allErrs ++ (← checkForbidden mathMod ["Core", "Semantics", "Libc", "Tests", "Logic", "Spec"])
+    allErrs := allErrs ++ (← checkForbidden codeMod (["Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
+    allErrs := allErrs ++ (← checkForbidden proofMod
+      (["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"] ++ irisLogicPrefixes ++ pkgs))
+    allErrs := allErrs ++ (← checkForbidden mathMod (["Core", "Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
   if allErrs.isEmpty then
     IO.println s!"[check-arch] OK: All barrier invariants verified ({projects.length} project(s))."
     return 0
@@ -101,23 +130,67 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
 private def allowedAxioms : List Name :=
   [``propext, ``Classical.choice, ``Quot.sound]
 
-private partial def collectAxiomsAux (env : Environment) (decl : Name)
-    (visited : NameSet) (axioms : NameSet) : NameSet × NameSet :=
-  if visited.contains decl then (visited, axioms)
-  else
-    let visited := visited.insert decl
-    match env.find? decl with
-    | none => (visited, axioms)
+/-- The axioms in the dependency closure of `decl`: every constant reachable through types, the
+bodies of definitions, theorems and opaque constants, constructors and recursors, in this
+repository and in every Lean package it depends on (the closure `#print axioms` reports, walked
+here without relying on data stored in `.olean` files). -/
+private def collectAxioms (env : Environment) (decl : Name) : NameSet := Id.run do
+  let mut visited : NameSet := {}
+  let mut axioms : NameSet := {}
+  let mut todo : Array Name := #[decl]
+  while !todo.isEmpty do
+    let c := todo.back!
+    todo := todo.pop
+    if visited.contains c then
+      continue
+    visited := visited.insert c
+    match env.find? c with
+    | none => pure ()
     | some ci =>
-      let axioms := match ci with
-        | .axiomInfo _ => axioms.insert decl
-        | _ => axioms
-      let used := ci.type.getUsedConstants ++
-        (ci.value?.map Expr.getUsedConstants |>.getD #[])
-      used.foldl (fun (v, a) c => collectAxiomsAux env c v a) (visited, axioms)
+      let exprs : List Expr := match ci with
+        | .axiomInfo v => [v.type]
+        | .defnInfo v => [v.type, v.value]
+        | .thmInfo v => [v.type, v.value]
+        | .opaqueInfo v => [v.type, v.value]
+        | .quotInfo v => [v.type]
+        | .ctorInfo v => [v.type]
+        | .recInfo v => [v.type]
+        | .inductInfo v => [v.type]
+      if let .axiomInfo _ := ci then
+        axioms := axioms.insert c
+      if let .inductInfo v := ci then
+        todo := todo ++ v.ctors.toArray
+      for e in exprs do
+        todo := todo ++ e.getUsedConstants
+  return axioms
 
-private def collectAxioms (env : Environment) (decl : Name) : NameSet :=
-  (collectAxiomsAux env decl {} {}).2
+/-- Report whether theorem `thmName` of module `rootMod` depends on standard axioms only. -/
+private def checkTheoremAxioms (rootMod thmName : Name) : IO UInt32 := do
+  let env ← importModules #[{ module := rootMod }] {}
+  match env.find? thmName with
+  | none =>
+    IO.eprintln s!"[check-tcb] FAIL: theorem `{thmName}` not found in `{rootMod}`"
+    return 1
+  | some _ =>
+    let bad := (collectAxioms env thmName).toList.filter (!allowedAxioms.contains ·)
+    if bad.isEmpty then
+      IO.println s!"[check-tcb] OK: `{thmName}` uses only standard axioms (no sorry)."
+      return 0
+    else
+      IO.eprintln s!"[check-tcb] FAIL: `{thmName}` depends on non-standard axioms: {bad}"
+      return 1
+
+/-- The theorems of the Iris-based logic that every proof on it goes through, with their module.
+Their axiom closure runs through `iris-lean`, `batteries` and `Qq`. -/
+private def irisLogicTheorems : List (Name × Name) :=
+  [(`Logic.Adequacy, `Logic.c_adequacy)]
+
+/-- Axiom audit of the Iris-based logic (`cproof _logic`). -/
+private def runCheckLogicAxioms : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  for (rootMod, thmName) in irisLogicTheorems do
+    if (← checkTheoremAxioms rootMod thmName) != 0 then return 1
+  return 0
 
 private def countFileLines (path : System.FilePath) : IO Nat := do
   let content ← IO.FS.readFile path
@@ -192,23 +265,7 @@ private def runCheckTcb (project : String) : IO UInt32 := do
   -- 3. Check final theorem axioms for `<Project>.FinalTheorem`.
   let rootMod := Name.mkStr (Name.mkSimple project) "FinalTheorem"
   let thmName := Name.mkStr (Name.mkStr (Name.mkSimple project) "Final") "safety"
-  let env ← importModules #[{ module := rootMod }] {}
-  match env.find? thmName with
-  | none =>
-    IO.eprintln s!"[check-tcb] FAIL: theorem `{thmName}` not found in `{rootMod}`"
-    return 1
-  | some _ =>
-    let axs := collectAxioms env thmName
-    let mut bad : List Name := []
-    for a in axs do
-      if !allowedAxioms.contains a then
-        bad := bad ++ [a]
-    if bad.isEmpty then
-      IO.println s!"[check-tcb] OK: `{thmName}` uses only standard axioms (no sorry)."
-      return 0
-    else
-      IO.eprintln s!"[check-tcb] FAIL: `{thmName}` depends on non-standard axioms: {bad}"
-      return 1
+  checkTheoremAxioms rootMod thmName
 
 private def runTestSem : IO UInt32 := do
   let cases := Tests.SemanticsLitmus.runLitmusSuite
@@ -482,6 +539,16 @@ private def runCheckTcbIsolated (project : String) : IO UInt32 := do
   }
   child.wait
 
+/-- Run the axiom audit of the Iris-based logic in a fresh child process, like
+`runCheckTcbIsolated`. -/
+private def runCheckLogicAxiomsIsolated : IO UInt32 := do
+  let self ← IO.appPath
+  let child ← IO.Process.spawn {
+    cmd := self.toString
+    args := #["_logic"]
+  }
+  child.wait
+
 /-- Build `oss-proof` (release) and run unified external differential tests (`lake test -- diff`). -/
 private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
   let cargo ← findCargoCmd
@@ -623,6 +690,7 @@ private def runCheck (projects : List String) : IO UInt32 := do
     return 1
   for proj in projects do
     if (← runCheckTcbIsolated proj) != 0 then return 1
+  if (← runCheckLogicAxiomsIsolated) != 0 then return 1
   return 0
 
 end Tool
@@ -643,6 +711,7 @@ def main (args : List String) : IO UInt32 := do
   | "check" :: "--projects" :: _ :: explicitProjs => Tool.runCheck explicitProjs
   | "check" :: projects => Tool.runCheck projects
   | ["_tcb", project] => Tool.runCheckTcb project
+  | ["_logic"] => Tool.runCheckLogicAxioms
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
   | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>

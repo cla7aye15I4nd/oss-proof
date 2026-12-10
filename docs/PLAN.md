@@ -45,6 +45,7 @@ This is the **single source of truth** for what `oss-proof` is aiming at, where 
 | **Gate** | Green | `lake build` (CoreLoader, DemoCli, Curl), `lake test` (Rust 58/58, Litmus 78/78, `tests/sem-diff` 79/79, `check-arch`, `check-tcb`: both final theorems use only standard axioms), corpus 1,407 passed / 0 mismatches |
 | **Standalone curl CLI suite** | Green in CI | 16 `curl-cli-diff` shards on `Curl.Code.All` + `Musl.All` (glibc-header translation, not yet curl-core) |
 | **Existing logic & proofs** | To be replaced | first-order `Heap → Prop` logic (`Logic/Soundness` 10,388 lines); 18 curl functions proved at ≈ 10 proof lines per IR statement; `Curl.Final.safety` holds with 4 internal assumptions |
+| **Iris-based logic** | In the repository, being built (2026-12-10) | `iris-lean` `0e7603a8`, `batteries` `b4b25a38`, `Qq` `ff055a2f` pinned in `lake-manifest.json`; Iris builds from source in 115 s, peak 2,163 MiB (623 jobs, watchdog-measured, `LEAN_NUM_THREADS=2`; the root's `-M 3072 -j 2` does not apply to packages); `Logic/{Lang,Heap,WP,Adequacy}` 1,174 lines; `check-arch` keeps the packages out of every trusted layer; `check-tcb`: `Logic.c_adequacy` uses standard axioms only |
 | **curl-core reference build** | Builds & translates | curl `b3ade9c1` (8.24.1-DEV), mbedTLS `ae4c2b25` (4.3.0, development head), zlib `358aaf67`, libpsl `06ea770d`, musl `7813e91`, all pinned by commit; HTTP/1 only; threaded resolver on; 236 / 236 curl TUs translate (0 errors), the libraries are not translated in the image yet |
 
 **Measured size of the proof.**
@@ -89,7 +90,9 @@ What Iris does not supply: C semantics, a memory resource for our block/byte mod
 
 Known mismatch: Iris is affine, so a proof does not show absence of leaks. The theorem claims absence of undefined behaviour; leak-freedom stays a testing concern (LSan) until a linear discipline is added.
 
-Policy changes this requires (made in the same commit as the first Iris code): pinned Lean dependencies `iris-lean`, `batteries`, `Qq` in `lake-manifest.json`; the `check-arch` barrier table of AGENTS.md §2 is rewritten for the new `Logic/` layout; `check-tcb` keeps the "standard axioms only" check over the whole dependency closure.
+Policy changes this required (done 2026-12-10 with the first Iris code): pinned Lean dependencies `iris-lean`, `batteries`, `Qq` in `lakefile.toml` and `lake-manifest.json` (AGENTS.md §1); the `check-arch` barrier table of AGENTS.md §2 has a row for the new layer and forbids the packages in every trusted layer, in compiled C and in the old logic; `check-tcb` walks the whole dependency closure (including the packages, constructors, recursors and opaque bodies) and reports the new layer's adequacy theorem beside the project theorems.
+
+While both logics exist, the new layer sits beside the old one under the same Lake library `Logic` and reuses the old heap model (`Logic.Soundness.Heaplet`, `Heaplet.Holds`) as its resource algebra, so every memory fact already proved against `Semantics.step` is reused, not re-proved.
 
 ---
 

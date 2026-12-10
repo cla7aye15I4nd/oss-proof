@@ -9,6 +9,24 @@ moreLeanArgs = ["-M", "3072", "-j", "2"]
 [leanOptions]
 warningAsError = true
 
+# The only Lean dependencies (AGENTS.md §1): `iris-lean` and the two packages it needs, each pinned
+# to an exact commit here and in `lake-manifest.json`. Only `lean/Logic/` (new layer) imports them.
+[[require]]
+name = "iris"
+git.url = "https://github.com/leanprover-community/iris-lean.git"
+git.subDir = "Iris"
+rev = "0e7603a8d57d0adc9d9d892e8b8afe333557c127"
+
+[[require]]
+name = "batteries"
+git = "https://github.com/leanprover-community/batteries"
+rev = "b4b25a3886a16daacaf6615c2eea7170a6e8f458"
+
+[[require]]
+name = "Qq"
+git = "https://github.com/leanprover-community/quote4"
+rev = "ff055a2fcc835935e0ae607339b455a5f5896b4b"
+
 [[lean_lib]]
 name = "Core"
 
@@ -30,7 +48,6 @@ name = "Spec"
 
 [[lean_lib]]
 name = "Logic"
-roots = ["Logic.Interface", "Logic.Soundness"]
 
 [[lean_lib]]
 name = "Tests"
@@ -54,6 +71,8 @@ roots = ["Curl.Code.All"]
 [[lean_exe]]
 name = "cproof"
 root = "Tool.Main"
+# `cproof check` audits the compiled `Logic` modules (import barrier, axiom closure).
+needs = ["Logic"]
 
 [pins]
 clang-target = "x86_64-unknown-linux-gnu"

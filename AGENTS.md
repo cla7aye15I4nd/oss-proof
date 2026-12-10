@@ -25,6 +25,7 @@ Operating manual for everyone who changes this repository — people and coding 
   - **C** (`tests/sem-diff/`): Target-language differential test inputs only.
   - **`projects/<P>/Dockerfile`**: differential-test reference build only (pinned native binary + its translation with the repository's own `c2lean`); never an input of a Lean build.
   - **Forbidden:** Python scripts, shell wrappers, `Makefile`s, or external Rust crates.
+- **Exactly three Lean packages**, each pinned to a commit in `lakefile.toml` and `lake-manifest.json`: `iris-lean` `0e7603a8` (the `Iris` library), and the two it needs, `batteries` `b4b25a38` and `Qq` `ff055a2f`. Only the Iris-based logic (`lean/Logic/{Lang,Heap,WP,Adequacy}` and what is built on it) may import them; no trusted layer does (`check-arch`). A pin is bumped deliberately, one bump per change, with the gate; no other package is added.
 - **Lean 4 conventions:** `lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true`. Use 2-space indent, `/-! ... -/` headers, `/-- ... -/` public docstrings, `private` helpers, explicit `namespace ... end`.
 - **Mandatory invariants:** **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **Kernel TCB ≤ 5,000 LOC**, **0 dead code**, never touch untracked user files, never rewrite pushed git history.
 
@@ -32,20 +33,21 @@ Operating manual for everyone who changes this repository — people and coding 
 
 ## 2. Repository Map & Enforced Opaque Barrier (`lake test`)
 
-`lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG:
+`lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG. "Packages" in the last column means the three Lean packages of §1 (`Iris`, `Batteries`, `Qq`); "Iris logic" means `Logic.{Notation,Lang,Heap,WP,Adequacy}`:
 
 | Layer / Path | Role | Forbidden Transitive Imports |
 |---|---|---|
-| `lean/Core/` | LP64 types, `Core.IR`, public contracts, TU linking (**Kernel TCB**) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
-| `lean/CoreLoader/` | Single-source-of-truth `.olean` loader (`core_tu` builder + `exprToTU` extractor shared by proofs & `diff-curl`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
-| `lean/Semantics/` | Pure C2y total `Semantics.step` + `Oracle` (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, `Spec` |
-| `lean/Libc/` | Executable C11/POSIX/glibc model `Libc.call` (**Libc TCB**) | `Tests`, `Logic`, `Spec` |
-| `lean/Spec/` | Unified `ContractSafety` definition (**Kernel TCB**) | *(TCB leaf)* |
-| `lean/Logic/Interface/` | Opaque separation logic, `WPRules`, `LibcAxioms`, pure-math `VCGen` (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec` |
-| `lean/Logic/Soundness/` | Only bridge between `Semantics`/`Libc` and `Logic/Interface` + `Spec` (`StepRel`/`LibcRel` + `Adequacy`) | *(Bridge layer)* |
-| `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
-| `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
-| `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec` |
+| `lean/Core/` | LP64 types, `Core.IR`, public contracts, TU linking (**Kernel TCB**) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/CoreLoader/` | Single-source-of-truth `.olean` loader (`core_tu` builder + `exprToTU` extractor shared by proofs & `diff-curl`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Semantics/` | Pure C2y total `Semantics.step` + `Oracle` (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Libc/` | Executable C11/POSIX/glibc model `Libc.call` (**Libc TCB**) | `Tests`, `Logic`, `Spec`, packages |
+| `lean/Spec/` | Unified `ContractSafety` definition (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, packages |
+| `lean/Logic/Interface/` | Opaque separation logic, `WPRules`, `LibcAxioms`, pure-math `VCGen` (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
+| `lean/Logic/Soundness/` | Only bridge between `Semantics`/`Libc` and `Logic/Interface` + `Spec` (`StepRel`/`LibcRel` + `Adequacy`) | `Tests`, `Tool`, Iris logic, packages |
+| `lean/Logic/{Notation,Lang,Heap,WP,Adequacy}` | The program logic on Iris (0 TCB; replaces the two rows above when it reaches parity, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2): `Semantics.step` as an Iris language, the heaplet camera over `Logic.Soundness.Heaplet`, weakest precondition and rules, adequacy. May import `Core`, `Semantics`, `Spec`, `Logic.Interface`, `Logic.Soundness` and the packages | `Libc`, `Tests`, `Tool`, `Musl`, projects |
+| `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
 | `lean/Tool/`, `lean/Tests/` | `cproof` CLI, `Tests.Run`, `Tests.IoOracle` (loops over `Semantics.step` + `Libc.call`, 0 semantic rules), Litmus, `SemDiff` | *(Non-TCB)* |
 | `tools/` | Pure-`std` Rust CLI (`tools/src/c2lean/` audited in `[check-tcb]` as **Compiler TCB**) | *(Standalone CLI)* |

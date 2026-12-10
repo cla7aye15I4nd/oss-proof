@@ -28,7 +28,7 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 ## 2. Three-Tier TCB & Module Map
 
-`lake test` (`cproof check-tcb` and `cproof check-arch`) enforces the opaque import barrier, verifies `0 sorry` and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and audits all three TCB tiers:
+`lake test` (`cproof check-tcb` and `cproof check-arch`) enforces the opaque import barrier, verifies `0 sorry` and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and audits all three TCB tiers. The axiom check walks the whole dependency closure of each reported theorem — types, bodies of definitions, theorems and opaque constants, constructors, recursors — in this repository and in the three pinned Lean packages (`iris-lean`, `batteries`, `Qq`); it is reported for each project's `<P>.Final.safety` and for the adequacy theorem of the Iris-based logic (`Logic.c_adequacy`):
 
 | Layer / Path | Trust Tier | Size (2026-12-09) | Responsibility |
 |---|---|---|---|
@@ -39,6 +39,7 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 | `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
 | `lean/Logic/Interface/` | Not trusted | 0 TCB | Pure-math separation algebra (`SepAlg`), `WPRules`, `LibcAxioms`, `VCGen` |
 | `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel` (statement rules `StmtRel` + signal rules)/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` (carries "no handler installed, none running") |
+| `lean/Logic/{Lang,Heap,WP,Adequacy}` | Not trusted | Lean-checked; imports `iris-lean` | The program logic on Iris, being built beside the two rows above (2026-12-10). `Lang`: `Semantics.step` as an Iris language (a thread is a statement with its frame stack, or a finished run; a primitive step is `∃ oracle, step …`; `ub` is the only stuck thread). `Heap`: `Logic.Soundness.Heaplet` as a camera, authoritative copy in the state interpretation (`Heaplet.Holds` + "no handler installed, none running"), fragments as ownership; `own_open` turns any frame-preserving fact about `Holds` into a ghost update. `WP`: lifting lemma over all oracles, `wpC` for a statement with its known continuation, control rules, Löb at a program point. `Adequacy`: `c_adequacy` (Iris's `wp_adequacy_gen`) and `safe_of_adequate` (back to `Semantics.Safe`) |
 | `lean/Tests/`, `tools/src/{diff*,os_bridge,watchdog}.rs` | Not trusted | test harness | `Tests.Run`, `Tests.IoOracle` + Linux syscall proxy, differential runners, memory watchdog |
 
 ---
