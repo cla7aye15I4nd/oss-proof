@@ -50,7 +50,7 @@ theorem clamp_holds : ⊢ fnHolds (GF := GF) prog ext clampFn clampSpec := by
   iintro %hpre
   obtain ⟨n, rfl, hlo, hhi⟩ := hpre
   wp_run
-  all_goals (isplitr; iapply stackRes_nil; ipureintro; exact ⟨n, rfl, by simp [clampMath, *]⟩)
+  all_goals (ipureintro; exact ⟨n, rfl, by simp [clampMath, *]⟩)
 
 /-- What `main` returns. -/
 def mainPost : List AbsVal → AbsVal → Heaplet → Prop :=
@@ -72,9 +72,6 @@ theorem main_holds :
   wp_run
   -- `__t1 = clamp_count(argc)`
   wp_call clampFn clamp_holds
-  isplitl [Hf1]
-  · iexact Hf1
-  iintro !>
   isplitr
   · ipureintro; exact ⟨argc, rfl, hlo, hhi⟩
   iintro %rv %hrv
@@ -100,10 +97,8 @@ theorem main_holds :
       · iexact Hglob
     · -- `return acc`
       wp_run
-      isplitr
-      · iapply stackRes_nil
-      · iapply (lift_mono _) $$ Hglob
-        intro _ _; exact ⟨s.acc, rfl, by omega, by omega⟩
+      iapply (lift_mono _) $$ Hglob
+      intro _ _; exact ⟨s.acc, rfl, by omega, by omega⟩
   · isplitr
     · ipureintro
       exact ⟨LoopState.init (clampMath argc), LoopState.inv_init hcl.1 hcl.2, rfl,

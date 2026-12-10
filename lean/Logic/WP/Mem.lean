@@ -1,0 +1,993 @@
+import Logic.WP.Field
+import Logic.WP.Ext
+import Logic.Interface.LibcAxioms
+
+/-!
+# Globals, plain pointers, pointer arithmetic, and byte slices (`Logic.WP.Mem`)
+
+* `lift` combinators (`ownFrag_empty_bupd`, `lift_emp_bupd`, `wpA_bupd`, `lift_pure_sep`,
+  `lift_and_pure`, `lift_or`, `lift_exists`, `lift_byteSlice_split`, `lift_byteSlice_merge`,
+  `lift_byteSlice_weaken`, `lift_validPtr_livePtr`, `lift_blockOwned_writable`,
+  `lift_writable_readable`, `lift_readable_livePtr`, `lift_blockOwned_livePtr`).
+* `Reads` block facts (`WritableAt`, `ReadableAt`, `reads_writable`, `reads_writable_of_owned`,
+  `reads_readable`, `reads_readable_of_owned`, `reads_live_of_owned`, `reads_live_of_readable`,
+  `reads_live_of_valid`).
+* Compositional `evalA` rules for pointer casts (`evalA_cast`) and pointer arithmetic
+  (`evalA_ptrAdd`, `evalA_ptrAdd_byte`).
+* Global variable accesses: `wpA_load_global`, `wpA_store_global`.
+* Plain typed pointer accesses: `wpA_load_ptr`, `wpA_store_ptr`.
+* Byte-slice accesses: `wpA_store_byte`, `wpA_store_byte_in_slice`.
+* Empty-footprint external calls: `wpA_call_ext_emp`.
+-/
+
+namespace Logic
+
+open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic.Soundness
+open Logic.Interface (AbsVal AbsEnv castLocal FnSummary IProp)
+
+local stepindex Nat
+
+private theorem encodeVal_byte_ok {k : IntKind} (hk : k = .i8 ∨ k = .u8)
+    (bv : BitVec k.bits) {iv : Int} (hto : toAbsVal (.int k bv) = some (.int k iv)) :
+    encodeVal (.int k) (.int k bv) = some [.byte (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)] := by
+  rcases hk with rfl | rfl
+  · simp only [toAbsVal, IntKind.signed, ↓reduceIte, Option.some.injEq, AbsVal.int.injEq, true_and] at hto
+    subst hto
+    have hbv : (BitVec.ofInt 8 bv.toInt).toNat = bv.toNat := by
+      change (BitVec.ofInt IntKind.i8.bits bv.toInt).toNat = bv.toNat
+      rw [BitVec.ofInt_toInt]
+    have hlt : bv.toNat < 256 := bv.isLt
+    change some [MemByte.byte (UInt8.ofNat ((bv.toNat >>> 0) % 256))] =
+      some [MemByte.byte (UInt8.ofNat (BitVec.ofInt 8 bv.toInt).toNat)]
+    rw [hbv, Nat.shiftRight_zero, Nat.mod_eq_of_lt hlt]
+  · simp only [toAbsVal, IntKind.signed, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+      AbsVal.int.injEq, true_and] at hto
+    subst hto
+    have hbv : (BitVec.ofInt 8 (bv.toNat : Int)).toNat = bv.toNat := by
+      rw [BitVec.ofInt_natCast]
+      change (BitVec.ofNat IntKind.u8.bits bv.toNat).toNat = bv.toNat
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bv.isLt]
+    have hlt : bv.toNat < 256 := bv.isLt
+    change some [MemByte.byte (UInt8.ofNat ((bv.toNat >>> 0) % 256))] =
+      some [MemByte.byte (UInt8.ofNat (BitVec.ofInt 8 (bv.toNat : Int)).toNat)]
+    rw [hbv, Nat.shiftRight_zero, Nat.mod_eq_of_lt hlt]
+
+private theorem isAligned_zero_local {blk : Block} {align : Nat} (hpos : 0 < align)
+    (hdiv : blk.baseAddr % align = 0) : Mem.isAligned blk 0 align = true := by
+  simp only [Mem.isAligned, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+  exact ⟨⟨by decide, hpos⟩, by simpa using hdiv⟩
+
+noncomputable section
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF]
+variable {prog : Program} {ext : ExtFn}
+
+local bi (IProp GF)
+
+/-! ## `lift` combinators -/
+
+/-- The empty heaplet fragment can always be created by a basic update. -/
+theorem ownFrag_empty_bupd : ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) := by
+  unfold ownFrag fragAt
+  exact iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)
+
+/-- `lift (· = Heaplet.empty)` can always be created by a basic update. -/
+theorem lift_emp_bupd : ⊢ iprop(|==> lift (GF := GF) (fun h => h = Heaplet.empty)) := by
+  refine ownFrag_empty_bupd.trans (bupd_mono ?_)
+  iintro H
+  unfold lift
+  iexists Heaplet.empty; iframe; ipureintro; rfl
+
+/-- Basic updates can be eliminated at the head of `wpA`. -/
+theorem wpA_bupd {K k : List ContItem} {c : Frame} {s : Stmt} {tysL : List (String × CTy)}
+    {env : AbsEnv} {blks : List BlockId} {Q : Stmt → Frame → IProp GF} :
+    iprop(|==> wpA prog ext K c s k tysL env blks Q) ⊢ wpA prog ext K c s k tysL env blks Q := by
+  unfold wpA wpC
+  iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+  iapply fupd_wp
+  imod H
+  imodintro
+  iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
+
+/-- `lift` distributes over a pure premise on the left of `IProp.sep`. -/
+theorem lift_pure_sep (φ : Prop) (P : Heaplet → Prop) :
+    lift (GF := GF) (@IProp.sep Heaplet _ (@IProp.pure Heaplet _ φ) P) ⊣⊢ iprop(⌜φ⌝ ∗ lift P) := by
+  unfold lift
+  constructor
+  · iintro ⟨%h, %hp, Hf⟩
+    obtain ⟨h1, h2, _, rfl, ⟨hφ, rfl⟩, hP⟩ := hp
+    rw [show Interface.SepAlg.op Interface.SepAlg.emp h2 = h2 from Heaplet.op_emp_left h2]
+    isplitr
+    · ipureintro; exact hφ
+    · iexists h2; iframe; ipureintro; exact hP
+  · iintro ⟨%hφ, %h, %hP, Hf⟩
+    iexists h; iframe
+    ipureintro
+    exact ⟨Heaplet.empty, h, Heaplet.compat_emp_left h, (Heaplet.op_emp_left h).symm,
+      ⟨hφ, rfl⟩, hP⟩
+
+/-- `lift` pulls a pure conjunct out to Iris. -/
+theorem lift_and_pure (φ : Prop) (P : Heaplet → Prop) :
+    lift (GF := GF) (fun h => φ ∧ P h) ⊣⊢ iprop(⌜φ⌝ ∗ lift P) := by
+  unfold lift
+  constructor
+  · iintro ⟨%h, %hp, Hf⟩
+    isplitr
+    · ipureintro; exact hp.1
+    · iexists h; iframe; ipureintro; exact hp.2
+  · iintro ⟨%hφ, %h, %hP, Hf⟩
+    iexists h; iframe; ipureintro; exact ⟨hφ, hP⟩
+
+/-- `lift` commutes with disjunction. -/
+theorem lift_or (P Q : Heaplet → Prop) :
+    lift (GF := GF) (fun h => P h ∨ Q h) ⊣⊢ iprop(lift P ∨ lift Q) := by
+  unfold lift
+  constructor
+  · iintro ⟨%h, %hp, Hf⟩
+    rcases hp with hP | hQ
+    · ileft; iexists h; iframe; ipureintro; exact hP
+    · iright; iexists h; iframe; ipureintro; exact hQ
+  · iintro (⟨%h, %hP, Hf⟩ | ⟨%h, %hQ, Hf⟩)
+    · iexists h; iframe; ipureintro; exact .inl hP
+    · iexists h; iframe; ipureintro; exact .inr hQ
+
+/-- `lift` commutes with existential quantification. -/
+theorem lift_exists {α : Type} (P : α → Heaplet → Prop) :
+    lift (GF := GF) (fun h => ∃ x, P x h) ⊣⊢ iprop(∃ x, lift (P x)) := by
+  unfold lift
+  constructor
+  · iintro ⟨%h, %hp, Hf⟩
+    obtain ⟨x, hP⟩ := hp
+    iexists x, h; iframe; ipureintro; exact hP
+  · iintro ⟨%x, %h, %hP, Hf⟩
+    iexists h; iframe; ipureintro; exact ⟨x, hP⟩
+
+/-- Splitting and merging a `c99ByteSlice` in Iris. -/
+theorem lift_byteSlice_split (b : Nat) (off : Int) (xs ys : List (Option UInt8)) :
+    lift (GF := GF) (c99ByteSlice b off (xs ++ ys)) ⊣⊢
+      iprop(lift (c99ByteSlice b off xs) ∗ lift (c99ByteSlice b (off + xs.length) ys)) := by
+  constructor
+  · exact (lift_mono (c99ByteSlice_split b off xs ys)).trans (lift_sep _ _).mp
+  · exact (lift_sep _ _).mpr.trans (lift_mono (c99ByteSlice_merge b off xs ys))
+
+/-- Weakening a `c99ByteSlice` to uninitialized bytes. -/
+theorem lift_byteSlice_weaken (b : Nat) (off : Int) (bs : List (Option UInt8)) :
+    lift (GF := GF) (c99ByteSlice b off bs) ⊢
+      lift (c99ByteSlice b off (List.replicate bs.length none)) := by
+  have h : bs.map (fun _ => (none : Option UInt8)) = List.replicate bs.length none :=
+    List.map_const'
+  rw [← h]
+  exact lift_mono (c99ByteSlice_weaken b off bs)
+
+theorem lift_validPtr_livePtr (p : AbsVal) :
+    lift (GF := GF) (c99ValidPtr p) ⊢ lift (c99LivePtr p) :=
+  lift_mono (c99ValidPtr_livePtr p)
+
+theorem lift_blockOwned_writable (b : Nat) (dom : AllocDomain) (sz : Nat) :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢ lift (c99WritableBlock b sz) :=
+  lift_mono (c99BlockOwned_writable b dom sz)
+
+theorem lift_writable_readable (b sz : Nat) :
+    lift (GF := GF) (c99WritableBlock b sz) ⊢ lift (c99ReadableBlock b sz) :=
+  lift_mono (c99Writable_readable b sz)
+
+theorem lift_readable_livePtr {b sz : Nat} {off : Int} {lo hi : Nat}
+    (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat ≤ hi) (hsz : hi ≤ sz) :
+    lift (GF := GF) (c99ReadableBlock b sz) ⊢ lift (c99LivePtr (.ptr b off lo hi)) :=
+  lift_mono (c99Readable_livePtr b sz off lo hi hoff hlo hhi hsz)
+
+theorem lift_blockOwned_livePtr {b : Nat} {dom : AllocDomain} {sz : Nat} {off : Int} {lo hi : Nat}
+    (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat ≤ hi) (hsz : hi ≤ sz) :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢ lift (c99LivePtr (.ptr b off lo hi)) :=
+  (lift_blockOwned_writable b dom sz).trans
+    ((lift_writable_readable b sz).trans (lift_readable_livePtr hoff hlo hhi hsz))
+
+/-! ## Block metadata as `Reads` facts -/
+
+/-- Block `b` is allocated with size `sz`, writable, and has no read-only ranges. -/
+def WritableAt (b sz : Nat) (σ : CState) : Prop :=
+  ∃ blk, σ.m.blocks b = some blk ∧ blk.size = sz ∧ blk.perm = .rw ∧ blk.roRanges = []
+
+/-- Block `b` is allocated with size `sz`. -/
+def ReadableAt (b sz : Nat) (σ : CState) : Prop :=
+  ∃ blk, σ.m.blocks b = some blk ∧ blk.size = sz
+
+theorem reads_writable {b sz : Nat} :
+    lift (GF := GF) (c99WritableBlock b sz) ⊢ Reads (WritableAt b sz) :=
+  reads_lift fun _ _ _ hw hop => holds_of_c99WritableBlock hop.2.1 hw
+
+theorem reads_writable_of_owned {b : Nat} {dom : AllocDomain} {sz : Nat} :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢ Reads (WritableAt b sz) :=
+  (lift_blockOwned_writable b dom sz).trans reads_writable
+
+theorem reads_readable {b sz : Nat} :
+    lift (GF := GF) (c99ReadableBlock b sz) ⊢ Reads (ReadableAt b sz) :=
+  reads_lift fun _ _ _ hr hop => holds_of_c99ReadableBlock hop.2.1 hr
+
+theorem reads_readable_of_owned {b : Nat} {dom : AllocDomain} {sz : Nat} :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢ Reads (ReadableAt b sz) :=
+  (lift_blockOwned_writable b dom sz).trans ((lift_writable_readable b sz).trans reads_readable)
+
+theorem reads_live_of_owned {b : Nat} {dom : AllocDomain} {sz hi : Nat} (hhi : hi ≤ sz) :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢ Reads (LiveAt b hi) :=
+  reads_readable_of_owned.trans (reads_mono fun _ ⟨blk, hblk, hsz⟩ => ⟨blk, hblk, by omega⟩)
+
+theorem reads_live_of_readable {b sz hi : Nat} (hhi : hi ≤ sz) :
+    lift (GF := GF) (c99ReadableBlock b sz) ⊢ Reads (LiveAt b hi) :=
+  reads_readable.trans (reads_mono fun _ ⟨blk, hblk, hsz⟩ => ⟨blk, hblk, by omega⟩)
+
+theorem reads_live_of_valid {b : Nat} {off : Int} {lo hi : Nat} :
+    lift (GF := GF) (c99ValidPtr (.ptr b off lo hi)) ⊢ Reads (LiveAt b hi) :=
+  (lift_validPtr_livePtr _).trans reads_live
+
+/-! ## Compositional `evalA` for casts and pointer arithmetic -/
+
+variable {env : AbsEnv}
+
+/-- Casting an evaluated expression (other than a cast through an integer type). -/
+theorem evalA_cast {e : Expr} {target : CTy} {v v' : AbsVal}
+    (hnc : (match e with | .cast (.int _) _ => false | _ => true) = true)
+    (hc : Interface.PureEval.evalCast target v = some v') :
+    evalA (GF := GF) prog env e v ⊢ evalA prog env (.cast target e) v' := by
+  refine reads_mono fun σ h loc addr hag haddr => ?_
+  obtain ⟨sv, hev, hto⟩ := h loc addr hag haddr
+  obtain ⟨sv', hcs, hto'⟩ := pureCast_sound hto hc
+  have hm : Eval.evalCastMem σ.m target sv = some sv' := by
+    unfold Eval.evalCastMem
+    cases hu : target.unqual with
+    | int _ =>
+      cases sv with
+      | ptr _ _ _ =>
+        simp only [toAbsVal, Option.some.injEq] at hto; subst hto
+        simp [Interface.PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc
+      | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ => exact hcs
+    | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ =>
+      exact hcs
+  have heq : Eval.evalExpr prog loc addr σ.g σ.m (.cast target e) =
+      (Eval.evalExpr prog loc addr σ.g σ.m e).bind (Eval.evalCastMem σ.m target) := by
+    cases e with
+    | cast ty inner =>
+      cases ty with
+      | int _ => cases hnc
+      | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _
+      | const_ _ => rfl
+    | intLit _ _ | fltLit _ _ | nullPtr _ | var _ _ | addrOfLocal _ _ | addrOfGlobal _ _
+    | addrOfFn _ _ _ _ | strLit _ | unary _ _ _ | binary _ _ _ _ | ptrAdd _ _ _ | ptrDiff _ _ _
+    | fieldAddr _ _ _ | vaArg _ _ => rfl
+  exact ⟨sv', by rw [heq, hev]; exact hm, hto'⟩
+
+/-- Pointer arithmetic `base + idx` backed by a live block bound. -/
+theorem evalA_ptrAdd {base idx : Expr} {elemTy : CTy} {b : Nat} {off iv : Int} {lo hi : Nat}
+    {k : IntKind} {res : AbsVal}
+    (hadd : Interface.PureEval.evalPtrAdd prog.tags (.ptr b off lo hi) elemTy iv = some res) :
+    iprop((evalA (GF := GF) prog env base (.ptr b off lo hi) ∧
+        evalA prog env idx (.int k iv)) ∧ Reads (LiveAt b hi))
+    ⊢ evalA prog env (.ptrAdd base elemTy idx) res := by
+  refine (and_mono_left reads_and).trans (reads_and.trans (reads_mono fun σ ⟨⟨hb, hi'⟩, ⟨blk, hblk, hbsz⟩⟩ loc addr hag haddr => ?_))
+  obtain ⟨svB, hevB, htoB⟩ := hb loc addr hag haddr
+  obtain ⟨svI, hevI, htoI⟩ := hi' loc addr hag haddr
+  have hasI : Eval.valAsInt? svI = some (k, iv) := asInt_sound htoI rfl
+  obtain ⟨svR, hpa, htoR⟩ := evalPtrAdd_sound htoB rfl hblk hbsz hadd
+  exact ⟨svR, by simp [Eval.evalExpr, hevB, hevI, hasI, hpa], htoR⟩
+
+/-- Byte pointer addition `base + idx` for pure `base` and `idx`. -/
+theorem evalA_ptrAdd_byte {base idx : Expr} {ek : IntKind} {b : Nat} {off iv : Int} {lo hi : Nat}
+    {k : IntKind}
+    (hek : ek = .i8 ∨ ek = .u8)
+    (hb : Interface.PureEval.evalExpr env base = some (.ptr b off lo hi))
+    (hi' : Interface.PureEval.evalExpr env idx = some (.int k iv))
+    (h0 : 0 ≤ off + iv) (h63 : off + iv < 2 ^ 63)
+    (hlo : lo ≤ (off + iv).toNat) (hhi : (off + iv).toNat ≤ hi) :
+    Reads (GF := GF) (LiveAt b hi) ⊢
+      evalA prog env (.ptrAdd base (.int ek) idx) (.ptr b (off + iv) lo hi) := by
+  have hadd : Interface.PureEval.evalPtrAdd prog.tags (.ptr b off lo hi) (.int ek) iv =
+      some (.ptr b (off + iv) lo hi) := by
+    have hsz : sizeofTy prog.tags (.int ek) = 1 := by rcases hek with rfl | rfl <;> rfl
+    simp only [Interface.PureEval.evalPtrAdd, hsz]
+    by_cases hiz : iv = 0
+    · subst hiz
+      simp only [Int.add_zero] at h0 h63 hlo hhi ⊢
+      simp [h0, hlo, hhi]
+      omega
+    · have hmax : max (1 : Int) (1 : Int) = 1 := by decide
+      simp [hmax, h0, hlo, hhi]
+      omega
+  iintro Hl
+  iapply evalA_ptrAdd hadd
+  isplit
+  · isplit
+    · iapply evalA_pure hb
+    · iapply evalA_pure hi'
+  · iexact Hl
+
+/-! ## Global variable loads and stores -/
+
+variable {K k : List ContItem} {c : Frame} {tysL : List (String × CTy)}
+  {blks : List BlockId} {Q : Stmt → Frame → IProp GF}
+
+/-- `dst = *(&sym)` for a global variable `sym` holding `v`. Non-consuming. -/
+theorem wpA_load_global {dst : String} {sym : SymRef} {gty ty : CTy} {v v' : AbsVal}
+    (hty : ty.unqual = gty.unqual) (hc : castLocal tysL dst v = some v') :
+    iprop(lift (c99GlobalPointsTo prog.tags sym gty (some v)) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst (.addrOfGlobal sym gty) ty) k tysL env blks Q := by
+  let φ : CState → Prop := fun σ =>
+    ∃ (b : BlockId) (blk : Block) (sv : Val),
+      (∃ gty', σ.g[sym]? = some (b, gty')) ∧
+      σ.m.blocks b = some blk ∧
+      σ.m.readTyped prog.tags b 0 (Mem.fullSubObj blk) ty = some sv ∧
+      toAbsVal sv = some v
+  refine .trans (and_mono (reads_lift (φ := φ) fun σ hh F hGP hop => ?_) ?_) (wpA_read φ
+    (fun s' k' env' => s' = .skip ∧ k' = k ∧ env' = env.update dst v') ?_)
+  · rcases hGP with ⟨hszPos, b, bm, bs, hlenBs, hhiBm, halMod, _, ⟨sv, hdec, htoSv⟩, rfl⟩
+    obtain ⟨gty', blk, hgl, hblk, hbSz, _, _, hbBase, hrdBytes⟩ :=
+      Heaplet.readBytes_ofGlobalBytes hop.2.1 (by rw [hlenBs]; exact hhiBm)
+    have hrdTyped : σ.m.readTyped prog.tags b 0 (Mem.fullSubObj blk) ty = some sv := by
+      have hrd1 : σ.m.readTyped prog.tags b 0 (Mem.fullSubObj blk) gty = some sv :=
+        readTyped_of_decode hblk hszPos
+          (isAligned_zero_local (alignofTy_pos prog.tags gty.unqual) (by rwa [hbBase]))
+          (by rwa [← hlenBs]) hdec
+      simp only [Mem.readTyped, hty] at hrd1 ⊢
+      exact hrd1
+    exact ⟨b, blk, sv, ⟨gty', hgl⟩, hblk, hrdTyped, htoSv⟩
+  · iintro H !> %s' %k' %env' %hp
+    obtain ⟨rfl, rfl, rfl⟩ := hp
+    iexact H
+  · intro o σ hφ loc addr tys sblks hl K' rest
+    obtain ⟨b, blk, sv, ⟨gty', hgl⟩, hblk, hrdTyped, htoSv⟩ := hφ
+    have haddr : Eval.evalExpr prog loc addr σ.g σ.m (.addrOfGlobal sym gty) =
+        some (.ptr b 0 (Mem.fullSubObj blk)) := by
+      simp [Eval.evalExpr, hgl, hblk]
+    obtain ⟨sv', hset, hto'⟩ := castLocal_sound (locals := loc) hl.tys htoSv hc
+    exact ⟨.skip, k, loc.insert dst sv', env.update dst v',
+      stepStmt_load_ok haddr hrdTyped hset,
+      ⟨hl.tys, envAgree_update hl.vals hto', addrEnvAgree_update hl.addrs, hl.stk⟩,
+      rfl, rfl, rfl⟩
+
+/-- `*(&sym) = val` for a global variable `sym`. -/
+theorem wpA_store_global {sym : SymRef} {gty ty : CTy} {val : Expr}
+    {old? : Option AbsVal} {v v' : AbsVal}
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true) :
+    iprop(lift (c99GlobalPointsTo prog.tags sym ty old?) ∗
+      ▷ (lift (c99GlobalPointsTo prog.tags sym ty (some v')) -∗
+        wpA prog ext K c .skip k tysL env blks Q))
+    ⊢ wpA prog ext K c (.store (.addrOfGlobal sym gty) ty val) k tysL env blks Q := by
+  iintro H
+  iapply wpA_frag (s' := .skip) (k' := k) (fun _ => True) (c99GlobalPointsTo prog.tags sym ty old?)
+    (c99GlobalPointsTo prog.tags sym ty (some v')) (by
+      intro o σ h F _ hGP hop loc addr' tys sblks hl K' rest
+      rcases hGP with ⟨hszPos, b, bm, oldBs, hlenOld, hhiBm, halMod, hpermRw, _, rfl⟩
+      obtain ⟨sv, hevV, htoV⟩ := pureEval_sound (prog := prog) (addrLocals := addr') (globals := σ.g)
+        (m := σ.m) hl.vals hval
+      obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoV hcast
+      obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoV hcastSv
+      have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
+      have hdecNew : decodeVal ty newBs = some sv' :=
+        decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnf)
+      have hbmRo : bm.roRanges = [] := (hpermRw hnc).2.trans (constFieldRanges_of_encodeVal prog.tags hnc henc)
+      obtain ⟨gty', blk, m', hgl, hblk, _, _, _, hbBase, hwrBytes, hcNew, hholdsNew, hsdEq, _⟩ :=
+        Heaplet.writeBytes_ofGlobalBytes hop.1 hop.2.1 (hpermRw hnc).1 hbmRo hlenNew
+          (by rw [hlenNew, hlenOld]; exact hhiBm)
+      have hal : Mem.isAligned blk 0 (alignofTy prog.tags ty.unqual) = true :=
+        isAligned_zero_local (alignofTy_pos prog.tags ty.unqual) (by rwa [hbBase])
+      have hwrTyped : σ.m.writeTyped prog.tags b 0 (Mem.fullSubObj blk) ty sv' = some m' :=
+        writeTyped_of_encode hnc hblk hal henc hwrBytes
+      have haddr : Eval.evalExpr prog loc addr' σ.g σ.m (.addrOfGlobal sym gty) =
+          some (.ptr b 0 (Mem.fullSubObj blk)) := by
+        simp [Eval.evalExpr, hgl, hblk]
+      exact ⟨m', _, stepStmt_store_ok haddr hevV hcastSv hwrTyped,
+        ⟨hszPos, b, bm, newBs, encodeVal_length prog.tags henc, hhiBm, halMod, hpermRw,
+          ⟨sv', hdecNew, htoSv'⟩, rfl⟩,
+        ⟨hcNew, hholdsNew, hop.2.2⟩, Nat.le_of_eq hsdEq.symm⟩)
+  isplit
+  · iapply reads_pure (fun _ => trivial)
+  · iexact H
+
+/-! ## Plain typed pointer loads and stores -/
+
+/-- `dst = *addr` for a pure pointer expression `addr`. Non-consuming. -/
+theorem wpA_load_ptr {dst : String} {addr : Expr} {ty pty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hty : ty.unqual = pty.unqual) (hlo : lo ≤ off.toNat)
+    (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hc : castLocal tysL dst v = some v') :
+    iprop((lift (c99LivePtr (.ptr b off lo hi)) ∧
+        lift (c99PointsTo prog.tags b off pty (some v))) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
+  iintro H
+  iapply wpA_load hc (b := b) (off := off) (v := v)
+  isplit
+  · isplit
+    · iapply addrA_ptr hlo hhi
+      isplit
+      · iapply evalA_pure haddr
+      · icases H with ⟨⟨Hl, -⟩, -⟩
+        iapply reads_live $$ Hl
+    · icases H with ⟨⟨-, Hp⟩, -⟩
+      iapply reads_mono (fun σ => readsTyped_unqual hty)
+      iapply reads_pointsTo $$ Hp
+  · icases H with ⟨-, H⟩
+    iexact H
+
+/-- `*addr = val` for pure pointer and value expressions. -/
+theorem wpA_store_ptr {addr val : Expr} {ty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true)
+    (hlo : lo ≤ off.toNat) (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi) :
+    iprop(lift (c99LivePtr (.ptr b off lo hi)) ∧
+      (lift (c99PointsTo prog.tags b off ty old?) ∗
+        ▷ (lift (c99PointsTo prog.tags b off ty (some v')) -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
+  iintro H
+  iapply wpA_store hcast hnf hnc (b := b) (off := off) (old? := old?) (v := v)
+  isplit
+  · isplit
+    · iapply addrA_ptr hlo hhi
+      isplit
+      · iapply evalA_pure haddr
+      · icases H with ⟨Hl, -⟩
+        iapply reads_live $$ Hl
+    · iapply evalA_pure hval
+  · icases H with ⟨-, H⟩
+    iexact H
+
+/-! ## Byte-slice stores -/
+
+/-- Single-byte store (`i8`/`u8`) into a singleton `c99ByteSlice b off [oldB?]`. -/
+theorem wpA_store_byte {addr val : Expr} {ik : IntKind}
+    {b : Nat} {off : Int} {lo hi sz : Nat} {oldB? : Option UInt8} {v : AbsVal} {iv : Int}
+    (hik : ik = .i8 ∨ ik = .u8)
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast (.int ik) v = some (.int ik iv))
+    (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat + 1 ≤ hi) (hsz : hi ≤ sz) :
+    iprop((evalA prog env addr (.ptr b off lo hi) ∧ Reads (WritableAt b sz)) ∧
+      (lift (c99ByteSlice b off [oldB?]) ∗
+        ▷ (lift (c99ByteSlice b off [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)]) -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store addr (.int ik) val) k tysL env blks Q := by
+  refine .trans (and_mono_left reads_and) (wpA_frag _ _ _ ?_)
+  intro o σ h F ⟨haddr, ⟨blk, hblk, hbSz, hblkRw, hblkRo⟩⟩ hSl hop loc addr' tys sblks hl K' rest
+  obtain ⟨svA, hevA, htoA⟩ := haddr loc addr' hl.vals hl.addrs
+  obtain ⟨so, sub, rfl, rfl, rfl, rfl⟩ := toAbsVal_ptr htoA
+  rcases hSl with ⟨_, oldRaw, ⟨hrLen, _⟩, rfl⟩
+  obtain ⟨sv, hevV, htoV⟩ := pureEval_sound (prog := prog) (addrLocals := addr') (globals := σ.g)
+    (m := σ.m) hl.vals hval
+  obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoV hcast
+  cases sv' with
+  | int k' bv =>
+    have hkEq : k' = ik := by
+      simp only [toAbsVal, Option.some.injEq, AbsVal.int.injEq] at htoSv'; exact htoSv'.1
+    subst hkEq
+    let newByte : UInt8 := UInt8.ofNat (BitVec.ofInt 8 iv).toNat
+    have henc : encodeVal (.int k') (.int k' bv) = some [.byte newByte] :=
+      encodeVal_byte_ok hik bv htoSv'
+    obtain ⟨m', hwrBytes, hcNew, hholdsNew, hsdEq, _⟩ :=
+      Heaplet.writeBytes_ofBytesOnly (oldBs := oldRaw) (newBs := [.byte newByte])
+        hblk hblkRw hblkRo hop.1 hop.2.1 (by simpa using hrLen.symm)
+        (sub := sub) hlo hhi (by omega)
+    have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
+    have hal1 : alignofTy prog.tags (CTy.int k').unqual = 1 := by
+      rcases hik with rfl | rfl <;> rfl
+    have hal : Mem.isAligned blk so (alignofTy prog.tags (CTy.int k').unqual) = true := by
+      rw [hal1]; simp [Mem.isAligned, hoff, Nat.mod_one]
+    have hwrTyped : σ.m.writeTyped prog.tags b so sub (.int k') (.int k' bv) = some m' :=
+      writeTyped_of_encode (by simp [CTy.isConst]) hblk hal henc (by rw [hsoEq]; exact hwrBytes)
+    refine ⟨m', _, stepStmt_store_ok hevA hevV hcastSv hwrTyped,
+      ⟨hoff, [.byte newByte], ⟨rfl, fun i hi => by
+        have hi0 : i = 0 := by simp at hi; omega
+        subst hi0; rfl⟩, rfl⟩,
+      ⟨hcNew, hholdsNew, hop.2.2⟩, Nat.le_of_eq hsdEq.symm⟩
+  | void | bool _ | flt _ | ptr _ _ _ | fnPtr _ _ | null | undef | agg _ =>
+    simp [toAbsVal] at htoSv'
+
+/-- Single-byte store (`i8`/`u8`) at index `idx` inside a full `c99ByteSlice b baseOff fullBs`.
+`Reads (WritableAt b sz)` is non-consuming (e.g. from `c99BlockOwned` or `c99WritableBlock`). -/
+theorem wpA_store_byte_in_slice {addr val : Expr} {ik : IntKind}
+    {b : Nat} {baseOff : Int} {idx lo hi sz : Nat} {fullBs : List (Option UInt8)}
+    {v : AbsVal} {iv : Int}
+    (hik : ik = .i8 ∨ ik = .u8)
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast (.int ik) v = some (.int ik iv))
+    (hbase : 0 ≤ baseOff)
+    (hlo : lo ≤ baseOff.toNat + idx) (hhi : baseOff.toNat + idx + 1 ≤ hi) (hsz : hi ≤ sz)
+    (hidx : idx < fullBs.length) :
+    iprop((evalA prog env addr (.ptr b (baseOff + idx) lo hi) ∧ Reads (WritableAt b sz)) ∧
+      (lift (c99ByteSlice b baseOff fullBs) ∗
+        ▷ (lift (c99ByteSlice b baseOff
+              (fullBs.take idx ++ [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)] ++
+                fullBs.drop (idx + 1))) -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store addr (.int ik) val) k tysL env blks Q := by
+  have hsplit : fullBs = (fullBs.take idx ++ [fullBs[idx]]) ++ fullBs.drop (idx + 1) := by
+    have h1 : fullBs.take idx ++ fullBs.drop idx = fullBs := List.take_append_drop idx fullBs
+    have h2 : fullBs.drop idx = fullBs[idx] :: fullBs.drop (idx + 1) :=
+      List.drop_eq_getElem_cons hidx
+    rw [List.append_assoc, List.singleton_append, ← h2, h1]
+  have hlenTake : (fullBs.take idx).length = idx := List.length_take_of_le (by omega)
+  have hoffNonneg : 0 ≤ baseOff + (idx : Int) := by omega
+  have htoNat : (baseOff + (idx : Int)).toNat = baseOff.toNat + idx := by omega
+  iintro H
+  iapply wpA_store_byte (b := b) (off := baseOff + idx) (lo := lo) (hi := hi) (sz := sz)
+    (oldB? := fullBs[idx]) hik hval hcast hoffNonneg (by rw [htoNat]; exact hlo)
+    (by rw [htoNat]; exact hhi) hsz
+  isplit
+  · icases H with ⟨H, -⟩
+    iexact H
+  · icases H with ⟨-, ⟨Hbs, Hk⟩⟩
+    ihave Hbs := lift_mono (fun h hh => hsplit ▸ hh) $$ Hbs
+    icases (lift_byteSlice_split b baseOff (fullBs.take idx ++ [fullBs[idx]])
+      (fullBs.drop (idx + 1))).mp $$ Hbs with ⟨HpreMid, Hpost⟩
+    icases (lift_byteSlice_split b baseOff (fullBs.take idx) [fullBs[idx]]).mp $$ HpreMid
+      with ⟨Hpre, Hmid⟩
+    rw [hlenTake]
+    isplitl [Hmid]
+    · iexact Hmid
+    · iintro !> Hmid'
+      iapply Hk
+      iapply (lift_byteSlice_split b baseOff
+        (fullBs.take idx ++ [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)])
+        (fullBs.drop (idx + 1))).mpr
+      isplitr [Hpost]
+      · iapply (lift_byteSlice_split b baseOff (fullBs.take idx)
+          [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)]).mpr
+        rw [hlenTake]
+        iframe
+      · have hlen1 : (fullBs.take idx ++ [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)]).length =
+            (fullBs.take idx ++ [fullBs[idx]]).length := by simp; omega
+        rw [hlen1]
+        iexact Hpost
+
+/-! ## External call with empty heap precondition -/
+
+/-- Call of an external function whose precondition holds of the empty heaplet
+(such as `malloc`, `calloc`, `free(NULL)`, or `realloc(NULL, n)`): no heap fragment needs to be
+supplied by the caller. -/
+theorem wpA_call_ext_emp {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {argVals : List AbsVal} (S : FnSummary Heaplet)
+    (hnfn : prog.findFn? sym = none)
+    (hext : c99ExtValid (extRel ext) sym.name S)
+    (hlen : if va then ptys.length ≤ argVals.length else argVals.length = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hdst : ∀ rv h', S.post argVals rv h' → ∃ env', bindRet tysL env dst? rv = some env')
+    (hemp : S.pre argVals Heaplet.empty) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args argVals) ∧
+      ▷ (∀ rv env', ⌜bindRet tysL env dst? rv = some env'⌝ -∗
+        lift (S.post argVals rv) -∗ wpA prog ext K c .skip k tysL env' blks Q))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_bupd
+  imod lift_emp_bupd with Hemp
+  imodintro
+  iapply wpA_call_ext S hnfn hext hlen hcast hdst
+  isplit
+  · icases H with ⟨H, -⟩
+    iexact H
+  · icases H with ⟨-, H⟩
+    isplitl [Hemp]
+    · iapply lift_mono (fun h (heq : h = Heaplet.empty) => heq ▸ hemp) $$ Hemp
+    · iexact H
+
+/-! ## Iris-native libc WP rules (`free`, `realloc`, `memcpy`, `memmove`, `strlen`)
+
+Polymorphic over `AllocAxioms` / `MemStrAxioms` (no dependency on `Libc`), so project proofs use
+them directly without unfolding `FnSummary`, `c99Logic`, `bindRet`, or `lift_sep` boilerplate. -/
+
+open Logic.Interface.Libc in
+/-- `free(NULL)`: consumes no heap resources and steps directly to `.skip`. -/
+theorem wpA_free_null {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    (hAlloc : AllocAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "free") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 1 else 1 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.null].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.null]) ∧
+      ▷ wpA prog ext K c .skip k tysL env blks Q)
+    ⊢ wpA prog ext K c (.call none callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_call_ext_emp (freeSummary (c99Logic (extRel ext)) 0 []) hnfn
+    (hname ▸ hAlloc.hFree 0 []) hlen hcast (fun _ _ _ => ⟨env, rfl⟩) (Or.inl ⟨rfl, rfl⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, H⟩
+    iintro !> %rv %env' %hbr -
+    obtain rfl := Option.some.inj hbr.symm
+    iexact H
+
+open Logic.Interface.Libc in
+/-- `free(ptr)`: consumes an owned `.libcHeap` block with its full byte slice. -/
+theorem wpA_free_block {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {b lo hi sz : Nat} {bs : List (Option UInt8)}
+    (hAlloc : AllocAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "free") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 1 else 1 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr b 0 lo hi].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hbs : bs.length = sz) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.ptr b 0 lo hi]) ∧
+      (lift (c99BlockOwned b .libcHeap sz) ∗ lift (c99ByteSlice b 0 bs) ∗
+        ▷ wpA prog ext K c .skip k tysL env blks Q))
+    ⊢ wpA prog ext K c (.call none callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_call_ext (freeSummary (c99Logic (extRel ext)) sz bs) hnfn
+    (hname ▸ hAlloc.hFree sz bs) hlen hcast (fun _ _ _ => ⟨env, rfl⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hown, Hbs, Hk⟩⟩
+    isplitl [Hown Hbs]
+    · have hpre : ∀ h, (@Logic.Interface.IProp.sep Heaplet _
+          (c99BlockOwned b .libcHeap sz) (c99ByteSlice b 0 bs)) h →
+          (freeSummary (c99Logic (extRel ext)) sz bs).pre [.ptr b 0 lo hi] h :=
+        fun _ hh => Or.inr ⟨b, lo, hi, rfl, hbs, hh⟩
+      iapply lift_mono hpre
+      iapply (lift_sep _ _).mpr; iframe
+    · iintro !> %rv %env' %hbr -
+      obtain rfl := Option.some.inj hbr.symm
+      iexact Hk
+
+open Logic.Interface.Libc in
+/-- `dst = realloc(NULL, n)`: splits into OOM (`dst = NULL`) and fresh block `(bNew, n)` branches. -/
+theorem wpA_realloc_null {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {n : Nat}
+    (hAlloc : AllocAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "realloc") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 2 else 2 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.null, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hn63 : n < 2 ^ 63)
+    (hdstNull : castLocal tysL dst .null = some .null)
+    (hdstPtr : ∀ bNew, castLocal tysL dst (.ptr bNew 0 0 n) = some (.ptr bNew 0 0 n)) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.null, .int .u64 n]) ∧
+      ▷ (wpA prog ext K c .skip k tysL (env.update dst .null) blks Q ∧
+        (∀ bNew, lift (c99BlockOwned bNew .libcHeap n) -∗
+          lift (c99ByteSlice bNew 0 (List.replicate n none)) -∗
+          wpA prog ext K c .skip k tysL (env.update dst (.ptr bNew 0 0 n)) blks Q)))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  have hdst : ∀ rv h', (reallocSummary (c99Logic (extRel ext)) 0 []).post
+      [.null, .int .u64 n] rv h' → ∃ env', bindRet tysL env (some dst) rv = some env' := by
+    intro rv h' hp
+    dsimp only [reallocSummary, c99Logic] at hp
+    rcases hp with ⟨rfl, _⟩ | ⟨bNew, rfl, _⟩
+    · exact ⟨env.update dst .null, by simp [bindRet, hdstNull]⟩
+    · simp only [Int.toNat_natCast]
+      exact ⟨env.update dst (.ptr bNew 0 0 n), by simp [bindRet, hdstPtr]⟩
+  iintro H
+  iapply wpA_call_ext_emp (reallocSummary (c99Logic (extRel ext)) 0 []) hnfn
+    (hname ▸ hAlloc.hRealloc 0 []) hlen hcast hdst (Or.inl ⟨n, rfl, hn63, rfl⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, Hk⟩
+    iintro !> %rv %env' %hbr Hpost
+    dsimp only [reallocSummary, c99Logic]
+    icases (lift_or _ _).mp $$ Hpost with ⟨Hnull | Hptr⟩
+    · icases (lift_and_pure _ _).mp $$ Hnull with ⟨%hrv, -⟩
+      subst hrv
+      simp only [bindRet, hdstNull, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      icases Hk with ⟨Hoom, -⟩; iexact Hoom
+    · icases (lift_exists _).mp $$ Hptr with ⟨%bNew, Hptr⟩
+      icases (lift_and_pure _ _).mp $$ Hptr with ⟨%hrv, Hnew⟩
+      simp only [Int.toNat_natCast] at hrv
+      subst hrv
+      simp only [bindRet, hdstPtr, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      have hnorm : lift (GF := GF) (@Logic.Interface.IProp.sep Heaplet _
+          (c99BlockOwned bNew .libcHeap (n : Int).toNat)
+          (c99ByteSlice bNew 0 (List.replicate (n : Int).toNat none))) ⊢
+          iprop(lift (c99BlockOwned bNew .libcHeap n) ∗
+            lift (c99ByteSlice bNew 0 (List.replicate n none))) := by
+        simp only [Int.toNat_natCast]; exact (lift_sep _ _).mp
+      icases hnorm $$ Hnew with ⟨Hown, Hbs⟩
+      icases Hk with ⟨-, Hok⟩
+      iapply Hok $$ %bNew Hown Hbs
+
+open Logic.Interface.Libc in
+/-- `dst = realloc(ptr, n)`: splits into OOM (old block preserved) and resized fresh block branches. -/
+theorem wpA_realloc_block {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {bOld lo hi oldSz n : Nat}
+    {oldBs : List (Option UInt8)}
+    (hAlloc : AllocAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "realloc") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 2 else 2 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr bOld 0 lo hi, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hnPos : 0 < n) (hn63 : n < 2 ^ 63) (holdLen : oldBs.length = oldSz)
+    (hdstNull : castLocal tysL dst .null = some .null)
+    (hdstPtr : ∀ bNew, castLocal tysL dst (.ptr bNew 0 0 n) = some (.ptr bNew 0 0 n)) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.ptr bOld 0 lo hi, .int .u64 n]) ∧
+      (lift (c99BlockOwned bOld .libcHeap oldSz) ∗ lift (c99ByteSlice bOld 0 oldBs) ∗
+        ▷ ((lift (c99BlockOwned bOld .libcHeap oldSz) -∗ lift (c99ByteSlice bOld 0 oldBs) -∗
+              wpA prog ext K c .skip k tysL (env.update dst .null) blks Q) ∧
+           (∀ bNew, lift (c99BlockOwned bNew .libcHeap n) -∗
+              lift (c99ByteSlice bNew 0 (oldBs.take n ++ List.replicate (n - oldSz) none)) -∗
+              wpA prog ext K c .skip k tysL (env.update dst (.ptr bNew 0 0 n)) blks Q))))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  have hdst : ∀ rv h', (reallocSummary (c99Logic (extRel ext)) oldSz oldBs).post
+      [.ptr bOld 0 lo hi, .int .u64 n] rv h' → ∃ env', bindRet tysL env (some dst) rv = some env' := by
+    intro rv h' hp
+    dsimp only [reallocSummary, c99Logic] at hp
+    rcases hp with ⟨rfl, _⟩ | ⟨bNew, rfl, _⟩
+    · exact ⟨env.update dst .null, by simp [bindRet, hdstNull]⟩
+    · simp only [Int.toNat_natCast]
+      exact ⟨env.update dst (.ptr bNew 0 0 n), by simp [bindRet, hdstPtr]⟩
+  iintro H
+  iapply wpA_call_ext (reallocSummary (c99Logic (extRel ext)) oldSz oldBs) hnfn
+    (hname ▸ hAlloc.hRealloc oldSz oldBs) hlen hcast hdst
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hown, Hbs, Hk⟩⟩
+    isplitl [Hown Hbs]
+    · have hpre : ∀ h, (@Logic.Interface.IProp.sep Heaplet _
+          (c99BlockOwned bOld .libcHeap oldSz) (c99ByteSlice bOld 0 oldBs)) h →
+          (reallocSummary (c99Logic (extRel ext)) oldSz oldBs).pre
+            [.ptr bOld 0 lo hi, .int .u64 n] h :=
+        fun _ hh => Or.inr ⟨bOld, lo, hi, n, rfl, hnPos, hn63, holdLen, hh⟩
+      iapply lift_mono hpre
+      iapply (lift_sep _ _).mpr; iframe
+    · iintro !> %rv %env' %hbr Hpost
+      have hpost_unfold : lift (GF := GF) ((reallocSummary (c99Logic (extRel ext)) oldSz oldBs).post
+          [.ptr bOld 0 lo hi, .int .u64 n] rv) ⊢
+          lift (fun h =>
+            (rv = .null ∧ (@Logic.Interface.IProp.sep Heaplet _
+                (c99BlockOwned bOld .libcHeap oldSz) (c99ByteSlice bOld 0 oldBs)) h) ∨
+            (∃ b' : Nat, rv = .ptr b' 0 0 (n : Int).toNat ∧ (@Logic.Interface.IProp.sep Heaplet _
+                (c99BlockOwned b' .libcHeap (n : Int).toNat)
+                (c99ByteSlice b' 0 (oldBs.take (n : Int).toNat ++
+                  List.replicate ((n : Int).toNat - oldSz) none))) h)) :=
+        lift_mono fun _ h => h
+      ihave Hpost := hpost_unfold $$ Hpost
+      icases (lift_or _ _).mp $$ Hpost with ⟨Hnull | Hptr⟩
+      · icases (lift_and_pure _ _).mp $$ Hnull with ⟨%hrv, Hold⟩
+        subst hrv
+        simp only [bindRet, hdstNull, Option.map_some, Option.some.injEq] at hbr; subst hbr
+        icases (lift_sep _ _).mp $$ Hold with ⟨Hown, Hbs⟩
+        icases Hk with ⟨Hoom, -⟩
+        iapply Hoom $$ Hown Hbs
+      · icases (lift_exists _).mp $$ Hptr with ⟨%bNew, Hptr⟩
+        icases (lift_and_pure _ _).mp $$ Hptr with ⟨%hrv, Hnew⟩
+        simp only [Int.toNat_natCast] at hrv
+        subst hrv
+        simp only [bindRet, hdstPtr, Option.map_some, Option.some.injEq] at hbr; subst hbr
+        have hnorm : lift (GF := GF) (@Logic.Interface.IProp.sep Heaplet _
+            (c99BlockOwned bNew .libcHeap (n : Int).toNat)
+            (c99ByteSlice bNew 0 (oldBs.take (n : Int).toNat ++
+              List.replicate ((n : Int).toNat - oldSz) none))) ⊢
+            iprop(lift (c99BlockOwned bNew .libcHeap n) ∗
+              lift (c99ByteSlice bNew 0 (oldBs.take n ++ List.replicate (n - oldSz) none))) := by
+          simp only [Int.toNat_natCast]; exact (lift_sep _ _).mp
+        icases hnorm $$ Hnew with ⟨Hown, Hbs⟩
+        icases Hk with ⟨-, Hok⟩
+        iapply Hok $$ %bNew Hown Hbs
+
+open Logic.Interface.Libc in
+/-- `memcpy(dst + pfx.length, src, srcBs.length)` into an owned buffer `pfx ++ restBs`:
+handles the 3-way slice split, metadata entailment, return binding, and 3-way merge. -/
+theorem wpA_memcpy_owned {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {bDst bSrc dlo dhi slo shi dsz ssz dstOff n : Nat} {wSrc : Bool} {offSrc : Int}
+    {pfx restBs srcBs : List (Option UInt8)}
+    (hMem : MemStrAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "memcpy") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 3 else 3 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr bDst dstOff dlo dhi,
+        .ptr bSrc offSrc slo shi, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hdstOff : dstOff = pfx.length) (hn : n = srcBs.length)
+    (hRestGe : n ≤ restBs.length) (hSrc63 : n < 2 ^ 63)
+    (hdlo : dlo ≤ dstOff) (hdhi : dstOff + n ≤ dhi) (hdsz : dhi ≤ dsz)
+    (hoffSrc : 0 ≤ offSrc) (hslo : slo ≤ offSrc.toNat)
+    (hshi : offSrc.toNat + n ≤ shi) (hssz : shi ≤ ssz)
+    {env' : AbsEnv}
+    (hret : bindRet tysL env dst? (.ptr bDst dstOff dlo dhi) = some env') :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args
+          [.ptr bDst dstOff dlo dhi, .ptr bSrc offSrc slo shi, .int .u64 n]) ∧
+      (lift (c99BlockOwned bDst .libcHeap dsz) ∗ lift (c99ByteSlice bDst 0 (pfx ++ restBs)) ∗
+       lift (c99SharedBlock bSrc ssz wSrc) ∗ lift (c99ByteSlice bSrc offSrc srcBs) ∗
+        ▷ (lift (c99BlockOwned bDst .libcHeap dsz) -∗
+           lift (c99ByteSlice bDst 0 (pfx ++ srcBs ++ restBs.drop n)) -∗
+           lift (c99SharedBlock bSrc ssz wSrc) -∗
+           lift (c99ByteSlice bSrc offSrc srcBs) -∗
+           wpA prog ext K c .skip k tysL env' blks Q)))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  subst hdstOff; subst hn
+  let dstOld := restBs.take srcBs.length
+  let dstAfter := restBs.drop srcBs.length
+  have hSplitR : restBs = dstOld ++ dstAfter := (List.take_append_drop srcBs.length restBs).symm
+  have hDstOldLen : dstOld.length = srcBs.length := List.length_take_of_le hRestGe
+  let M : Heaplet → Prop :=
+    @Logic.Interface.IProp.sep Heaplet _ (c99BlockOwned bDst .libcHeap dsz) (c99SharedBlock bSrc ssz wSrc)
+  have hM : ∀ h, M h → c99WritableBlock bDst dsz h ∧ c99ReadableBlock bSrc ssz h := by
+    rintro _ ⟨h1, h2, hc, rfl, ho, hs⟩
+    exact ⟨c99Writable_mono_left _ _ _ _ hc (c99BlockOwned_writable _ _ _ _ ho),
+      c99Readable_mono_right _ _ _ _ hc (c99SharedBlock_readable _ _ _ _ hs)⟩
+  let S := memcpySummary (c99Logic (extRel ext)) bDst bSrc dsz ssz pfx.length offSrc dstOld srcBs M
+  have hdst : ∀ rv h', S.post [.ptr bDst pfx.length dlo dhi, .ptr bSrc offSrc slo shi,
+      .int .u64 srcBs.length] rv h' → ∃ e', bindRet tysL env dst? rv = some e' := by
+    intro rv h' hp
+    rcases hp with ⟨_, _, _, _, ⟨hhead, _⟩, _⟩
+    simp only [List.head?, Option.some.injEq] at hhead; subst hhead
+    exact ⟨env', hret⟩
+  iintro H
+  iapply wpA_call_ext S hnfn (hname ▸ hMem.hMemcpy bDst bSrc dsz ssz pfx.length offSrc dstOld srcBs M hM)
+    hlen hcast hdst
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hown, Hbs, Hsh, Hsrc, Hk⟩⟩
+    have hsp : lift (GF := GF) (c99ByteSlice bDst 0 (pfx ++ restBs)) ⊢
+        iprop(lift (c99ByteSlice bDst 0 pfx) ∗
+          lift (c99ByteSlice bDst pfx.length dstOld) ∗
+          lift (c99ByteSlice bDst ((pfx.length : Int) + srcBs.length) dstAfter)) := by
+      rw [hSplitR]
+      have h1 := (lift_byteSlice_split (GF := GF) bDst 0 pfx (dstOld ++ dstAfter)).mp
+      simp only [Int.zero_add] at h1
+      have h2 := (lift_byteSlice_split (GF := GF) bDst pfx.length dstOld dstAfter).mp
+      simp only [hDstOldLen] at h2
+      iintro Hb; icases h1 $$ Hb with ⟨H1, H23⟩
+      isplitl [H1]; · iexact H1
+      iapply h2; iexact H23
+    icases hsp $$ Hbs with ⟨Hpre, Hmid, Hpost⟩
+    isplitl [Hown Hsh Hmid Hsrc]
+    · dsimp only [S, memcpySummary, c99Logic, M]
+      iapply (lift_pure_sep _ _).mpr
+      isplitr
+      · ipureintro
+        exact ⟨dlo, dhi, slo, shi, rfl, hDstOldLen, hSrc63, by omega, by simpa using hdlo,
+          by simpa using hdhi, hdsz, hoffSrc, hslo, hshi, hssz⟩
+      · iapply (lift_sep _ _).mpr
+        isplitl [Hown Hsh]; · iapply (lift_sep _ _).mpr; iframe
+        · iapply (lift_sep _ _).mpr; iframe
+    · iintro !> %rv %env'' %hbr Hout
+      dsimp only [S, memcpySummary, c99Logic, M]
+      icases (lift_pure_sep _ _).mp $$ Hout with ⟨%hrv, Hout⟩
+      simp only [List.head?, Option.some.injEq] at hrv; subst hrv
+      rw [hret] at hbr; obtain rfl := Option.some.inj hbr.symm
+      icases (lift_sep _ _).mp $$ Hout with ⟨Hmeta, HbsOut⟩
+      icases (lift_sep _ _).mp $$ Hmeta with ⟨Hown, Hsh⟩
+      icases (lift_sep _ _).mp $$ HbsOut with ⟨Hmid, Hsrc⟩
+      iapply Hk $$ Hown [Hpre Hmid Hpost] Hsh Hsrc
+      rw [List.append_assoc]
+      have hm1 := (lift_byteSlice_split (GF := GF) bDst 0 pfx (srcBs ++ dstAfter)).mpr
+      simp only [Int.zero_add] at hm1
+      iapply hm1; isplitl [Hpre]; · iexact Hpre
+      iapply (lift_byteSlice_split bDst pfx.length srcBs dstAfter).mpr
+      iframe
+
+open Logic.Interface.Libc in
+/-- Intra-block `memmove(b + dstOff, b + srcOff, n)` on an owned heap block. -/
+theorem wpA_memmove_owned {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {b dlo dhi slo shi sz dstOff srcOff n : Nat} {fullBs : List (Option UInt8)}
+    (hMem : MemStrAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "memmove") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 3 else 3 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr b dstOff dlo dhi,
+        .ptr b srcOff slo shi, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hn63 : n < 2 ^ 63)
+    (hdlo : dlo ≤ dstOff) (hdhi : dstOff + n ≤ dhi) (hdsz : dhi ≤ sz)
+    (hslo : slo ≤ srcOff) (hshi : srcOff + n ≤ shi) (hssz : shi ≤ sz)
+    (hdLen : dstOff + n ≤ fullBs.length) (hsLen : srcOff + n ≤ fullBs.length)
+    {env' : AbsEnv}
+    (hret : bindRet tysL env dst? (.ptr b dstOff dlo dhi) = some env') :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.ptr b dstOff dlo dhi, .ptr b srcOff slo shi, .int .u64 n]) ∧
+      (lift (c99BlockOwned b .libcHeap sz) ∗ lift (c99ByteSlice b 0 fullBs) ∗
+        ▷ (lift (c99BlockOwned b .libcHeap sz) -∗
+           lift (c99ByteSlice b 0
+             (spliceOptBytes fullBs dstOff ((fullBs.drop srcOff).take n))) -∗
+           wpA prog ext K c .skip k tysL env' blks Q)))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  let S := memmoveSummary (c99Logic (extRel ext)) b sz 0 fullBs
+    (c99BlockOwned b .libcHeap sz) dstOff srcOff n
+  have hdst : ∀ rv h', S.post [.ptr b dstOff dlo dhi, .ptr b srcOff slo shi, .int .u64 n] rv h' →
+      ∃ e', bindRet tysL env dst? rv = some e' := by
+    intro rv h' hp
+    rcases hp with ⟨_, _, _, _, ⟨hhead, _⟩, _⟩
+    simp only [List.head?, Option.some.injEq] at hhead; subst hhead
+    exact ⟨env', hret⟩
+  iintro H
+  iapply wpA_call_ext S hnfn
+    (hname ▸ hMem.hMemmove b sz 0 fullBs (c99BlockOwned b .libcHeap sz) dstOff srcOff n
+      (c99BlockOwned_writable b .libcHeap sz))
+    hlen hcast hdst
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hown, Hbs, Hk⟩⟩
+    isplitl [Hown Hbs]
+    · dsimp only [S, memmoveSummary, c99Logic]
+      iapply (lift_pure_sep _ _).mpr
+      isplitr
+      · ipureintro
+        exact ⟨dlo, dhi, slo, shi, rfl, hn63, Int.le_refl 0, by omega, by omega,
+          by simpa using hdlo, by simpa using hdhi, hdsz,
+          by simpa using hslo, by simpa using hshi, hssz,
+          by simpa using hdLen, by simpa using hsLen⟩
+      · iapply (lift_sep _ _).mpr; iframe
+    · iintro !> %rv %env'' %hbr Hout
+      dsimp only [S, memmoveSummary, c99Logic]
+      icases (lift_pure_sep _ _).mp $$ Hout with ⟨%hrv, Hout⟩
+      simp only [List.head?, Option.some.injEq] at hrv; subst hrv
+      rw [hret] at hbr; obtain rfl := Option.some.inj hbr.symm
+      have hnorm : lift (GF := GF) (@Logic.Interface.IProp.sep Heaplet _
+          (c99BlockOwned b .libcHeap sz)
+          (c99ByteSlice b 0 (spliceOptBytes fullBs ((dstOff : Int) - 0).toNat
+            ((fullBs.drop ((srcOff : Int) - 0).toNat).take n)))) ⊢
+          iprop(lift (c99BlockOwned b .libcHeap sz) ∗
+            lift (c99ByteSlice b 0 (spliceOptBytes fullBs dstOff ((fullBs.drop srcOff).take n)))) := by
+        simp only [Int.sub_zero, Int.toNat_natCast]; exact (lift_sep _ _).mp
+      icases hnorm $$ Hout with ⟨Hown, Hbs⟩
+      iapply Hk $$ Hown Hbs
+
+open Logic.Interface.Libc in
+/-- `dst = strlen(src)` on a shared NUL-terminated byte slice: preserves both resources and binds
+`dst` to `str.length`. -/
+theorem wpA_strlen {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {bSrc lo hi ssz : Nat} {wSrc : Bool} {offSrc : Int} {str : List UInt8}
+    (hMem : MemStrAxioms (c99Logic (extRel ext)))
+    (hname : sym.name = "strlen") (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 1 else 1 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr bSrc offSrc lo hi].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hNoNul : str.all (· != 0) = true) (hStr63 : str.length < 2 ^ 63)
+    (hoff : 0 ≤ offSrc) (hlo : lo ≤ offSrc.toNat)
+    (hhi : offSrc.toNat + str.length + 1 ≤ hi) (hsz : hi ≤ ssz)
+    (hdst : castLocal tysL dst (.int .u64 str.length) = some (.int .u64 str.length)) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.ptr bSrc offSrc lo hi]) ∧
+      (lift (c99SharedBlock bSrc ssz wSrc) ∗
+       lift (c99ByteSlice bSrc offSrc (str.map some ++ [some 0])) ∗
+        ▷ (lift (c99SharedBlock bSrc ssz wSrc) -∗
+           lift (c99ByteSlice bSrc offSrc (str.map some ++ [some 0])) -∗
+           wpA prog ext K c .skip k tysL (env.update dst (.int .u64 str.length)) blks Q)))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  let P : Heaplet → Prop :=
+    @Logic.Interface.IProp.sep Heaplet _ (c99SharedBlock bSrc ssz wSrc)
+      (c99ByteSlice bSrc offSrc (str.map some ++ [some 0]))
+  have hP : ∀ h, P h → c99ReadableBlock bSrc ssz h ∧
+      (@Logic.Interface.IProp.sep Heaplet _
+        (c99ByteSlice bSrc offSrc (str.map some ++ [some 0])) (fun _ => True)) h := by
+    rintro _ ⟨h1, h2, hc, rfl, hsh, hbs⟩
+    exact ⟨c99Readable_mono_left _ _ _ _ hc (c99SharedBlock_readable _ _ _ _ hsh),
+      ⟨h2, h1, Heaplet.compat_symm _ _ hc, Heaplet.op_comm _ _ hc, hbs, trivial⟩⟩
+  let S := strlenSummary (c99Logic (extRel ext)) bSrc ssz offSrc str P
+  have hdst' : ∀ rv h', S.post [.ptr bSrc offSrc lo hi] rv h' →
+      ∃ e', bindRet tysL env (some dst) rv = some e' := by
+    intro rv h' hp
+    rcases hp with ⟨_, _, _, _, ⟨rfl, _⟩, _⟩
+    exact ⟨env.update dst (.int .u64 str.length), by simp [bindRet, hdst]⟩
+  iintro H
+  iapply wpA_call_ext S hnfn (hname ▸ hMem.hStrlen bSrc ssz offSrc str P hP) hlen hcast hdst'
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hsh, Hbs, Hk⟩⟩
+    isplitl [Hsh Hbs]
+    · dsimp only [S, strlenSummary, c99Logic, P]
+      iapply (lift_pure_sep _ _).mpr
+      isplitr
+      · ipureintro; exact ⟨lo, hi, rfl, hNoNul, hStr63, hoff, hlo, hhi, hsz⟩
+      · iapply (lift_sep _ _).mpr; iframe
+    · iintro !> %rv %env'' %hbr Hout
+      dsimp only [S, strlenSummary, c99Logic, P]
+      icases (lift_pure_sep _ _).mp $$ Hout with ⟨%hrv, Hout⟩
+      subst hrv
+      simp only [bindRet, hdst, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      icases (lift_sep _ _).mp $$ Hout with ⟨Hsh, Hbs⟩
+      iapply Hk $$ Hsh Hbs
+
+end
+
+end Logic
