@@ -2,9 +2,7 @@ import Libc.Common
 import Libc.Alloc
 import Libc.AllocExt
 import Libc.MemStr
-import Libc.Format
 import Libc.PosixFd
-import Libc.Stdio
 import Libc.PosixFs
 import Libc.PosixNet
 import Libc.PosixSys
@@ -65,54 +63,8 @@ def call : ExtFn := fun o fn args m os =>
   | "strchr" => strchr args m os
   | "strcspn" => strcspn args m os
   | "strpbrk" => strpbrk args m os
-  -- Real pure-Lean printf / scanf formatting (stdlib/string/ctype/qsort/fnmatch/strtod/regex/glob run via compiled `Musl`)
-  | "snprintf" => snprintfReal args m os
-  | "vsnprintf" => vsnprintfReal args m os
-  | "sprintf" => sprintfReal args m os
-  | "vsprintf" => vsprintfReal args m os
-  | "asprintf" => asprintfReal o args m os
-  | "vasprintf" => vasprintfReal o args m os
-  | "printf" => printfReal args m os
-  | "vprintf" => vprintfReal args m os
-  | "fprintf" => fprintfReal args m os
-  | "vfprintf" => vfprintfReal args m os
-  | "sscanf" | "__isoc99_sscanf" => sscanfReal args m os
-  | "vsscanf" => vsscanfReal args m os
-  -- C11 / POSIX <stdio.h>
-  | "fopen" | "fopen64" => fopen o args m os
-  | "fdopen" => fdopen o args m os
-  | "freopen" | "freopen64" => freopen o args m os
-  | "fmemopen" => fmemopen o args m os
-  | "fclose" => fclose o args m os
-  | "fread" => fread o args m os
-  | "fwrite" => fwrite o args m os
-  | "fputs" => fputs o args m os
-  | "fputc" => fputc o args m os
-  | "putc" => putc o args m os
-  | "putchar" => putchar o args m os
-  | "puts" => puts o args m os
-  | "fgets" => fgets o args m os
-  | "fgetc" => fgetc o args m os
-  | "getc" => getc o args m os
-  | "ungetc" => ungetc args m os
-  | "fseek" => fseek o args m os
-  | "fseeko" => fseeko o args m os
-  | "fseeko64" => fseeko64 o args m os
-  | "ftell" => ftell o args m os
-  | "ftello" => ftello o args m os
-  | "rewind" => rewind args m os
-  | "fflush" => fflush o args m os
-  | "feof" => feof args m os
-  | "ferror" => ferror args m os
-  | "clearerr" => clearerr args m os
-  | "fileno" => fileno args m os
-  | "setvbuf" => setvbuf o args m os
-  | "setbuf" => setbuf args m os
-  | "getline" => getline o args m os
-  | "getdelim" => getdelim o args m os
-  | "perror" => perror args m os
-  | "tmpfile" => tmpfile o args m os
   -- POSIX file descriptors, filesystem, directories & tty
+  -- (stdlib/string/ctype/qsort/fnmatch/strtod/regex/glob/printf/scanf/stdio run via compiled `Musl`)
   | "open" | "open64" => «open» o args m os
   | "close" => close o args m os
   | "read" => read o args m os
@@ -244,11 +196,7 @@ def call : ExtFn := fun o fn args m os =>
   | "getentropy" => getentropy o args m os
   | "arc4random" => arc4random o args m os
   | "arc4random_buf" => arc4randomBuf o args m os
-  | "atexit" => atexit args m os
-  | "at_quick_exit" => atQuickExit args m os
-  | "quick_exit" => quickExit args m os
-  | "exit" => match args with | [.int .i32 c] => runExitWithAtExit c.toInt m os | _ => .ub
-  | "_exit" | "_Exit" => match args with | [.int .i32 c] => .exit c.toInt m os | _ => .ub
+  | "exit" | "_exit" | "_Exit" => match args with | [.int .i32 c] => .exit c.toInt m os | _ => .ub
   | "abort" => match args with | [] => .exit abortStatus m os | _ => .ub
   | "signal" => signalFull o args m os
   | "__sigsetjmp" | "setjmp" | "_setjmp" => sigsetjmp args m os

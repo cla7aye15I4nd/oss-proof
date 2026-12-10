@@ -1,5 +1,9 @@
+import Musl.All.Projects__musl__exit_abi
 import Musl.All.Projects__musl__glibc_abi
 import Musl.All.Projects__musl__posix_userspace
+import Musl.All.Projects__musl__stdio_glibc_abi
+import Musl.All.Projects__musl__stdio_io
+import Musl.All.Projects__musl__stdio_open
 import Musl.All.Src__ctype____ctype_b_loc
 import Musl.All.Src__ctype__isalnum
 import Musl.All.Src__ctype__isalpha
@@ -75,12 +79,16 @@ import Musl.All.Src__math__sqrt
 import Musl.All.Src__math__sqrt_data
 import Musl.All.Src__misc__basename
 import Musl.All.Src__multibyte__internal
+import Musl.All.Src__multibyte__mbrtowc
 import Musl.All.Src__multibyte__mbtowc
+import Musl.All.Src__multibyte__wcrtomb
+import Musl.All.Src__multibyte__wctomb
 import Musl.All.Src__network__dn_expand
 import Musl.All.Src__network__dn_skipname
 import Musl.All.Src__network__gai_strerror
 import Musl.All.Src__network__htonl
 import Musl.All.Src__network__htons
+import Musl.All.Src__network__in6addr_any
 import Musl.All.Src__network__inet_addr
 import Musl.All.Src__network__inet_aton
 import Musl.All.Src__network__inet_ntoa
@@ -103,6 +111,59 @@ import Musl.All.Src__signal__sigdelset
 import Musl.All.Src__signal__sigemptyset
 import Musl.All.Src__signal__sigfillset
 import Musl.All.Src__signal__sigismember
+import Musl.All.Src__stdio____fmodeflags
+import Musl.All.Src__stdio____overflow
+import Musl.All.Src__stdio____toread
+import Musl.All.Src__stdio____towrite
+import Musl.All.Src__stdio____uflow
+import Musl.All.Src__stdio__asprintf
+import Musl.All.Src__stdio__clearerr
+import Musl.All.Src__stdio__fclose
+import Musl.All.Src__stdio__feof
+import Musl.All.Src__stdio__ferror
+import Musl.All.Src__stdio__fflush
+import Musl.All.Src__stdio__fgetc
+import Musl.All.Src__stdio__fgets
+import Musl.All.Src__stdio__fileno
+import Musl.All.Src__stdio__fmemopen
+import Musl.All.Src__stdio__fprintf
+import Musl.All.Src__stdio__fputc
+import Musl.All.Src__stdio__fputs
+import Musl.All.Src__stdio__fread
+import Musl.All.Src__stdio__fscanf
+import Musl.All.Src__stdio__fseek
+import Musl.All.Src__stdio__ftell
+import Musl.All.Src__stdio__fwrite
+import Musl.All.Src__stdio__getc
+import Musl.All.Src__stdio__getchar
+import Musl.All.Src__stdio__getdelim
+import Musl.All.Src__stdio__getline
+import Musl.All.Src__stdio__ofl
+import Musl.All.Src__stdio__ofl_add
+import Musl.All.Src__stdio__perror
+import Musl.All.Src__stdio__printf
+import Musl.All.Src__stdio__putc
+import Musl.All.Src__stdio__putchar
+import Musl.All.Src__stdio__puts
+import Musl.All.Src__stdio__rewind
+import Musl.All.Src__stdio__scanf
+import Musl.All.Src__stdio__setbuf
+import Musl.All.Src__stdio__setvbuf
+import Musl.All.Src__stdio__snprintf
+import Musl.All.Src__stdio__sprintf
+import Musl.All.Src__stdio__sscanf
+import Musl.All.Src__stdio__stderr
+import Musl.All.Src__stdio__stdin
+import Musl.All.Src__stdio__stdout
+import Musl.All.Src__stdio__ungetc
+import Musl.All.Src__stdio__vasprintf
+import Musl.All.Src__stdio__vfprintf
+import Musl.All.Src__stdio__vfscanf
+import Musl.All.Src__stdio__vprintf
+import Musl.All.Src__stdio__vscanf
+import Musl.All.Src__stdio__vsnprintf
+import Musl.All.Src__stdio__vsprintf
+import Musl.All.Src__stdio__vsscanf
 import Musl.All.Src__stdlib__abs
 import Musl.All.Src__stdlib__atoi
 import Musl.All.Src__stdlib__atol
@@ -172,6 +233,6 @@ import Musl.All.Src__unistd__usleep
 
 /-!
 # Auto-generated Whole-Program Code Aggregator
-Imports all 171 kernel-verified `Core.TranslationUnit` modules for `musl`.
+Imports all 232 kernel-verified `Core.TranslationUnit` modules for `musl`.
 Shared identically by both proofs and `cproof run-curl-worker --module`.
 -/

@@ -61,17 +61,6 @@ def encodeHex (bs : List UInt8) : String :=
     (acc.push (hexDigitByte (b.toNat >>> 4))).push (hexDigitByte (b.toNat &&& 0xF))
   String.fromUTF8! out
 
-/-- Encode a `ByteArray` into wire-protocol `h:<hex>` without intermediate `List` conversion. -/
-private def fmtByteArray (ba : ByteArray) : String := Id.run do
-  let mut out := ByteArray.emptyWithCapacity (2 + ba.size * 2)
-  out := out.push 104 -- 'h'
-  out := out.push 58  -- ':'
-  for i in [:ba.size] do
-    let b := ba.get! i
-    out := out.push (hexDigitByte (b.toNat >>> 4))
-    out := out.push (hexDigitByte (b.toNat &&& 0xF))
-  return String.fromUTF8! out
-
 /-- Decode a hexadecimal string (stripping an optional `"h:"` prefix) into bytes.
 Returns `[]` on odd-length or non-hex input. -/
 def decodeHex (s : String) : List UInt8 :=
@@ -238,17 +227,6 @@ private def readOptStructBytes (m : Mem) (v : Val) (len : Nat) : Option (Option 
 private def readLeI16 (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) : Option Int :=
   (Libc.readLeNat m b off sub 2).map fun u => (BitVec.ofNat 16 u).toInt
 
-private def lookupStreamMeta (m : Mem) (os : OSState) :
-    Val → Option (Int × Int × Int × Int × Int × Int)
-  | .ptr bs off _ =>
-    if off == 0 && (m.blocks bs).isSome then
-      match Libc.lookupFileMeta os bs with
-      | some (fd, fl, pos, eof, err, ung) =>
-        if fd == (-1 : Int) then none else some (fd, fl, pos, eof, err, ung)
-      | none => none
-    else none
-  | _ => none
-
 private def collectSendIovecs (m : Mem) (bi : BlockId) (oi : Int64) (si : SubObj) :
     Nat → Nat → List (List UInt8) → Option (List UInt8)
   | 0, _, acc => some (acc.reverse.flatMap id)
@@ -370,7 +348,7 @@ private def buildRecvmsgReq? (fd : BitVec 32) (bm : BlockId) (om : Int64) (sm : 
 pure-Lean libc calls (which incur zero RPC roundtrips). -/
 def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option String :=
   match fn with
-  -- File descriptors & stdio streams
+  -- File descriptors (stdio `<stdio.h>` streams run in compiled `Musl` on top of these syscalls)
   | "open" | "open64" =>
     match args with
     | .ptr bp op sp :: .int .i32 flags :: rest =>
@@ -380,38 +358,11 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
           let mode := (rest.head?.bind Libc.argAsInt?).getD 0
           s!"REQ open {fmtBytes pathBs} {flags.toInt} {mode}"
     | _ => none
-  | "fopen" | "fopen64" =>
-    match args with
-    | [.ptr bp op sp, .ptr bm om sm] =>
-      match Libc.cstrBytes m bp op sp false, Libc.cstrBytes m bm om sm false with
-      | some pathBs, some modeBs => some s!"REQ fopen {fmtBytes pathBs} {fmtBytes modeBs}"
-      | _, _ => none
-    | _ => none
-  | "freopen" | "freopen64" =>
-    match args with
-    | [.ptr bp op sp, .ptr bm om sm, .ptr bs _ _] =>
-      match Libc.cstrBytes m bp op sp false, Libc.cstrBytes m bm om sm false with
-      | some pathBs, some modeBs =>
-        let oldFd : Int :=
-          match Libc.lookupFileMeta os bs with
-          | some (fd, _, _, _, _, _) => fd
-          | none => -1
-        some s!"REQ freopen {fmtBytes pathBs} {fmtBytes modeBs} {oldFd}"
-      | _, _ => none
-    | _ => none
   | "close" =>
     match args with
     | [.int .i32 fd] =>
       if decide (fd.toInt ≥ (3 : Int)) && fdIsOpen os fd then some s!"REQ close {fd.toInt}"
       else none
-    | _ => none
-  | "fclose" =>
-    match args with
-    | [streamVal] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, _) =>
-        if decide (fd ≥ (3 : Int)) then some s!"REQ close {fd}" else none
-      | none => none
     | _ => none
   | "read" =>
     match args with
@@ -421,71 +372,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         some s!"REQ read {fd.toInt} {min cnt.toNat 65536}"
       else none
     | _ => none
-  | "fread" =>
-    match args with
-    | [dst, .int .u64 sz, .int .u64 nmemb, streamVal] =>
-      let tot := sz.toNat * nmemb.toNat
-      if tot == 0 || !Libc.writableAt m dst tot then none
-      else
-        match lookupStreamMeta m os streamVal with
-        | some (fd, _, _, _, _, ung) =>
-          let rem := if decide (ung ≥ (0 : Int)) then tot - 1 else tot
-          if decide (fd ≥ (0 : Int)) && decide (rem > 0) then
-            some s!"REQ read {fd} {min rem 65536}"
-          else none
-        | none => none
-    | _ => none
-  | "fgets" =>
-    match args with
-    | [dst, .int .i32 n, streamVal] =>
-      if decide (n.toInt ≤ (1 : Int)) then none
-      else
-        let cap := n.toInt.toNat
-        if !Libc.writableAt m dst cap then none
-        else
-          match lookupStreamMeta m os streamVal with
-          | some (fd, _, _, _, _, ung) =>
-            let maxN := cap - 1
-            let rem := if decide (ung ≥ (0 : Int)) then maxN - 1 else maxN
-            if decide (fd ≥ (0 : Int)) && decide (rem > 0) && !(ung == (10 : Int)) then
-              some s!"REQ read_delim {fd} {rem} 10"
-            else none
-          | none => none
-    | _ => none
-  | "fgetc" | "getc" =>
-    match args with
-    | [streamVal] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, ung) =>
-        if decide (fd ≥ (0 : Int)) && decide (ung < (0 : Int)) then some s!"REQ read {fd} 1"
-        else none
-      | none => none
-    | _ => none
-  | "getdelim" =>
-    match args with
-    | [linepVal, nVal, .int .i32 delim, streamVal] =>
-      if linepVal == .null || nVal == .null then none
-      else
-        match lookupStreamMeta m os streamVal with
-        | some (fd, _, _, _, _, ung) =>
-          let d := delim.toNat % 256
-          let hitUng := decide (ung ≥ (0 : Int)) && (ung.toNat % 256 == d)
-          if decide (fd ≥ (0 : Int)) && !hitUng then some s!"REQ read_delim {fd} 0 {d}"
-          else none
-        | none => none
-    | _ => none
-  | "getline" =>
-    match args with
-    | [linepVal, nVal, streamVal] =>
-      if linepVal == .null || nVal == .null then none
-      else
-        match lookupStreamMeta m os streamVal with
-        | some (fd, _, _, _, _, ung) =>
-          let hitUng := decide (ung ≥ (0 : Int)) && (ung.toNat % 256 == 10)
-          if decide (fd ≥ (0 : Int)) && !hitUng then some s!"REQ read_delim {fd} 0 10"
-          else none
-        | none => none
-    | _ => none
   | "write" =>
     match args with
     | [.int .i32 fd, bufVal, .int .u64 cnt] =>
@@ -494,10 +380,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
           s!"REQ write {fd.toInt} {fmtBytes data}"
       else none
     | _ => none
-  | "fwrite" | "fputs" | "fputc" | "putc" =>
-    -- Buffered per-fd (`fd >= 3`) in `runPreparedLoop` (glibc-style 8KB chunking via `OUT`),
-    -- avoiding millions of 1-byte synchronous IPC round-trips on `--trace-ascii` / file writes.
-    none
   | "pread" =>
     match args with
     | [.int .i32 fd, bufVal, .int .u64 cnt, .int .i64 off] =>
@@ -520,33 +402,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
     | [.int .i32 fd, .int .i64 off, .int .i32 whence] =>
       if fdIsOpen os fd then some s!"REQ lseek {fd.toInt} {off.toInt} {whence.toInt}"
       else none
-    | _ => none
-  | "fseek" | "fseeko" | "fseeko64" =>
-    match args with
-    | [streamVal, .int .i64 off, .int .i32 whence] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, _) =>
-        let w := whence.toInt
-        if decide (fd ≥ (0 : Int)) && (w == (0 : Int) || w == (1 : Int) || w == (2 : Int)) then
-          some s!"REQ lseek {fd} {off.toInt} {w}"
-        else none
-      | none => none
-    | _ => none
-  | "ftell" | "ftello" =>
-    match args with
-    | [streamVal] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, _) =>
-        if decide (fd ≥ (0 : Int)) then some s!"REQ lseek {fd} 0 1" else none
-      | none => none
-    | _ => none
-  | "rewind" =>
-    match args with
-    | [streamVal] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, _) =>
-        if decide (fd ≥ (0 : Int)) then some s!"REQ lseek {fd} 0 0" else none
-      | none => none
     | _ => none
   | "ftruncate" | "ftruncate64" =>
     match args with
@@ -612,10 +467,6 @@ def buildReq? (fn : String) (args : List Val) (m : Mem) (os : OSState) : Option 
         | some nameBs, some valBs =>
           some s!"REQ fsetxattr {fd.toInt} {fmtBytes nameBs} {fmtBytes valBs} {flags.toInt}"
         | _, _ => none
-    | _ => none
-  | "tmpfile" =>
-    match args with
-    | [] => some "REQ tmpfile"
     | _ => none
   -- Filesystem, directories, tty & Linux events
   | "stat" | "stat64" =>
@@ -1245,21 +1096,7 @@ def resolveExternalCall (prog : Program) : RunState → Option (String × List V
   | _ => none
 
 private def mayEmitOutput (fn : String) : Bool :=
-  match fn with
-  | "write" | "fwrite" | "fputs" | "fputc" | "putc" | "putchar" | "puts"
-  | "printf" | "vprintf" | "fprintf" | "vfprintf" | "perror" | "__assert_fail"
-  | "fflush" | "fclose" | "setvbuf" | "setbuf" | "exit" => true
-  | _ => false
-
-private def fprintfTargetFd? (fn : String) (args : List Val) (os : OSState) : Option Int :=
-  if fn == "fprintf" || fn == "vfprintf" then
-    match args with
-    | .ptr bs _ _ :: _ =>
-      match Libc.lookupFileMeta os bs with
-      | some (fd, _, _, _, _, _) => if decide (fd ≥ (3 : Int)) then some fd else none
-      | none => none
-    | _ => none
-  else none
+  fn == "write" || fn == "__assert_fail"
 
 private def formatCallStack : RunState → String
   | .running _ frames _ _ _ =>
@@ -1267,92 +1104,9 @@ private def formatCallStack : RunState → String
     if names.isEmpty then "" else " [" ++ joinWith " <- " names ++ "]"
   | _ => ""
 
-private def needsFdFlush (fn : String) : Bool :=
-  match fn with
-  | "clock_gettime" | "gettimeofday" | "time" | "nanosleep" | "usleep" | "sleep"
-  | "getpid" | "getppid" | "getuid" | "geteuid" | "getgid" | "getegid"
-  | "getenv" | "secure_getenv" | "setenv" | "unsetenv"
-  | "getrandom" | "getentropy" | "arc4random" | "arc4random_buf"
-  | "sysconf" | "uname" | "getrlimit" | "getpwuid" | "getpwuid_r" | "getpwnam" | "getpwnam_r"
-  | "socket" | "socketpair" | "setsockopt" | "getsockopt" | "getsockname" | "getpeername"
-  | "bind" | "listen" | "accept" | "accept4" | "connect" | "shutdown"
-  | "send" | "sendto" | "sendmsg" | "sendmmsg" | "recv" | "recvfrom" | "recvmsg" | "recvmmsg"
-  | "getaddrinfo" | "getnameinfo" | "getifaddrs" | "if_nametoindex" | "if_indextoname"
-  | "gethostname" | "gethostbyname" | "gethostbyname_r" | "gethostbyaddr" | "gethostbyaddr_r"
-  | "getservbyname" | "getservbyname_r" | "getservbyport" | "getservbyport_r"
-  | "res_nsearch" | "res_nquery" | "poll" | "ppoll" | "select" | "pselect"
-  | "epoll_create1" | "epoll_ctl" | "epoll_wait"
-  | "fwrite" | "fputs" | "fputc" | "putc" | "fprintf" | "vfprintf" => false
-  | _ => true
-
-private def bufferedFileWrite? (fn : String) (args : List Val) (m : Mem) (os : OSState) :
-    Option (Int × List UInt8) :=
-  match fn with
-  | "fwrite" =>
-    match args with
-    | [src, .int .u64 sz, .int .u64 nmemb, streamVal] =>
-      let tot := sz.toNat * nmemb.toNat
-      if tot == 0 then none
-      else
-        match lookupStreamMeta m os streamVal with
-        | some (fd, _, _, _, _, _) =>
-          if decide (fd ≥ (3 : Int)) && fdIsOpen os (BitVec.ofInt 32 fd) then
-            (readConcreteBytes m src tot).map fun data => (fd, data)
-          else none
-        | none => none
-    | _ => none
-  | "fputs" =>
-    match args with
-    | [.ptr bp op sp, streamVal] =>
-      match lookupStreamMeta m os streamVal, Libc.cstrBytes m bp op sp false with
-      | some (fd, _, _, _, _, _), some data =>
-        if decide (fd ≥ (3 : Int)) && !data.isEmpty && fdIsOpen os (BitVec.ofInt 32 fd) then
-          some (fd, data)
-        else none
-      | _, _ => none
-    | _ => none
-  | "fputc" | "putc" =>
-    match args with
-    | [.int .i32 c, streamVal] =>
-      match lookupStreamMeta m os streamVal with
-      | some (fd, _, _, _, _, _) =>
-        if decide (fd ≥ (3 : Int)) && fdIsOpen os (BitVec.ofInt 32 fd) then
-          some (fd, [UInt8.ofNat (c.toNat % 256)])
-        else none
-      | none => none
-    | _ => none
-  | _ => none
-
-private def appendFdBuf (fdBufs : Std.TreeMap Int ByteArray) (fd : Int) (data : List UInt8)
-    (out : IO.FS.Stream) : IO (Std.TreeMap Int ByteArray) := do
-  if data.isEmpty then return fdBufs
-  let cur := fdBufs[fd]?.getD ByteArray.empty
-  let next := data.foldl ByteArray.push cur
-  if next.size ≥ 8192 then
-    out.putStr s!"OUT {fd} {fmtByteArray next}\n"
-    out.flush
-    return fdBufs.erase fd
-  else
-    return fdBufs.insert fd next
-
-private def flushAllFdBufs (fdBufs : Std.TreeMap Int ByteArray)
-    (out : IO.FS.Stream) : IO (Std.TreeMap Int ByteArray) := do
-  if fdBufs.isEmpty then return fdBufs
-  let mut any := false
-  for (fd, ba) in fdBufs.toList do
-    if ba.size > 0 then
-      out.putStr s!"OUT {fd} {fmtByteArray ba}\n"
-      any := true
-  if any then out.flush
-  return {}
-
-/-- Emit `OUT <fd> h:<hex>` lines for any bytes appended to `stdoutBuf`, `stderrBuf`,
-and drain `fprintf` descriptor buffers (`fd ≥ 3`) into `fdBufs` (flushing in 8KB chunks). -/
-def flushAndDrainOutputs (nextOs : OSState) (fprintfFd? : Option Int)
-    (fdBufs : Std.TreeMap Int ByteArray) (out : IO.FS.Stream) :
-    IO (OSState × Std.TreeMap Int ByteArray) := do
+/-- Emit `OUT <fd> h:<hex>` lines for any bytes appended to `stdoutBuf` or `stderrBuf`. -/
+def flushAndDrainOutputs (nextOs : OSState) (out : IO.FS.Stream) : IO OSState := do
   let mut os' := nextOs
-  let mut bufs := fdBufs
   if !os'.stdoutBuf.isEmpty then
     out.putStr s!"OUT 1 {fmtBytes os'.stdoutBuf}\n"
     out.flush
@@ -1361,26 +1115,12 @@ def flushAndDrainOutputs (nextOs : OSState) (fprintfFd? : Option Int)
     out.putStr s!"OUT 2 {fmtBytes os'.stderrBuf}\n"
     out.flush
     os' := { os' with stderrBuf := [] }
-  match fprintfFd? with
-  | some fd =>
-    if decide (fd ≥ (3 : Int)) then
-      let key := s!"__fd_out_{fd}"
-      match Libc.getExtBytes os' key with
-      | some buf =>
-        if !buf.isEmpty then
-          bufs ← appendFdBuf bufs fd buf out
-        os' := Libc.dropExtBytes os' key
-      | none => pure ()
-  | none => pure ()
-  return (os', bufs)
+  return os'
 
 private structure PreStepInfo where
   nextBlk : Nat
   req? : Option String := none
-  bufWrite? : Option (Int × List UInt8) := none
-  flushFds : Bool := false
   emitOut : Bool := false
-  fpFd? : Option Int := none
   fnName : String := ""
   stmtKind : String := ""
   stmtSym : String := ""
@@ -1414,21 +1154,9 @@ private def inspectPreStep (prog : Program) (cur : RunState) : PreStepInfo :=
               | some argVals =>
                 match Eval.coerceArgs ptys va argVals with
                 | some coerced =>
-                  let req? := buildReq? sym.name coerced m os
-                  let bw? := bufferedFileWrite? sym.name coerced m os
-                  let flushFds :=
-                    needsFdFlush sym.name &&
-                      (req?.isSome ||
-                       sym.name == "fflush" || sym.name == "fclose" ||
-                       sym.name == "exit" || sym.name == "_exit" ||
-                       sym.name == "_Exit" || sym.name == "quick_exit" ||
-                       sym.name == "abort")
                   { nextBlk := m.nextBlock
-                    req?
-                    bufWrite? := bw?
-                    flushFds
+                    req? := buildReq? sym.name coerced m os
                     emitOut := mayEmitOutput sym.name
-                    fpFd? := fprintfTargetFd? sym.name coerced os
                     fnName
                     stmtKind := "call"
                     stmtSym := sym.name }
@@ -1474,55 +1202,50 @@ private def runFastUntilExt (prog : Program) : Nat → RunState → Nat × RunSt
 
 private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
     (inp out : IO.FS.Stream) (cur : RunState) (remFuel : Nat)
-    (fdBufs : Std.TreeMap Int ByteArray) : IO IoRunResult := do
+    (flushExitCode? : Option Int := none) : IO IoRunResult := do
+  let finishReturn (exitCode : Int) (m : Mem) (os : OSState) : IO IoRunResult := do
+    match flushExitCode? with
+    | some savedCode =>
+      let _ ← flushAndDrainOutputs os out
+      return { status := "ok", exitCode := savedCode, leakedHeap := Tests.Run.countLiveHeap m }
+    | none =>
+      let exitCall? :=
+        match pp.prog.findFn? ⟨none, "exit"⟩ with
+        | some exitFn =>
+          Semantics.entryState pp.prog exitFn pp.globals m os [.int .i32 (BitVec.ofInt 32 exitCode)]
+        | none =>
+          match pp.prog.findFn? ⟨none, "__stdio_exit"⟩ with
+          | some flushFn => Semantics.entryState pp.prog flushFn pp.globals m os []
+          | none => none
+      match exitCall? with
+      | some sf => runPreparedLoop pp fuel inp out sf 500000 (some exitCode)
+      | none =>
+        let _ ← flushAndDrainOutputs os out
+        return { status := "ok", exitCode, leakedHeap := Tests.Run.countLiveHeap m }
   let (rem, cur) := runFastUntilExt pp.prog remFuel cur
   if rem == 0 then
     match cur with
-    | .returned (.int .i32 bv) m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs (Libc.flushStdioStdout os) none fdBufs out
-      return { status := "ok", exitCode := bv.toInt, leakedHeap := Tests.Run.countLiveHeap m }
-    | .returned _ m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs (Libc.flushStdioStdout os) none fdBufs out
-      return { status := "ok", exitCode := 0, leakedHeap := Tests.Run.countLiveHeap m }
+    | .returned (.int .i32 bv) m os => finishReturn bv.toInt m os
+    | .returned _ m os => finishReturn 0 m os
     | .exited code m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs os none fdBufs out
+      let _ ← flushAndDrainOutputs os out
       return { status := "ok", exitCode := code, leakedHeap := Tests.Run.countLiveHeap m }
     | .ub =>
-      let _ ← flushAllFdBufs fdBufs out
       return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "reached ub" }
     | .running .. =>
-      let _ ← flushAllFdBufs fdBufs out
       return { status := "oof", exitCode := 0, leakedHeap := 0,
                msg := s!"out of fuel after {fuel} steps at {Tests.Run.describe pp.prog cur}{formatCallStack cur}" }
   else
     match cur with
-    | .returned (.int .i32 bv) m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs (Libc.flushStdioStdout os) none fdBufs out
-      return { status := "ok", exitCode := bv.toInt, leakedHeap := Tests.Run.countLiveHeap m }
-    | .returned _ m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs (Libc.flushStdioStdout os) none fdBufs out
-      return { status := "ok", exitCode := 0, leakedHeap := Tests.Run.countLiveHeap m }
+    | .returned (.int .i32 bv) m os => finishReturn bv.toInt m os
+    | .returned _ m os => finishReturn 0 m os
     | .exited code m os =>
-      let fdBufs ← flushAllFdBufs fdBufs out
-      let _ ← flushAndDrainOutputs os none fdBufs out
+      let _ ← flushAndDrainOutputs os out
       return { status := "ok", exitCode := code, leakedHeap := Tests.Run.countLiveHeap m }
     | .ub =>
-      let _ ← flushAllFdBufs fdBufs out
       return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "reached ub" }
     | .running .. =>
       let info := inspectPreStep pp.prog cur
-      let mut bufs := fdBufs
-      if info.flushFds then
-        bufs ← flushAllFdBufs bufs out
-      match info.bufWrite? with
-      | some (fd, data) =>
-        bufs ← appendFdBuf bufs fd data out
-      | none => pure ()
       let baseFn : Nat → UInt64 := fun _ => 0
       let oracle ← match info.req? with
         | some req => do
@@ -1532,31 +1255,30 @@ private partial def runPreparedLoop (pp : PreparedProgram) (fuel : Nat)
           pure (parseResLine reply baseFn)
         | none => pure { base := baseFn }
       let next := Semantics.step pp.prog Libc.call oracle cur
-      let (next, bufs2) ← if info.emitOut then
+      let next ← if info.emitOut then
         match next with
         | .running st frs g m nextOs => do
-          let (drainedOs, bufs') ← flushAndDrainOutputs nextOs info.fpFd? bufs out
-          pure (.running st frs g m drainedOs, bufs')
+          let drainedOs ← flushAndDrainOutputs nextOs out
+          pure (.running st frs g m drainedOs)
         | .returned v m nextOs => do
-          let (drainedOs, bufs') ← flushAndDrainOutputs nextOs info.fpFd? bufs out
-          pure (.returned v m drainedOs, bufs')
+          let drainedOs ← flushAndDrainOutputs nextOs out
+          pure (.returned v m drainedOs)
         | .exited c m nextOs => do
-          let (drainedOs, bufs') ← flushAndDrainOutputs nextOs info.fpFd? bufs out
-          pure (.exited c m drainedOs, bufs')
-        | .ub => pure (.ub, bufs)
-      else pure (next, bufs)
+          let drainedOs ← flushAndDrainOutputs nextOs out
+          pure (.exited c m drainedOs)
+        | .ub => pure .ub
+      else pure next
       match next with
       | .ub =>
-        let _ ← flushAllFdBufs bufs2 out
         let loc := if info.stmtSym.isEmpty then info.stmtKind else s!"{info.stmtKind} `{info.stmtSym}`"
         return { status := "ub", exitCode := 0, leakedHeap := 0,
                  msg := s!"undefined behaviour at {loc} [{info.fnName}]" }
       | _ =>
-        runPreparedLoop pp fuel inp out next (rem - 1) bufs2
+        runPreparedLoop pp fuel inp out next (rem - 1) flushExitCode?
 
 /-- Execute a `PreparedProgram` on `Semantics.step` + `Libc.call` for up to `fuel` steps using
 `argv`, servicing OS syscalls over `(inp, out)` in a tail-recursive loop with linear `RunState`
-ownership (`RC = 1`) for in-place `Mem` array updates and 8KB buffered `FILE*` writes. -/
+ownership (`RC = 1`) for in-place `Mem` array updates. -/
 def runPreparedIO (pp : PreparedProgram) (fuel : Nat) (argv : List String)
     (inp out : IO.FS.Stream) : IO IoRunResult := do
   let (args, m0) :=
@@ -1569,7 +1291,7 @@ def runPreparedIO (pp : PreparedProgram) (fuel : Nat) (argv : List String)
   | none =>
     return { status := "ub", exitCode := 0, leakedHeap := 0, msg := "entryState failed" }
   | some s0 =>
-    runPreparedLoop pp fuel inp out s0 fuel {}
+    runPreparedLoop pp fuel inp out s0 fuel none
 
 /-- Persistent worker loop announcing `READY` and executing `START <fuel> <argc> <h:arg0> ...`
 commands from `stdin` until `QUIT` or EOF, emitting `DONE <status> <exit> <leaks> <h:msg>`. -/

@@ -400,46 +400,8 @@ def allocCstrBlock (o : Oracle) (idx : Nat) (perm : Perm) (dom : AllocDomain)
 def appendStdout (os : OSState) (bs : List UInt8) : OSState :=
   { os with stdoutBuf := os.stdoutBuf ++ bs }
 
-/-- Flush buffered `<stdio.h>` `stdout` bytes into `os.stdoutBuf`. -/
-def flushStdioStdout (os : OSState) : OSState :=
-  match getExtBytes os "__stdout_pend" with
-  | some pend =>
-    let os1 := dropExtBytes os "__stdout_pend"
-    if pend.isEmpty then os1 else { os1 with stdoutBuf := os1.stdoutBuf ++ pend }
-  | none => os
-
-/-- Append `<stdio.h>` `stdout` bytes with glibc-compatible 4096-byte block buffering
-(flushes immediately when `_IONBF` is set via `setvbuf`/`setbuf` or when buffer reaches 4096 bytes;
-explicit `fflush`/`fclose`/`exit`/normal `main` return flush pending bytes, whereas `_exit`/`_Exit`/`quick_exit` do not). -/
-def appendStdioStdout (os : OSState) (bs : List UInt8) : OSState :=
-  if bs.isEmpty then os
-  else if getExtVals os "__stdout_unbuf" == [.bool true] then
-    appendStdout (flushStdioStdout os) bs
-  else
-    let cur := (getExtBytes os "__stdout_pend").getD []
-    let next := cur ++ bs
-    if next.length ≥ 4096 then
-      let os1 := dropExtBytes os "__stdout_pend"
-      { os1 with stdoutBuf := os1.stdoutBuf ++ next }
-    else
-      setExtBytes os "__stdout_pend" next
-
 def appendStderr (os : OSState) (bs : List UInt8) : OSState :=
   { os with stderrBuf := os.stderrBuf ++ bs }
-
-/-- Lookup `FILE*` stream descriptor: returns `(fd, flags, pos, eof, err, ungetc)` when valid.
-Convention: `fd = 0/1/2` are stdin/stdout/stderr; `fd >= 3` are OS fds; `fd = -2` is `fmemopen`. -/
-def lookupFileMeta (os : OSState) (bid : BlockId) : Option (Int × Int × Int × Int × Int × Int) :=
-  match getExtVals os s!"__file_{bid}" with
-  | [.int .i32 fd, .int .i32 fl, .int .i64 pos, .int .i32 eof, .int .i32 err, .int .i32 ung] =>
-    some (fd.toInt, fl.toInt, pos.toInt, eof.toInt, err.toInt, ung.toInt)
-  | _ => none
-
-def storeFileMeta (os : OSState) (bid : BlockId) (fd fl pos eof err ung : Int) : OSState :=
-  setExtVals os s!"__file_{bid}"
-    [.int .i32 (BitVec.ofInt 32 fd), .int .i32 (BitVec.ofInt 32 fl),
-     .int .i64 (BitVec.ofInt 64 pos), .int .i32 (BitVec.ofInt 32 eof),
-     .int .i32 (BitVec.ofInt 32 err), .int .i32 (BitVec.ofInt 32 ung)]
 
 /-- Extract integer argument of any fixed-width kind as signed or unsigned `Int`. -/
 def argAsInt? : Val → Option Int

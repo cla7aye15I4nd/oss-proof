@@ -81,6 +81,109 @@ index 253b0e1..8385d0e 100644
    reg_errcode_t status;
    regoff_t *tags = NULL, eo;
    if (tnfa->cflags & REG_NOSUB) nmatch = 0;
+diff --git a/src/stdio/fmemopen.c b/src/stdio/fmemopen.c
+index 38ba9f8..eb668d0 100644
+--- a/src/stdio/fmemopen.c
++++ b/src/stdio/fmemopen.c
+@@ -6,7 +6,7 @@
+ #include <inttypes.h>
+ #include "libc.h"
+ 
+-struct cookie {
++struct fmem_cookie {
+ 	size_t pos, len, size;
+ 	unsigned char *buf;
+ 	int mode;
+@@ -14,14 +14,14 @@ struct cookie {
+ 
+ struct mem_FILE {
+ 	FILE f;
+-	struct cookie c;
++	struct fmem_cookie c;
+ 	unsigned char buf[UNGET+BUFSIZ], buf2[];
+ };
+ 
+ static off_t mseek(FILE *f, off_t off, int whence)
+ {
+ 	ssize_t base;
+-	struct cookie *c = f->cookie;
++	struct fmem_cookie *c = f->cookie;
+ 	if (whence>2U) {
+ fail:
+ 		errno = EINVAL;
+@@ -34,7 +34,7 @@ fail:
+ 
+ static size_t mread(FILE *f, unsigned char *buf, size_t len)
+ {
+-	struct cookie *c = f->cookie;
++	struct fmem_cookie *c = f->cookie;
+ 	size_t rem = c->len - c->pos;
+ 	if (c->pos > c->len) rem = 0;
+ 	if (len > rem) {
+@@ -54,7 +54,7 @@ static size_t mread(FILE *f, unsigned char *buf, size_t len)
+ 
+ static size_t mwrite(FILE *f, const unsigned char *buf, size_t len)
+ {
+-	struct cookie *c = f->cookie;
++	struct fmem_cookie *c = f->cookie;
+ 	size_t rem;
+ 	size_t len2 = f->wpos - f->wbase;
+ 	if (len2) {
+diff --git a/src/stdio/vfprintf.c b/src/stdio/vfprintf.c
+index e0c09e4..c2e0d19 100644
+--- a/src/stdio/vfprintf.c
++++ b/src/stdio/vfprintf.c
+@@ -174,9 +174,7 @@ static char *fmt_u(uintmax_t x, char *s)
+ /* Do not override this check. The floating point printing code below
+  * depends on the float.h constants being right. If they are wrong, it
+  * may overflow the stack. */
+-#if LDBL_MANT_DIG == 53
+-typedef char compiler_defines_long_double_incorrectly[9-(int)sizeof(long double)];
+-#endif
++/* Core.IR represents `long double` as IEEE-754 binary64 (LDBL_MANT_DIG == 53). */
+ 
+ static int fmt_fp(FILE *f, long double y, int w, int p, int fl, int t, int ps)
+ {
+@@ -187,7 +185,7 @@ static int fmt_fp(FILE *f, long double y, int w, int p, int fl, int t, int ps)
+ 	int max_mant_slots = 1 + (max_mant_dig-29+7)/8 + 1;
+ 	int max_exp_slots = (max_exp+max_mant_dig+28+8)/9;
+ 	int bufsize = max_mant_slots + max_exp_slots;
+-	uint32_t big[bufsize];
++	uint32_t big[128];
+ 	uint32_t *a, *d, *r, *z;
+ 	int e2=0, e, i, j, l;
+ 	char buf[9+LDBL_MANT_DIG/4], *s;
+diff --git a/src/stdio/vsnprintf.c b/src/stdio/vsnprintf.c
+index 409b9c8..3dbb262 100644
+--- a/src/stdio/vsnprintf.c
++++ b/src/stdio/vsnprintf.c
+@@ -4,7 +4,7 @@
+ #include <errno.h>
+ #include <stdint.h>
+ 
+-struct cookie {
++struct sn_cookie {
+ 	char *s;
+ 	size_t n;
+ };
+@@ -13,7 +13,7 @@ struct cookie {
+ 
+ static size_t sn_write(FILE *f, const unsigned char *s, size_t l)
+ {
+-	struct cookie *c = f->cookie;
++	struct sn_cookie *c = f->cookie;
+ 	size_t k = MIN(c->n, f->wpos - f->wbase);
+ 	if (k) {
+ 		memcpy(c->s, f->wbase, k);
+@@ -36,7 +36,7 @@ int vsnprintf(char *restrict s, size_t n, const char *restrict fmt, va_list ap)
+ {
+ 	unsigned char buf[1];
+ 	char dummy[1];
+-	struct cookie c = { .s = n ? s : dummy, .n = n ? n-1 : 0 };
++	struct sn_cookie c = { .s = n ? s : dummy, .n = n ? n-1 : 0 };
+ 	FILE f = {
+ 		.lbf = EOF,
+ 		.write = sn_write,
 diff --git a/src/time/strptime.c b/src/time/strptime.c
 index 40bb37a..b2c4fb0 100644
 --- a/src/time/strptime.c

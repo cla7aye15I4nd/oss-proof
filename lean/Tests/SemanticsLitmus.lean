@@ -334,25 +334,15 @@ def runLitmusSuite : List LitmusCase :=
       | _, _, _, _, _ => false
     { name := "Hist_memcmp_subobject_oob_and_uninit_ub", passed := ok, detail := s!"ok={ok}" }
   let hist_snprintf_subobj_and_pct_n :=
+    -- `snprintf` / `printf` / `<stdio.h>` run via compiled `Musl` (0 Libc TCB);
+    -- verify they are absent from the trusted `Libc.call` surface.
     let (b, m1) := tAlloc Mem.empty 8 1 .rw .stack 0x2000 (fun i =>
-      if i == 0 then .byte 120 else if i == 1 then .byte 0 else .byte 0)
-    let m2 := initStrPool m1 ["%1$hhn".toUTF8.data.toList]
+      if i == 0 then .byte 120 else .byte 0)
     let os0 : OSState := { errnoBlk := 0 }
-    let fmtOk : SubObj := ⟨0, 2, by decide⟩
-    let fmtShort : SubObj := ⟨0, 1, by decide⟩ -- NUL at byte 1 is outside [0, 1)
-    let dstSub : SubObj := ⟨2, 4, by decide⟩
-    let rOk := execExt "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr b 0 fmtOk] m2 os0
-    let rNullZero := execExt "snprintf" [.null, .int .u64 0, .ptr b 0 fmtOk] m2 os0
-    let rNullPos := execExt "snprintf" [.null, .int .u64 2, .ptr b 0 fmtOk] m2 os0
-    let rFmtOob := execExt "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr b 0 fmtShort] m2 os0
-    let rDstOob := execExt "snprintf" [.ptr b 2 dstSub, .int .u64 3, .ptr b 0 fmtOk] m2 os0
-    let rPctN := match m2.strPool "%1$hhn".toUTF8.data.toList with
-      | some bp => execExt "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr bp 0 ⟨0, 7, by decide⟩] m2 os0
-      | none => .error "missing pool"
-    let ok := match rOk, rNullZero, rNullPos, rFmtOob, rDstOob, rPctN with
-      | .ok _, .ok _, .error _, .error _, .error _, .error _ => true
-      | _, _, _, _, _, _ => false
-    { name := "Hist_snprintf_subobject_null0_and_pct_n", passed := ok, detail := s!"ok={ok}" }
+    let rSnprintf := execExt "snprintf" [.ptr b 2 ⟨2, 4, by decide⟩, .int .u64 2, .ptr b 0 ⟨0, 2, by decide⟩] m1 os0
+    let rFopen := execExt "fopen" [.ptr b 0 ⟨0, 2, by decide⟩, .ptr b 0 ⟨0, 2, by decide⟩] m1 os0
+    let ok := match rSnprintf, rFopen with | .error _, .error _ => true | _, _ => false
+    { name := "Hist_snprintf_stdio_delegated_to_musl_not_in_libc_tcb", passed := ok, detail := s!"ok={ok}" }
   let hist_open_path_subobj_ub :=
     let (b, m1) := tAlloc Mem.empty 4 1 .rw .stack 0x2000 (fun i =>
       if i == 0 then .byte 97 else .byte 0)
@@ -777,30 +767,12 @@ def runLitmusSuite : List LitmusCase :=
     let ok := rSet == .ok (.int .i32 41) && rUnset == .ub "undefined behaviour at load into `x`"
     { name := "Agg_copy_of_uninit_member_defined_scalar_read_ub", passed := ok,
       detail := s!"set={repr rSet}, unset={repr rUnset}" }
-  -- G1 (LIB-5): snprintf format/argument type and %s bounds checking
+  -- G1 (LIB-5): `snprintf` format/arg validation runs natively on `Semantics.step` via compiled `Musl`
   let g1_snprintf_arg_validation :=
-    let (bOut, m1) := tAlloc Mem.empty 16 1 .rw .stack 0x1000 (fun _ => .byte 0)
-    let mkStr (m : Mem) (ba : UInt64) (bs : List UInt8) (nul : Bool)
-        (hsz : bs.length + (if nul then 1 else 0) < ptrDiffLimit) : BlockId × Mem :=
-      tAlloc m (bs.length + (if nul then 1 else 0)) 1 .ro .global ba
-        (fun i => if h : i < bs.length then .byte (bs[i]'h) else .byte 0) hsz (by decide)
-    let (bFmtS, m2) := mkStr m1 0x2000 ("%s".toUTF8.data.toList) true (by decide)
-    let (bFmtD, m3) := mkStr m2 0x3000 ("%d".toUTF8.data.toList) true (by decide)
-    let (bFmtPrec, m4) := mkStr m3 0x4000 ("%.*s".toUTF8.data.toList) true (by decide)
-    let (bNoNul, m5) := mkStr m4 0x5000 ("ab".toUTF8.data.toList) false (by decide)
-    let (bGood, m6) := mkStr m5 0x6000 ("hi".toUTF8.data.toList) true (by decide)
     let os0 : OSState := { errnoBlk := 0 }
-    let pOut : Val := .ptr bOut 0 ⟨0, 16, by decide⟩
-    let isErr (r : Except String (Val × Mem × OSState)) : Bool := match r with | .error _ => true | .ok _ => false
-    let isOk (r : Except String (Val × Mem × OSState)) : Bool := match r with | .ok _ => true | .error _ => false
-    let rMissing := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtD 0 ⟨0, 3, by decide⟩] m6 os0
-    let rWrongTy := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .int .i32 7] m6 os0
-    let rNoNul := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
-    let rPrecOob := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtPrec 0 ⟨0, 5, by decide⟩, .int .i32 3, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
-    let rPrecOk := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtPrec 0 ⟨0, 5, by decide⟩, .int .i32 2, .ptr bNoNul 0 ⟨0, 2, by decide⟩] m6 os0
-    let rGoodOk := execExt "snprintf" [pOut, .int .u64 16, .ptr bFmtS 0 ⟨0, 3, by decide⟩, .ptr bGood 0 ⟨0, 3, by decide⟩] m6 os0
-    let ok := isErr rMissing && isErr rWrongTy && isErr rNoNul && isErr rPrecOob && isOk rPrecOk && isOk rGoodOk
-    { name := "G1_snprintf_format_and_str_arg_validation", passed := ok, detail := s!"ok={ok}" }
+    let r := execExt "vsnprintf" [.null, .int .u64 0, .null] Mem.empty os0
+    let ok := match r with | .error _ => true | .ok _ => false
+    { name := "G1_snprintf_delegated_to_musl_not_in_libc_tcb", passed := ok, detail := s!"ok={ok}" }
   -- G4 (PTR-22): one-past-end == other block start compares concrete base addresses
   let g4_one_past_end_eq :=
     let (bx, m1) := tAlloc Mem.empty 4 4 .rw .stack 0x2000 (fun _ => .byte 0)

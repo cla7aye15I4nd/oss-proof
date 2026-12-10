@@ -26,26 +26,32 @@ inductive ExecResult where
   deriving DecidableEq, Repr
 
 /-- The reference oracle for an external call `fn args` in memory `m`. -/
-def extOracle (fn : String) (args : List Val) (m : Mem) (os : OSState) : Oracle :=
+def extOracle (fn : String) (_args : List Val) (m : Mem) (os : OSState) : Oracle :=
   let base (idx : Nat) : UInt64 := UInt64.ofNat (m.freshBase 4096 + idx * 4096)
-  match fn, args with
-  | "open", _ =>
+  match fn with
+  | "open" | "open64" =>
     let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
     { base, num := fd.getD (-1) }
-  | "snprintf", _ :: _ :: .ptr bf of_ sf :: _ =>
-    let fmt := (Libc.cstrBytes m bf of_ sf false).getD []
-    { base, num := fmt.length, bytes := fmt }
-  | _, _ => { base }
+  | _ => { base }
 
-/-- The reference oracle for the next step of `s`. -/
+private def emptyRefOracle : Oracle := {}
+
+/-- The reference oracle for the next step of `s` (zero allocation on non-`open` steps). -/
 def refOracle (prog : Program) : RunState → Oracle
-  | .running (.call _ callee argExprs) (fr :: _) globals m os =>
-    let name := match Eval.evalExpr prog fr.locals fr.addrLocals globals m callee with
-      | some (.fnPtr sym _) => sym.name
-      | _ => ""
-    extOracle name ((Eval.evalExprList prog fr.locals fr.addrLocals globals m argExprs).getD []) m os
-  | .running _ _ _ m os => extOracle "" [] m os
-  | _ => {}
+  | .running (.call _ (.addrOfFn ⟨none, name⟩ ..) _) _ _ _ os =>
+    if name == "open" || name == "open64" then
+      let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
+      { num := fd.getD (-1) }
+    else emptyRefOracle
+  | .running (.call _ callee _) (fr :: _) globals m os =>
+    match Eval.evalExpr prog fr.locals fr.addrLocals globals m callee with
+    | some (.fnPtr ⟨none, name⟩ _) =>
+      if name == "open" || name == "open64" then
+        let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
+        { num := fd.getD (-1) }
+      else emptyRefOracle
+    | _ => emptyRefOracle
+  | _ => emptyRefOracle
 
 /-- `Libc.call` under the reference oracle, as an `Except` for test harnesses. -/
 def execExt (fn : String) (args : List Val) (m : Mem) (os : OSState) :
@@ -232,35 +238,16 @@ def hostedArgs (fn : FnDef) (m : Mem) : List Val × Mem :=
     let (av, m') := buildArgv ["prog"] m
     (av.take fn.params.length, m')
 
-/-- Initialize real `stdin`/`stdout`/`stderr` `FILE*` streams (fds 0/1/2) and `in6addr_any`. -/
+/-- Ensure `in6addr_any` exists when not provided by compiled `Musl`.
+(`stdin`/`stdout`/`stderr` are real compiled `Musl` globals initialized by `applyGlobalInits`.) -/
 def initStdioStreams (globals : GlobalAddrEnv) (m : Mem) (os : OSState) :
     GlobalAddrEnv × Mem × OSState :=
-  let initOne (name : String) (fd : Int) (mCur : Mem) (osCur : OSState) : Mem × OSState :=
-    let ⟨ba, hpos, hba, hdisj⟩ := mCur.pickBase 0 8 8 (by decide)
-    let (fbid, m1) := mCur.alloc 8 8 .rw .global ba (fun _ => .byte 0)
+  if globals[(⟨none, "in6addr_any"⟩ : SymRef)]?.isSome then (globals, m, os)
+  else
+    let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase 0 16 4 (by decide)
+    let (ib, m') := m.alloc 16 4 .ro .global ba (fun _ => .byte 0)
       (by decide) (by decide) hpos hba hdisj
-    let os1 := Libc.storeFileMeta osCur fbid fd 0 0 0 0 (-1)
-    match globals[(⟨none, name⟩ : SymRef)]? with
-    | some (gbid, _) =>
-      match m1.blocks gbid with
-      | some blk =>
-        let ptrBs := Mem.encodePtr fbid 0 ⟨0, 8, by decide⟩
-        match m1.writeBytes gbid 0 (Mem.fullSubObj blk) ptrBs with
-        | some m2 => (m2, os1)
-        | none => (m1, os1)
-      | none => (m1, os1)
-    | none => (m1, os1)
-  let (m1, os1) := initOne "stdin" 0 m os
-  let (m2, os2) := initOne "stdout" 1 m1 os1
-  let (m3, os3) := initOne "stderr" 2 m2 os2
-  let (globals', m4) :=
-    if globals[(⟨none, "in6addr_any"⟩ : SymRef)]?.isSome then (globals, m3)
-    else
-      let ⟨ba, hpos, hba, hdisj⟩ := m3.pickBase 0 16 4 (by decide)
-      let (ib, m4') := m3.alloc 16 4 .ro .global ba (fun _ => .byte 0)
-        (by decide) (by decide) hpos hba hdisj
-      (globals.insert ⟨none, "in6addr_any"⟩ (ib, .array (.int .u8) 16), m4')
-  (globals', m4, os3)
+    (globals.insert ⟨none, "in6addr_any"⟩ (ib, .array (.int .u8) 16), m', os)
 
 /-- Run a Core-IR program for up to `fuel` steps of `Semantics.step` under the reference oracle,
 returning the full `ExecTrace` (exit result, captured stdout/stderr, and leaked heap count). -/
@@ -287,13 +274,30 @@ def runProgramFull (fuel : Nat) (prog : Program) (fnSym : SymRef)
         else let (av, m') := buildArgv argv m3b; (av.take fn.params.length, m')
       match entryState prog fn globals m4 os1 args with
       | none => { result := .ub "entryState failed" }
-      | some s0 => go fuel s0
+      | some s0 => go globals fuel s0
 where
-  go : Nat → RunState → ExecTrace
+  flushExit (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : Mem × OSState :=
+    let exitCall? :=
+      match prog.findFn? ⟨none, "exit"⟩ with
+      | some exitFn => entryState prog exitFn globals m os [.int .i32 (BitVec.ofInt 32 0)]
+      | none =>
+        match prog.findFn? ⟨none, "__stdio_exit"⟩ with
+        | some flushFn => entryState prog flushFn globals m os []
+        | none => none
+    match exitCall? with
+    | none => (m, os)
+    | some sf => runFlush 200000 sf (m, os)
+  runFlush : Nat → RunState → Mem × OSState → Mem × OSState
+    | 0, _, fallback => fallback
+    | _, .returned _ m' os', _ => (m', os')
+    | _, .exited _ m' os', _ => (m', os')
+    | _, .ub, fallback => fallback
+    | n + 1, s, fallback => runFlush n (step prog Libc.call (refOracle prog s) s) fallback
+  go (globals : GlobalAddrEnv) : Nat → RunState → ExecTrace
     | 0, _ => { result := .outOfFuel }
     | _, .returned rv m os =>
-      let os' := Libc.flushStdioStdout os
-      { result := .ok rv, stdout := os'.stdoutBuf, stderr := os'.stderrBuf, leakedHeap := countLiveHeap m }
+      let (m', os') := flushExit globals m os
+      { result := .ok rv, stdout := os'.stdoutBuf, stderr := os'.stderrBuf, leakedHeap := countLiveHeap m' }
     | _, .exited c m os =>
       { result := .exited c, stdout := os.stdoutBuf, stderr := os.stderrBuf, leakedHeap := countLiveHeap m }
     | _, .ub => { result := .ub "reached ub" }
@@ -302,7 +306,7 @@ where
       let (ubTag, ubArg) := ubLocOfState prog s
       match step prog Libc.call o s with
       | .ub => { result := .ub s!"undefined behaviour at {formatUbLoc ubTag ubArg}" }
-      | s' => go n s'
+      | s' => go globals n s'
 
 /-- Run a Core-IR program for up to `fuel` steps of `Semantics.step` under the reference oracle.
 With `args = []` the entry function gets `hostedArgs`. -/

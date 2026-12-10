@@ -329,6 +329,11 @@ pthread_t pthread_self(void)
 	return 1UL;
 }
 
+int pthread_equal(pthread_t t1, pthread_t t2)
+{
+	return t1 == t2;
+}
+
 int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 		   void *(*start_routine)(void *), void *arg)
 {

@@ -160,13 +160,11 @@ private def libcTcbFiles : List String :=
   , "lean/Libc/AllocExt.lean"
   , "lean/Libc/Builtins.lean"
   , "lean/Libc/Common.lean"
-  , "lean/Libc/Format.lean"
   , "lean/Libc/MemStr.lean"
   , "lean/Libc/PosixFd.lean"
   , "lean/Libc/PosixFs.lean"
   , "lean/Libc/PosixNet.lean"
   , "lean/Libc/PosixSys.lean"
-  , "lean/Libc/Stdio.lean"
   ]
 
 private def runCheckTcb (project : String) : IO UInt32 := do

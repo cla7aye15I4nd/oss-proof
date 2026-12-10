@@ -649,44 +649,7 @@ def linuxSyscall (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOu
     | none => .ub
   | [] => .ub
 
-/-! ### 5. Lifecycle (`atexit` / `quick_exit`) & Signals -/
-
-private def registerExitHandler (key : String) (args : List Val) (m : Mem) (os : OSState) :
-    ExtOutcome :=
-  match args with
-  | [.fnPtr sym sig] =>
-    if sig.unqual == .fnPtr .void [] false then
-      let cur := getExtVals os key
-      okI32 0 m (setExtVals os key (.fnPtr sym sig :: cur))
-    else .ub
-  | _ => .ub
-
-/-- `int atexit(void (*func)(void))`. -/
-def atexit (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  registerExitHandler "__atexit" args m os
-
-/-- `int at_quick_exit(void (*func)(void))`. -/
-def atQuickExit (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  registerExitHandler "__at_quick_exit" args m os
-
-private def runAtExitLoop (key : String) (flushOut : Bool) (code : Int) : Nat → Mem → OSState → ExtOutcome
-  | 0, m, os => .exit code m (if flushOut then flushStdioStdout os else os)
-  | fuel + 1, m, os =>
-    match getExtVals os key with
-    | fn :: rest =>
-      let os' := setExtVals os key rest
-      .callFn fn [] m os' (fun _ m1 os1 => runAtExitLoop key flushOut code fuel m1 os1)
-    | [] => .exit code m (if flushOut then flushStdioStdout os else os)
-
-/-- Invoke registered `atexit` handlers LIFO (bounded by fuel 64) and flush stdio `stdout` before exiting with `code`. -/
-def runExitWithAtExit (code : Int) (m : Mem) (os : OSState) : ExtOutcome :=
-  runAtExitLoop "__atexit" true code 64 m os
-
-/-- `void quick_exit(int status)`: invoke `at_quick_exit` handlers LIFO before exiting without flushing stdio streams (C11 §7.22.4.7). -/
-def quickExit (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  match args with
-  | [.int .i32 c] => runAtExitLoop "__at_quick_exit" false c.toInt 64 m os
-  | _ => .ub
+/-! ### 5. Signals (`atexit`/`exit`/`quick_exit` run via compiled `Musl`) -/
 
 /-- Direct-call POSIX `__sigsetjmp(env, savemask)` / `setjmp(env)` / `_setjmp(env)`:
 validates writable 200-byte x86-64 glibc `jmp_buf`/`sigjmp_buf`, records the buffer, and returns `0`.

@@ -317,7 +317,7 @@ typedef struct { unsigned __attr[2]; } pthread_rwlockattr_t;
 
 
 #if defined(__NEED_struct__IO_FILE) && !defined(__DEFINED_struct__IO_FILE)
-struct _IO_FILE { char __x; };
+struct _IO_FILE;
 #define __DEFINED_struct__IO_FILE
 #endif
 

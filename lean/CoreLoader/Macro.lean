@@ -653,6 +653,7 @@ def LibArchive.resolveForTUs (arch : LibArchive) (progTUs : Array TranslationUni
   let mut visitedSym : Std.TreeSet String := {}
   let mut pickedIdx : Std.TreeSet Nat := {}
   let mut head : Nat := 0
+  let mut queuedStdioExit := false
   while head < queue.size do
     let sym := queue[head]!
     head := head + 1
@@ -664,14 +665,24 @@ def LibArchive.resolveForTUs (arch : LibArchive) (progTUs : Array TranslationUni
       for idx in idxs do
         if !pickedIdx.contains idx then
           pickedIdx := pickedIdx.insert idx
+          if !queuedStdioExit && (sym == "stdout" || sym == "stderr" || sym == "stdin" ||
+              sym == "__ofl_add" || sym == "__stdio_write" || sym == "__stdout_write") then
+            queuedStdioExit := true
+            if !defined.contains "__stdio_exit" && !visitedSym.contains "__stdio_exit" then
+              queue := queue.push "__stdio_exit"
           for dep in arch.tuRefs[idx]! do
             if !defined.contains dep && !visitedSym.contains dep then
               queue := queue.push dep
-  let mut out := progTUs
-  for idx in pickedIdx.toList do
-    if h : idx < arch.tus.size then
-      out := out.push arch.tus[idx]
-  return out
+  let pickedMusl : Array TranslationUnit :=
+    pickedIdx.toList.foldl (fun acc idx =>
+      if h : idx < arch.tus.size then acc.push arch.tus[idx] else acc) #[]
+  let muslDefinesFile :=
+    pickedMusl.any (fun tu => tu.tags.any (fun r => r.tag == "_IO_FILE"))
+  let progClean : Array TranslationUnit :=
+    if muslDefinesFile then
+      progTUs.map fun tu => { tu with tags := tu.tags.filter (fun r => r.tag != "_IO_FILE") }
+    else progTUs
+  return progClean ++ pickedMusl
 
 /-- Link `progTUs` against `arch` using demand-driven archive resolution. -/
 def LibArchive.linkWithTUs (arch : LibArchive) (progTUs : Array TranslationUnit) : Core.Program :=
