@@ -5,8 +5,4 @@ tools/Cargo.lock
 __pycache__/
 .DS_Store
 .worktrees/
-proof/Curl/Code/All/
-proof/Curl/Code/All.lean
-proof/Mbedtls/
-proof/Zlib/
-proof/Libpsl/
+proof/CurlFull/

@@ -1,11 +1,11 @@
 import Logic.Auto
-import Curl.Code.CurlxTimediff
+import Curl.Code.All.Lib__curlx__timediff
 import Curl.Math.Timediff
 
 /-!
 # `curl/lib/curlx/timediff.c` on the Iris-based logic (`Curl.IrisProof.Timediff`)
 
-Verifies both functions of `Curl.Code.CurlxTimediff.tu`:
+Verifies both functions of `Curl.Code.All.Lib__curlx__timediff.tu`:
 * `curlx_mstotv` — refines `Curl.Math.mstotvMath`
 * `curlx_tvtoms` — refines `Curl.Math.tvtomsMath`
 -/
@@ -14,7 +14,7 @@ namespace Curl.IrisProof.Timediff
 
 open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic Logic.Soundness
 open Logic.Interface (AbsVal)
-open Curl.Code.CurlxTimediff Curl.Math
+open Curl.Code.All.Lib__curlx__timediff Curl.Math
 
 local stepindex Nat
 

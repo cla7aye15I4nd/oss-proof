@@ -103,7 +103,7 @@ While both logics exist, the new layer sits beside the old one under the same La
 |---|---|---|
 | C source → Core-IR (`tcb/c2lean`) | **trusted** | differential tests vs Clang `-O0` ASan/UBSan and `-O2`; audited construct by construct on 2026-12-10 (Phase 1 step 4): 84 unit tests, 18 new programs in `tests/`; what is rejected and what is accepted without modelling is listed in [UB-STANDARD.md](UB-STANDARD.md) §4 |
 | Core-IR → `.olean` (`CoreLoader`) | kernel-checked | one definition per unit |
-| what runs = what is proved | by construction for the units a proof imports; **not yet for curl-core** | executor and proofs import the same `.olean`s; one executor. The curl-core test run uses the image's translation; the five units the proofs use are an older glibc-header translation (2 of them identical to it), and the two link differently (row E8) |
+| what runs = what is proved | **by construction for all checked-in `curl-core` units** (linking gap E8 still open) | executor (`diff-curl --module Curl.Code.All`) and proofs (`Curl.IrisProof`) now import the **exact same checked-in `curl-core` `.olean`s** under `proof/Curl/Code/All/` (236 TUs), plus `proof/Mbedtls/` (116), `proof/Zlib/` (15), `proof/Libpsl/` (2), and `proof/Musl/All/` (236); all 5 proved units (`Src__tool_main`, `Src__tool_stderr`, `Lib__curlx__timediff`, `Lib__curlx__strcopy`, `Lib__curlx__dynbuf`) verified directly against the musl `curl-core` translation on 2026-12-10 |
 | `Semantics.step` | **trusted** | UB-STANDARD rows with tests; corpus: 0 missed UB |
 | `Libc.call` | **trusted** | differential tests; audited 2026-12-09 (row E6) |
 | libc user-space code | not trusted, except E2 | compiled musl C |
@@ -182,7 +182,7 @@ Symbolic executor over the proof mode; call tactic with specification lookup and
 ### Phase 4 — Run = prove → T3
 Generate `Code/` from the reference image (musl headers) for curl and its three libraries; run curl's test suite on the semantics with a deterministic scheduler in the harness and compare with the native binary; CI switches its proof object to curl-core. Runs beside Phases 2–3.
 
-*Done 2026-12-10:* the image translates curl, mbedTLS, zlib and libpsl and exports the IR, the native binary and curl's test tree; `oss-proof diff --only projects --ir-root` generates the Lean modules; `run-curl-worker --lib` links the three libraries as archives in front of `Musl.All`; CI has the jobs `curl-core-build` and `curl-core-diff` (8 shards). Commands and the result table are in [projects/curl/README.md](../projects/curl/README.md) §1.
+*Done 2026-12-10:* the image translates curl, mbedTLS, zlib and libpsl and exports the IR, the native binary and curl's test tree; all **369** Lean modules (`proof/Curl/Code/All/` 236, `proof/Mbedtls/All/` 116, `proof/Zlib/All/` 15, `proof/Libpsl/All/` 2) are checked directly into `proof/` alongside `proof/Musl/All/` (236); all 5 proved `Curl` units now import `Curl.Code.All.*` directly so execution and proofs share identical `.olean` definitions; `curl-full` (glibc audit tier) is isolated into git-ignored `proof/CurlFull/`; CI has the jobs `curl-core-build` and `curl-core-diff` (8 shards). Commands and the result table are in [projects/curl/README.md](../projects/curl/README.md) §1.
 
 *Work list* (tests of curl's suite the model does not pass: 15 of the 894 that run locally among tests 1 to 3500, and test 5029 found by the first CI run of the whole suite; the list CI excludes):
 
@@ -194,7 +194,7 @@ Generate `Code/` from the reference image (musl headers) for curl and its three 
 | 357, 3228 | more than 120 s on the model; both pass with `--fuel 20000000000 --timeout 900` (634 s together) | executor speed, or a CI step of their own with that limit |
 | 1679 | fails on the native reference too | nothing to do in the model |
 
-*Still open for T3:* row E8; the proof units are not the image's translation (2 of 5 identical); `__builtin_assume` (mbedTLS `cmac.c`, 2 sites) and `__builtin_ia32_pause` (curl's spin lock, 1 site) are lowered by the translator since 2026-12-10 (UB-STANDARD §4).
+*Still open for T3:* row E8 (unifying `Core.linkTUs` with `linkTUArray`); `__builtin_assume` (mbedTLS `cmac.c`, 2 sites) and `__builtin_ia32_pause` (curl's spin lock, 1 site) are lowered by the translator since 2026-12-10 (UB-STANDARD §4).
 
 ### Phase 5 — curl's own code → T4a
 Demand flows down from `main`, proofs flow up from the leaves. The work list is the list of function specifications `Curl.safety` still assumes beyond the library functions; progress is its length. Continuous assembly: after every module the final theorem is re-instantiated against the real linked program.

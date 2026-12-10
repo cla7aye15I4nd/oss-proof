@@ -1,5 +1,5 @@
 import Logic.Auto
-import Curl.Code.CurlxDynbuf
+import Curl.Code.All.Lib__curlx__dynbuf
 import Curl.Math.Dynbuf
 
 /-!
@@ -7,7 +7,7 @@ import Curl.Math.Dynbuf
 
 Function specifications (`Logic.fnHolds`) of all twelve non-variadic functions of
 `curl/lib/curlx/dynbuf.c` against the compiled kernel definitions
-(`Curl.Code.CurlxDynbuf.tu`) and mathematical model (`Curl.Math.Dynbuf.DynbufModel`).
+(`Curl.Code.All.Lib__curlx__dynbuf.tu`) and mathematical model (`Curl.Math.Dynbuf.DynbufModel`).
 
 Each theorem holds for every program and every external model satisfying `AllocAxioms` /
 `MemStrAxioms`:
@@ -21,7 +21,7 @@ namespace Curl.IrisProof.Dynbuf
 open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic Logic.Soundness
 open Logic.Interface (AbsVal AbsEnv)
 open Logic.Interface.Libc (AllocAxioms MemStrAxioms)
-open Curl.Code.CurlxDynbuf Curl.Math.Dynbuf
+open Curl.Code.All.Lib__curlx__dynbuf Curl.Math.Dynbuf
 
 local stepindex Nat
 
@@ -570,7 +570,7 @@ def dynAddnSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : Dynbuf
 theorem dyn_addn_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (lo hi : Nat)
     (m : DynbufModel) (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat)
     (add : List UInt8)
-    (hFindNappend : prog.findFn? ⟨some "curlx/dynbuf.c", "dyn_nappend"⟩ = some tu.fns[2]!)
+    (hFindNappend : prog.findFn? ⟨some "dynbuf.c", "dyn_nappend"⟩ = some tu.fns[2]!)
     (hFindFree : prog.findFn? ⟨none, "curlx_dyn_free"⟩ = some tu.fns[1]!)
     (hFreeNotFn : prog.findFn? ⟨none, "free"⟩ = none)
     (hReallocNotFn : prog.findFn? ⟨none, "realloc"⟩ = none)
@@ -606,7 +606,7 @@ def dynAddSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufM
 theorem dyn_add_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (lo hi : Nat)
     (m : DynbufModel) (bSrc szSrc : Nat) (wSrc : Bool) (offSrc : Int) (loSrc hiSrc : Nat)
     (str : List UInt8)
-    (hFindNappend : prog.findFn? ⟨some "curlx/dynbuf.c", "dyn_nappend"⟩ = some tu.fns[2]!)
+    (hFindNappend : prog.findFn? ⟨some "dynbuf.c", "dyn_nappend"⟩ = some tu.fns[2]!)
     (hFindFree : prog.findFn? ⟨none, "curlx_dyn_free"⟩ = some tu.fns[1]!)
     (hFreeNotFn : prog.findFn? ⟨none, "free"⟩ = none)
     (hReallocNotFn : prog.findFn? ⟨none, "realloc"⟩ = none)

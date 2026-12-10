@@ -84,7 +84,7 @@ jobs:
       # Audit tier (docs/PLAN.md T5): upstream curl head with every protocol, translated against the
       # runner's glibc headers and linked with the glibc bridge `Musl.Glibc` in front of `Musl.All`.
       # The proof object is tested by the `curl-core-*` jobs below.
-      - name: Build upstream curl + test servers and compile unified Curl.Code.All .olean modules
+      - name: Build upstream curl + test servers and compile CurlFull.All .olean modules
         env:
           LEAN_NUM_THREADS: "2"
         run: |
@@ -114,12 +114,12 @@ jobs:
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --verbose -- \
             ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
-            lake build CurlAll
+            lake build CurlFull
 
-      - name: Smoke-test upstream curl CLI HTTP/1.1 suite (tests 1..20) on Curl.Code.All .olean
+      - name: Smoke-test upstream curl CLI HTTP/1.1 suite (tests 1..20) on CurlFull.All .olean
         run: |
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 180 --verbose -- \
-            ./tools/target/release/oss-proof diff-curl --module Curl.Code.All --lib Musl.Glibc --tests "1 to 20" --fuel 10000000 --timeout 90 --out-dir build/curl-diff-smoke --verbose
+            ./tools/target/release/oss-proof diff-curl --module CurlFull.All --lib Musl.Glibc --tests "1 to 20" --fuel 10000000 --timeout 90 --out-dir build/curl-diff-smoke --verbose
           rm -rf build/curl-full/tests/log
 
       - name: Upload prebuilt artifacts for curl CLI test matrix
@@ -135,8 +135,7 @@ jobs:
             .lake/build/lib/lean/CoreLoader/**/*.olean
             .lake/build/lib/lean/Musl/*.olean
             .lake/build/lib/lean/Musl/**/*.olean
-            .lake/build/lib/lean/Curl/Code.olean
-            .lake/build/lib/lean/Curl/Code/**/*.olean
+            .lake/build/lib/lean/CurlFull/**/*.olean
             tools/target/release/oss-proof
             build/curl-full/src/curl
             build/curl-full/src/curlinfo
@@ -185,11 +184,11 @@ jobs:
             build/curl-full/curl-config build/curl-full/tests/server/servers
           find build/upstream/curl/tests -type f \( -name '*.pl' -o -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
 
-      - name: Run upstream curl CLI differential shard ${{ matrix.shard }}/16 on Curl.Code.All .olean
+      - name: Run upstream curl CLI differential shard ${{ matrix.shard }}/16 on CurlFull.All .olean
         run: |
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 2400 --verbose -- \
             ./tools/target/release/oss-proof diff-curl \
-              --module Curl.Code.All \
+              --module CurlFull.All \
               --lib Musl.Glibc \
               --shard "${{ matrix.shard }}/16" \
               --fuel 3000000000 \
@@ -273,13 +272,10 @@ jobs:
           mv "${{ runner.temp }}/buildx-cache-new" "${{ runner.temp }}/buildx-cache"
           cat build/curl-core-musl/VERSIONS
 
-      - name: Generate and build the Lean modules of curl-core, mbedTLS, zlib and libpsl
+      - name: Build checked-in Lean modules of curl-core, mbedTLS, zlib and libpsl
         env:
           LEAN_NUM_THREADS: "2"
         run: |
-          ./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
-            --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
-            --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
           for target in CoreLoader Musl cproof CurlAll Mbedtls Zlib Libpsl; do
             ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --timeout-secs 1800 --verbose -- \
               lake build "$target"

@@ -306,11 +306,11 @@ variable {K k : List ContItem} {c : Frame} {tysL : List (String × CTy)}
   {blks : List BlockId} {Q : Stmt → Frame → IProp GF}
 
 /-- `dst = *(&sym)` for a global variable `sym` holding `v`. Non-consuming. -/
-theorem wpA_load_global {dst : String} {sym : SymRef} {gty ty : CTy} {v v' : AbsVal}
+theorem wpA_load_global {dst : String} {sym : SymRef} {gty addrTy ty : CTy} {v v' : AbsVal}
     (hty : ty.unqual = gty.unqual) (hc : castLocal tysL dst v = some v') :
     iprop(lift (c99GlobalPointsTo prog.tags sym gty (some v)) ∧
       ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
-    ⊢ wpA prog ext K c (.load dst (.addrOfGlobal sym gty) ty) k tysL env blks Q := by
+    ⊢ wpA prog ext K c (.load dst (.addrOfGlobal sym addrTy) ty) k tysL env blks Q := by
   let φ : CState prog → Prop := fun σ =>
     ∃ (b : BlockId) (blk : Block) (sv : Val),
       (∃ gty', σ.g[sym]? = some (b, gty')) ∧
@@ -335,7 +335,7 @@ theorem wpA_load_global {dst : String} {sym : SymRef} {gty ty : CTy} {v v' : Abs
     iexact H
   · intro o σ hφ loc addr tys sblks hl K' rest
     obtain ⟨b, blk, sv, ⟨gty', hgl⟩, hblk, hrdTyped, htoSv⟩ := hφ
-    have haddr : Eval.evalExpr prog loc addr σ.g σ.m (.addrOfGlobal sym gty) =
+    have haddr : Eval.evalExpr prog loc addr σ.g σ.m (.addrOfGlobal sym addrTy) =
         some (.ptr b 0 (Mem.fullSubObj blk)) := by
       simp [Eval.evalExpr, hgl, hblk]
     obtain ⟨sv', hset, hto'⟩ := castLocal_sound (locals := loc) hl.tys htoSv hc

@@ -1251,14 +1251,16 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
         (iapply Logic.wpA_load_field (ty := $ty) (fty := $fty) $he rfl $hc; isplit; isplit)))
       evalTactic (← `(tactic| (iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
     else if addr.isAppOfArity ``Core.Expr.addrOfGlobal 2 then
-      let (hgp, _gty, vOpt) ← findGlobal ig (addr.getArg! 0)
+      let (hgp, gty, vOpt) ← findGlobal ig (addr.getArg! 0)
       let some v := (← whnfR vOpt).getAppArgs[1]?
         | throwError "wp_step: the global `{hgp}` is not initialised"
       discard <| expectSome "the cast to the type of the local"
         (← evalTo `wp_hc (← mkAppM ``Logic.Interface.castLocal #[tysL, s.getArg! 0, v]))
       let hgp := mkIdent hgp
+      let gty ← Lean.Elab.Term.exprToSyntax gty
+      let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 2)
       evalTactic (← `(tactic|
-        (iapply Logic.wpA_load_global rfl $hc; isplit; iexact $hgp; iintro !>; clear $hc)))
+        (iapply Logic.wpA_load_global (ty := $ty) (gty := $gty) rfl $hc; isplit; iexact $hgp; iintro !>; clear $hc)))
     else
       let p ← whnfR (← evalExpr addr)
       let (hp, pty, vOpt) ← findPointsTo ig p

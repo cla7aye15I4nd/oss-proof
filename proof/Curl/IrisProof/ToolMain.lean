@@ -6,7 +6,7 @@ import Curl.IrisProof.ToolStderr
 /-!
 # `curl/src/tool_main.c` on the Iris-based logic (`Curl.IrisProof.ToolMain`)
 
-Verifies both functions of `Curl.Code.ToolMain.tu` on `Logic.Auto`:
+Verifies both functions of `Curl.Code.All.Src__tool_main.tu` on `Logic.Auto`:
 * `main_checkfds` — verifies all three `while (1)` `fcntl`/`open("/dev/null", ...)` loops;
 * `main(int argc, char **argv)` — verifies `Curl.Code.mainContract`, discharging
   `tool_init_stderr` and `main_checkfds` unconditionally and parameterizing only over the
@@ -18,7 +18,7 @@ namespace Curl.IrisProof.ToolMain
 open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic Logic.Soundness
 open Logic.Interface (AbsVal AbsEnv)
 open Logic.Interface.Libc (fcntlGetfdSummary openRoCStrSummary signalIgnSummary)
-open Curl.Code.ToolMain Curl.IrisProof.ToolStderr
+open Curl.Code.All.Src__tool_main Curl.IrisProof.ToolStderr
 
 local stepindex Nat
 
@@ -193,8 +193,8 @@ theorem main_checkfds_holds (prog : Program) (ext : ExtFn)
 /-- `src/tool_main.c:main(int argc, char **argv)` against `Curl.Code.mainContract`. -/
 theorem main_holds (prog : Program) (ext : ExtFn)
     (hFindCheck : prog.findFn? tu.fns[0]!.sym = some tu.fns[0]!)
-    (hFindInitStderr : prog.findFn? Curl.Code.ToolStderr.tu.fns[0]!.sym =
-      some Curl.Code.ToolStderr.tu.fns[0]!)
+    (hFindInitStderr : prog.findFn? Curl.Code.All.Src__tool_stderr.tu.fns[0]!.sym =
+      some Curl.Code.All.Src__tool_stderr.tu.fns[0]!)
     (hStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
       g.sym = ⟨none, "stderr"⟩ ∧ g.ty = filePtrTy ∧ g.isConst = false ∧
       g.initBytes? = none ∧ g.init? = none)
@@ -217,7 +217,7 @@ theorem main_holds (prog : Program) (ext : ExtFn)
   icases split_stderr_globals hStderrGlob hToolStderrGlob $$ Hg with ⟨⟨%fp, %hfp, Hstd, Htool⟩, -⟩
   wp_straight
   -- 1. `tool_init_stderr();`
-  wp_call Curl.Code.ToolStderr.tu.fns[0]! (tool_init_stderr_holds prog ext)
+  wp_call Curl.Code.All.Src__tool_stderr.tu.fns[0]! (tool_init_stderr_holds prog ext)
   isplitl [Hstd Htool]
   · isplitr; · ipureintro; rfl
     iexists fp; wp_post

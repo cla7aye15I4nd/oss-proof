@@ -77,6 +77,11 @@ srcDir = "proof"
 roots = ["Curl.Code.All"]
 
 [[lean_lib]]
+name = "CurlFull"
+srcDir = "proof"
+roots = ["CurlFull.All"]
+
+[[lean_lib]]
 name = "Mbedtls"
 srcDir = "proof"
 roots = ["Mbedtls.All"]

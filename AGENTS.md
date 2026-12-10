@@ -24,7 +24,7 @@ Operating manual for everyone who changes this repository — people and coding 
   - **Lean 4** (`tcb/`, `proof/`, `lakefile.toml`): Core IR, `CoreLoader`, operational semantics, `Libc`, Iris program logic, soundness proofs, `Curl` proofs, `cproof` test driver.
   - **Pure-`std` Rust** (`tcb/c2lean/`, `tools/`, empty `[dependencies]`): CLI (`oss-proof c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog`), zero warnings under `RUSTFLAGS="-D warnings"`, zero `#[allow(dead_code)]`, colocated `#[cfg(test)]`.
   - **C** (`tests/`): Target-language differential test inputs only.
-  - **`env/` (`env/Dockerfile`, `env/Dockerfile.dockerignore`, `env/patches/`)**: commit + patch reproducible build of static musl `curl` (`--target curl-bin`) and differential-test reference bundle (default `export`: pinned native binary, test servers, and Core-IR translated with `tcb/c2lean`); never an input of a proof build. Only the differential test's own git-ignored modules (`CurlAll`, `Mbedtls`, `Zlib`, `Libpsl`) are generated from the Core-IR it exports (`oss-proof diff --only projects --ir-root`).
+  - **`env/` (`env/Dockerfile`, `env/Dockerfile.dockerignore`, `env/patches/`)**: commit + patch reproducible build of static musl `curl` (`--target curl-bin`) and differential-test reference bundle (default `export`: pinned native binary, test servers, and Core-IR translated with `tcb/c2lean`). The checked-in `curl-core` + dependency Lean modules (`proof/Curl/Code/All/`, `proof/Mbedtls/`, `proof/Zlib/`, `proof/Libpsl/`) are regenerated from its exported Core-IR via `oss-proof diff --only projects --ir-root`; no proof build depends on running Docker.
   - **Forbidden:** Python scripts, shell wrappers, `Makefile`s, or external Rust crates.
 - **Exactly three Lean packages**, each pinned to a commit in `lakefile.toml` and `lake-manifest.json`: `iris-lean` `0e7603a8` (the `Iris` library), and the two it needs, `batteries` `b4b25a38` and `Qq` `ff055a2f`. Only the Iris-based logic (`proof/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` and proofs built on it) may import them; nothing inside `tcb/` ever does (`check-arch`). A pin is bumped deliberately, one bump per change, with the gate; no other package is added.
 - **Lean 4 conventions:** `lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true`. Use 2-space indent, `/-! ... -/` headers, `/-- ... -/` public docstrings, `private` helpers, explicit `namespace ... end`.
@@ -49,7 +49,8 @@ Operating manual for everyone who changes this repository — people and coding 
 | `proof/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Auto}` | The Iris program logic (0 TCB): `Semantics.step` as an Iris language, heaplet camera, weakest precondition rules, adequacy, `ContractSafety` assembly, and MetaM symbolic executor (`Auto`) | `Libc`, `Tests`, `Tool`, `Musl`, `Curl` |
 | `proof/Logic/Libc.lean` | Iris specifications of `Libc.call` externals; the only Iris-logic module that imports `Libc` (via `Logic.Soundness.LibcSound`) | `Tests`, `Tool`, `Musl`, `Curl` |
 | `proof/Musl/All/`, `proof/Musl/Glibc/` | Generated compiled musl C (`projects/musl/musl.cfg`) and glibc ABI bridge (`projects/musl/musl-glibc.cfg`); curl-core links `Musl.All` alone | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `proof/Curl/Code.lean`, `proof/Curl/Code/` | Public `c_contract` entry (`mainContract`) + mechanically generated `core_tu` `.lean` units | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `proof/Curl/Code.lean`, `proof/Curl/Code/All/` | Public `c_contract` entry (`mainContract`) + all 236 mechanically generated `curl-core` `core_tu` `.lean` units | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `proof/Mbedtls/`, `proof/Zlib/`, `proof/Libpsl/` | All mechanically generated `curl-core` library `core_tu` `.lean` units (`mbedTLS` 116, `zlib` 15, `libpsl` 2) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `proof/Curl/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
 | `proof/Curl/IrisProof[/…]` | Iris proofs: function specifications (`fnHolds`) and whole-program assembly (0 TCB; `check-tcb` audits every declaration) | `Tests`, `Tool` |
 | `proof/Curl/Contract.lean` | Front-door public contract overview and top-level `Curl.safety` theorem (0 TCB) | `Tests`, `Tool` |
@@ -115,7 +116,7 @@ When verification or testing uncovers a candidate bug in upstream `curl` (or a d
 - **Never rewrite pushed history** (no force push, no amend of a pushed commit).
 - **One logical change per commit**, with a message that says what changed and why, and gives the test numbers the change produced. A semantic change names the UB-STANDARD rows it touches.
 - **After pushing, look at CI** for that commit. A red run is yours to fix or revert before starting something else.
-- **Generated code** (`proof/Curl/Code/`, `proof/Musl/All/`, `proof/Musl/Glibc/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `proof/Curl/Code/All/`, `proof/Mbedtls/`, `proof/Zlib/` and `proof/Libpsl/` are git-ignored and regenerated in CI.
+- **Generated code** (`proof/Curl/Code/All/`, `proof/Mbedtls/`, `proof/Zlib/`, `proof/Libpsl/`, `proof/Musl/All/`, `proof/Musl/Glibc/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; only the glibc audit tier `proof/CurlFull/` is git-ignored and regenerated in CI.
 
 ---
 

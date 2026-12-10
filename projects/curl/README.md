@@ -58,8 +58,9 @@ The image is the **differential-test reference only**: no proof build reads from
 **Run curl's test suite on the model.** The model executes the Core-IR of the same sources the reference binary was built from: curl-core, with mbedTLS, zlib and libpsl as archives linked on demand, then `Musl.All`. No glibc bridge is linked.
 
 ```bash
-# 1. Lean modules from the image's Core-IR (all four directories are git-ignored):
+# 1. All 369 curl-core + library Lean modules are checked into `proof/`:
 #    proof/Curl/Code/All/, proof/Mbedtls/All/, proof/Zlib/All/, proof/Libpsl/All/
+#    (To regenerate them from a fresh `build/curl-core-musl/ir` export, run:)
 ./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
   --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
   --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
@@ -77,7 +78,7 @@ done
   --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
 ```
 
-`proof/Curl/Code/All/` holds either this configuration or curl-full (§2), whichever was generated last. `CPROOF_UB_TRACE=1` in the environment makes every run a diagnosis run: slower, and undefined behaviour is reported with the statement and call stack it was reached at instead of `reached ub`. `--exclude "<numbers>"` leaves tests out of a run.
+`proof/Curl/Code/All/` holds the checked-in `curl-core` musl translation (`curl-full` uses git-ignored `proof/CurlFull/All/`). `CPROOF_UB_TRACE=1` in the environment makes every run a diagnosis run: slower, and undefined behaviour is reported with the statement and call stack it was reached at instead of `reached ub`. `--exclude "<numbers>"` leaves tests out of a run.
 
 **Result of 2026-12-10** (host without stunnel; `--fuel 3000000000 --timeout 120`; tests 1 to 3500). The native reference binary runs 894 of the 1,791 tests (the others need protocols, a debug build or stunnel) and passes 893. The model runs the same 894 and passes 879:
 
@@ -126,13 +127,13 @@ cmake -S build/upstream/curl -B build/curl-full \
 cmake --build build/curl-full --target curl curlinfo servers generate-curl.1 curl-man curl-opts-man \
   curl-generate-curl-config.1 curl-generate-mk-ca-bundle.1 curl-generate-wcurl.1 -j 2
 
-# Translate into proof/Curl/Code/All/ (git-ignored) and compile the .olean bundle
+# Translate into proof/CurlFull/All/ (git-ignored) and compile the .olean bundle
 ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
-  env LEAN_NUM_THREADS=2 lake build CurlAll
+  env LEAN_NUM_THREADS=2 lake build CurlFull
 
 # Run curl's own test suite with the model standing in for the curl binary
-./tools/target/release/oss-proof diff-curl --module Curl.Code.All --lib Musl.Glibc --tests "1 to 20" --verbose
+./tools/target/release/oss-proof diff-curl --module CurlFull.All --lib Musl.Glibc --tests "1 to 20" --verbose
 ```
 
 CI (`.github/workflows/ci.yml`, job `curl-cli-diff`) runs the whole suite in 16 shards with `--fuel 3000000000`. It stays beside curl-core as the audit tier ([docs/PLAN.md](../../docs/PLAN.md) T5): it covers the protocols curl-core is built without.
@@ -162,4 +163,4 @@ c_contract "main" (argc : int, argv : char**) -> int
 
 Specifications of internal functions live in `proof/Curl/IrisProof/` and are not trusted (0 TCB).
 
-The five generated units the current proofs use (`ToolMain`, `ToolStderr`, `CurlxTimediff`, `CurlxStrcopy`, `CurlxDynbuf` under `proof/Curl/Code/`) belong to the curl-full configuration (`lean_existing_units` in `curl-full.cfg`), not to the curl-core image. The differential test of curl-core runs the image's translation of all 236 files and none of these five: `ToolMain` and `CurlxTimediff` are identical to it, `CurlxStrcopy` has the same function body, `ToolStderr` (both functions) and `CurlxDynbuf` (3 of 14 functions) differ (compared 2026-12-10). So "what runs is what is proved" does not hold for curl-core yet; regenerating the proof units from the reference image and re-proving them is part of Phase 4.
+All **236** `curl-core` units (plus **116** `mbedTLS`, **15** `zlib`, **2** `libpsl`, and **236** `musl` units) are checked directly into `proof/`, and the five currently proved units (`Src__tool_main`, `Src__tool_stderr`, `Lib__curlx__timediff`, `Lib__curlx__strcopy`, `Lib__curlx__dynbuf`) are imported directly from `proof/Curl/Code/All/` by `Curl.Code` and `Curl.IrisProof` — so execution (`diff-curl --module Curl.Code.All`) and formal proofs consume the exact same compiled `.olean` definitions.

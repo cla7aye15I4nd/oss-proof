@@ -1,11 +1,11 @@
 import Logic.Auto
-import Curl.Code.CurlxStrcopy
+import Curl.Code.All.Lib__curlx__strcopy
 
 /-!
 # `curl/lib/curlx/strcopy.c` on the Iris-based logic (`Curl.IrisProof.Strcopy`)
 
 Verifies `void curlx_strcopy(char *dest, size_t dsize, const char *src, size_t slen)` from
-`Curl.Code.CurlxStrcopy.tu` across all three paths (`slen < dsize`, `0 < dsize ≤ slen`, `dsize = 0`).
+`Curl.Code.All.Lib__curlx__strcopy.tu` across all three paths (`slen < dsize`, `0 < dsize ≤ slen`, `dsize = 0`).
 -/
 
 namespace Curl.IrisProof.Strcopy
@@ -13,7 +13,7 @@ namespace Curl.IrisProof.Strcopy
 open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic Logic.Soundness
 open Logic.Interface (AbsVal)
 open Logic.Interface.Libc (MemStrAxioms)
-open Curl.Code.CurlxStrcopy
+open Curl.Code.All.Lib__curlx__strcopy
 
 local stepindex Nat
 

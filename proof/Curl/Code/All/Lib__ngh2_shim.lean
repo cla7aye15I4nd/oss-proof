@@ -1,0 +1,14 @@
+import Core
+import CoreLoader
+
+/-!
+# Auto-translated Core-IR unit: `ngh2_shim.c` (`Curl.Code.All.Lib__ngh2_shim`)
+Generated mechanically by `oss-proof c2lean --core`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
+-/
+
+namespace Curl.Code.All.Lib__ngh2_shim
+
+core_tu tu r###"{"tuId":"ngh2_shim.c","cFile":"ngh2_shim.c","includes":["\"curl_setup.h\""],"tags":[],"globals":[],"extProtos":[],"constAsserts":[],"fns":[]}"###
+
+end Curl.Code.All.Lib__ngh2_shim

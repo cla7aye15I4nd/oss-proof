@@ -97,7 +97,7 @@ theorem safety (extraTUs : List TranslationUnit)
     refine ⟨{ sym := ⟨none, "tool_stderr"⟩, ty := filePtrTy, isConst := false }, ?_, rfl, rfl, rfl⟩
     apply List.mem_append_left; simp only [linkTUs, List.flatMap_append]
     apply List.mem_append_left; decide
-  refine ⟨⟨Curl.Code.ToolMain.tu.fns[1]!, fun _ _ _ => True,
+  refine ⟨⟨Curl.Code.All.Src__tool_main.tu.fns[1]!, fun _ _ _ => True,
     findFn?_append_left tus extraTUs _ _ rfl, rfl, rfl, rfl,
     fun _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial, ?_⟩⟩
   intro inst

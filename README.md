@@ -51,7 +51,7 @@ c_contract "main" (argc : int, argv : char**) -> int
 | **Default branch** | `main` (CI runs on `main`) |
 | **Semantics** | One total, executable `Semantics.step` + `Libc.call` ([tcb/Semantics/](tcb/Semantics/), [tcb/Libc/](tcb/Libc/)); asynchronous signals modelled; threads next |
 | **Trusted base (`tcb/`)**, measured by `lake test` | Kernel (`Core` + `Semantics` + `Spec`) **2,063 / 5,000 LOC** · C-to-IR translator (`tcb/c2lean`) **9,532 LOC** · libc/syscall model (`tcb/Libc`) **2,500 LOC** |
-| **libc** | **236** musl translation units (`proof/Musl/All/`) run as ordinary compiled C on the semantics (0 TCB) |
+| **Translated C codebase (0 TCB)** | All **605** `curl-core` translation units checked into `proof/`: `curl` (**236** in `proof/Curl/Code/All/`), `mbedTLS` (**116** in `proof/Mbedtls/All/`), `zlib` (**15** in `proof/Zlib/All/`), `libpsl` (**2** in `proof/Libpsl/All/`), `musl` (**236** in `proof/Musl/All/` + 3 glibc bridge units) |
 | **Program logic & Proofs** | Iris separation logic (`proof/Logic/`, 7,370 LOC, **990 declarations**) + `Curl.safety` (`proof/Curl/IrisProof/`, 1,353 LOC, **592 declarations**): **5 TUs / 18 functions** proved (`tool_main`, `tool_stderr`, `timediff`, `strcopy`, all 12 non-variadic `dynbuf` functions in ~260 proof lines), 4 unlinked `main` callees assumed; **0 `sorry`**, standard axioms only |
 | **Tests** | **84/84** Rust unit tests · **80/80** semantic litmus tests · **99/99** local C tests (`tests/*.c`) and **1,348** external corpus programs (**1,447 / 1,617** total) agreeing with Clang, **0 mismatches**, **0 missed UB** · `curl` test suite on curl-core (**893** pass, 16 known gaps, 8 CI shards) and `curl-full` (16 CI shards) |
 | **Next** | Scale Iris proofs across `curl-core` under a strict 1:1–1:2 proof-to-C LoC budget; add threads to `tcb/Semantics` (Phase 1); close the 16 curl-core test gaps and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5) |
@@ -79,7 +79,8 @@ C source ──► tcb/c2lean  (trusted: pure-std Rust Clang-AST → Core-IR tra
 | [`tcb/`](tcb/README.md) | **Trusted** | **All** trusted code in one directory: `Core/`, `CoreLoader/`, `Semantics/`, `Spec/`, `Libc/`, `c2lean/` |
 | [`env/`](env/) | Ref only | Reproducible commit+patch build environment: [`Dockerfile`](env/Dockerfile) (`--target curl-bin` & `export`), `Dockerfile.dockerignore`, and [`patches/musl-ub.patch`](env/patches/musl-ub.patch) |
 | [`proof/Curl/Contract.lean`](proof/Curl/Contract.lean) | 0 TCB | Front-door contract & top-level theorem `Curl.safety` |
-| [`proof/Curl/Code.lean`](proof/Curl/Code.lean), `Code/` | 0 TCB | Public `c_contract` entry & mechanically translated C translation units |
+| [`proof/Curl/Code.lean`](proof/Curl/Code.lean), [`Code/All/`](proof/Curl/Code/All/) | 0 TCB | Public `c_contract` entry & all **236** mechanically translated `curl-core` C translation units |
+| [`proof/Mbedtls/`](proof/Mbedtls/), [`Zlib/`](proof/Zlib/), [`Libpsl/`](proof/Libpsl/) | 0 TCB | All mechanically translated static dependencies of `curl-core`: `mbedTLS` (**116** TUs), `zlib` (**15** TUs), `libpsl` (**2** TUs) |
 | [`proof/Curl/IrisProof/`](proof/Curl/IrisProof/) | 0 TCB | Iris separation-logic function specifications (`fnHolds`) & proofs |
 | [`proof/Curl/NonVacuity.lean`](proof/Curl/NonVacuity.lean) | 0 TCB | Unconditional non-vacuity & precondition satisfiability witnesses |
 | [`proof/Curl/Math/`](proof/Curl/Math/) | 0 TCB | Pure mathematical models & invariants (0 imports from C/Semantics/Logic) |
@@ -142,17 +143,22 @@ Export the full reference bundle (static binary, test servers, and Core-IR for c
 docker build -f env/Dockerfile --output build/curl-core-musl .
 ```
 
-Generate and build the git-ignored differential-test modules, then run `curl`'s `runtests.pl` with `Semantics.step` + `Libc.call` standing in for the `curl` binary:
+All **369** Lean modules for `curl-core`, `mbedTLS`, `zlib`, and `libpsl` (plus **236** `musl` modules) are checked into `proof/` and built directly with `lake build`. To run `curl`'s `runtests.pl` with `Semantics.step` + `Libc.call` standing in for the `curl` binary:
 
 ```bash
-./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
-  --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
-  --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
 # Build Musl, cproof, CurlAll, Mbedtls, Zlib, Libpsl one at a time under the watchdog, then:
 ./tools/target/release/oss-proof diff-curl --module Curl.Code.All \
   --lib Mbedtls.All --lib Zlib.All --lib Libpsl.All \
   --curl-tests build/curl-core-musl/curl/tests --ref-curl build/curl-core-musl/bin/curl \
   --tests "1 to 19" --fuel 3000000000 --timeout 120 --verbose
+```
+
+To regenerate the checked-in Lean modules after updating pins or `tcb/c2lean`:
+
+```bash
+./tools/target/release/oss-proof diff --only projects --ir-root build/curl-core-musl/ir \
+  --project projects/curl/curl-core.cfg --project projects/mbedtls/mbedtls.cfg \
+  --project projects/zlib/zlib.cfg --project projects/libpsl/libpsl.cfg
 ```
 
 See [projects/curl/README.md](projects/curl/README.md) for the full curl-core results (**893** passing tests, 16 known gaps) and the `curl-full` audit tier.

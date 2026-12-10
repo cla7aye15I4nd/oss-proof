@@ -1,17 +1,17 @@
 import Logic.Auto
-import Curl.Code.ToolStderr
+import Curl.Code.All.Src__tool_stderr
 
 /-!
 # `curl/src/tool_stderr.c` on the Iris-based logic (`Curl.IrisProof.ToolStderr`)
 
-Verifies `void tool_init_stderr(void)` from `Curl.Code.ToolStderr.tu` on `Logic.Auto`.
+Verifies `void tool_init_stderr(void)` from `Curl.Code.All.Src__tool_stderr.tu` on `Logic.Auto`.
 -/
 
 namespace Curl.IrisProof.ToolStderr
 
 open Iris Iris.ProgramLogic Iris.BI Core Semantics Logic Logic.Soundness
 open Logic.Interface (AbsVal)
-open Curl.Code.ToolStderr
+open Curl.Code.All.Src__tool_stderr
 
 local stepindex Nat
 
