@@ -1,6 +1,19 @@
 # Working in `oss-proof` (`c-proof`)
 
-Agent & contributor operating manual. For current targets, live metrics, and the 4-phase roadmap (including musl-C TCB slimming & full-stack `curl`), see [docs/PLAN.md](docs/PLAN.md). For normative UB rules, see [docs/UB-STANDARD.md](docs/UB-STANDARD.md); for semantics/TCB architecture, see [docs/SEMANTICS.md](docs/SEMANTICS.md).
+Operating manual for everyone who changes this repository — people and coding agents alike.
+
+**Start here, in this order:**
+1. [README.md](README.md) — what the project is, how to build and run the gate.
+2. [docs/PLAN.md](docs/PLAN.md) — the target (the `curl` CLI, nothing else), current state, open soundness rows, and the roadmap. Work that is not on the roadmap needs a reason.
+3. This file — the rules below are binding.
+4. As needed: [docs/SEMANTICS.md](docs/SEMANTICS.md) (architecture, trusted base), [docs/UB-STANDARD.md](docs/UB-STANDARD.md) (normative UB rules), [projects/curl/README.md](projects/curl/README.md) (the curl builds).
+
+**The five things most often gotten wrong:**
+- running two builds at once, or a build outside the watchdog (§4);
+- changing a semantic rule without its UB-STANDARD row, soundness proof and test in the same change (§3);
+- hand-editing generated code under `lean/Projects/<P>/Code/` or `lean/Musl/All/` (§3);
+- committing files that belong to someone else's uncommitted work (§6);
+- leaving a document stale (§7).
 
 ---
 
@@ -78,4 +91,45 @@ RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml -
 When verification or testing uncovers a candidate bug in upstream `curl` (or a dependency):
 
 1. **Release-mode CLI-reproducible memory bugs only:** Genuine memory-safety issues only (OOB read/write, UAF, double/invalid free, stack overflow, uninit read, memory leak, or sanitizer-caught C UB), **directly reproducible via the `curl` CLI binary** (no synthetic internal harnesses) triggering **ASan / UBSan / LSan in Release mode** (`-O2 -DNDEBUG -fsanitize=address,undefined`, no `DEBUGBUILD`/`DEBUGASSERT`). If it does not reproduce this way, do **not** report or patch it.
-2. **Upstream patch format only (under `patch/`, no advisory markdown):** Follow upstream `CODE_STYLE.md` / `CONTRIBUTE.md` (for `curl`: 2-space indent, ≤ 79 cols, `/* ... */` comments, `area: short summary` subject, `git format-patch` format). Put the exact `curl ...` reproduce command and Release-mode sanitizer trace directly in the commit message; do not create new markdown advisory files.
+2. **Upstream patch format only (under `patches/`, no advisory markdown):** Follow upstream `CODE_STYLE.md` / `CONTRIBUTE.md` (for `curl`: 2-space indent, ≤ 79 cols, `/* ... */` comments, `area: short summary` subject, `git format-patch` format). Put the exact `curl ...` reproduce command and Release-mode sanitizer trace directly in the commit message; do not create new markdown advisory files.
+3. **Check the trigger before proposing a fix upstream:** read the callers and the inputs that reach the code. A fix with no reachable trigger (hardening only) is not sent upstream.
+
+---
+
+## 6. Branches, Commits & Landing Work
+
+- **`develop` is the default branch** and the only one CI runs on. The branch named `main` is an older code base with no common history; merging into it or replacing it is the owner's decision, not a routine step.
+- **Land gate-green work promptly.** When a change passes the gate of §4, commit it and push to `origin/develop` in the same session; do not let finished work sit uncommitted. A change that is not green is not pushed.
+- **Commit by explicit file list.** The working tree may contain another person's or agent's uncommitted or staged changes. Commit only the files you changed (`git commit -- <files>`); never `git add -A`, never `git commit -a`, never stash, reset or clean what you did not create.
+- **Never rewrite pushed history** (no force push, no amend of a pushed commit).
+- **One logical change per commit**, with a message that says what changed and why, and gives the test numbers the change produced. A semantic change names the UB-STANDARD rows it touches.
+- **After pushing, look at CI** for that commit. A red run is yours to fix or revert before starting something else.
+- **Generated code** (`lean/Projects/<P>/Code/`, `lean/Musl/All/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `lean/Projects/Curl/Code/All/` is git-ignored and regenerated in CI.
+
+---
+
+## 7. Documentation Is Part of the Change
+
+A change is not finished until the documents describe the repository as it now is. Update them in the same commit:
+
+| If you change… | Update |
+|---|---|
+| a rule of `Semantics.step` or `Libc.call` | the row in [docs/UB-STANDARD.md](docs/UB-STANDARD.md); the description in [docs/SEMANTICS.md](docs/SEMANTICS.md) §1 if the mechanism is new |
+| what is trusted, or a known gap between model and reality | the soundness ledger in [docs/PLAN.md](docs/PLAN.md) §4 (open, close or add a row) |
+| any trusted-base size, test count or proof count | [README.md](README.md) "Status", [docs/SEMANTICS.md](docs/SEMANTICS.md) §2–§3, [docs/PLAN.md](docs/PLAN.md) §2 — with numbers copied from the gate output, never estimated |
+| the target, a roadmap step, or a decision | [docs/PLAN.md](docs/PLAN.md) §1 and §5 (mark the step done, do not leave it reading as future work) |
+| a curl build, its pins, or how the differential test is run | [projects/curl/README.md](projects/curl/README.md), the comments in the `.cfg` and `Dockerfile`, and the commands in [README.md](README.md) |
+| the layer layout or an import rule | §2 of this file and `cproof check-arch` together |
+| a build or gate command | §4 of this file, [README.md](README.md), `.github/workflows/ci.yml` |
+| a rule people or agents must follow | this file |
+
+Writing rules for these documents: state what exists and was checked, with the date for numbers; mark anything unmeasured or planned as such; no advisory or design-note files outside `docs/` and `projects/<P>/`; every command in a document must be one that was actually run.
+
+---
+
+## 8. Working With Several Agents
+
+- **One build at a time across all agents** sharing a checkout. When more than one agent may build, every `lake` invocation takes a shared lock outside the watchdog (`flock <lockfile> oss-proof watchdog … -- lake build <target>`), and waiting on the lock is normal.
+- **Delegate with a complete brief:** the goal, what is already known and ruled out, the files to read, the hard rules of this file that apply, and what the report must contain. A delegated agent does not commit; the delegating session re-runs the gate and reads the diff before committing.
+- **Report facts:** what was run, the exact command, where the log is, and what failed or was skipped. "Verified by running" and "expected" are different statements and must be written as such.
+- **Scratch work stays outside the repository** (logs, probe scripts, experimental builds under the git-ignored `build/`). If `/tmp` is small on the machine, set `TMPDIR` to a directory with space before building.

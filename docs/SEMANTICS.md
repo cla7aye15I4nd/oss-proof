@@ -30,10 +30,10 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 `lake test` (`cproof check-tcb` and `cproof check-arch`) enforces the opaque import barrier, verifies `0 sorry` and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and audits all three TCB tiers:
 
-| Layer / Path | Trust Tier | Size (2026-12-10) | Responsibility |
+| Layer / Path | Trust Tier | Size (2026-12-09) | Responsibility |
 |---|---|---|---|
 | `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **2,063 / 5,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step` (incl. signal delivery), `ContractSafety` |
-| `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,270 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
+| `tools/src/c2lean/*.rs` | **Compiler TCB** | **8,286 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
 | `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **2,500 LOC** (10 files; `-77.6%` vs 11.2k) | Thin C11 allocators (`Alloc`), hot byte primitives (`MemStr`), C11 atomics/builtins, and Linux x86-64 syscalls |
 | `lean/Musl/All/*.lean` | Not trusted | 0 TCB (**235** `.olean` TUs) | Compiled musl C (`stdio`, `vfprintf`/`vfscanf`, `stdlib`, `string`, `math`, `regex`, `glob`, `time`, `inet_*`, POSIX wrappers) running directly on `Semantics.step` |
 | `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
@@ -45,10 +45,10 @@ How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on t
 
 ## 3. Verification & Differential Testing Gate
 
-| Command | Coverage | Verified Result (2026-12-10) |
+| Command | Coverage | Verified Result (2026-12-09) |
 |---|---|---|
-| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **56/56** Rust, **78/78** Litmus, **4/4** `.olean` fixtures, **79/79** local C, `0` warnings / `0` sorry |
+| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **58/58** Rust, **78/78** Litmus, **4/4** `.olean` fixtures, **79/79** local C, `0` warnings / `0` sorry |
 | `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,407 / 1,613** agree (**27.0 s**, `0` mismatches, `0` missed UB, 197 strict/unmodelled extra UB, 9 OOF) |
-| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over **236** `Curl.Code.All` + **97** `Musl.All` `.olean` TUs | Smoke (`30` tests): **30/30** in **14.7 s** (`0` UB, `0` OOF, `0` leaks, 236 MiB RSS); 16-shard CI matrix **17/17 green** |
+| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over **236** `Curl.Code.All` + **235** `Musl.All` `.olean` TUs (the `curl-full` configuration, see [projects/curl/README.md](../projects/curl/README.md)) | Smoke (`30` tests): **30/30** in **14.7 s** (`0` UB, `0` OOF, `0` leaks, 236 MiB RSS); 16-shard CI matrix **17/17 green** |
 
-See [PLAN.md](PLAN.md) §3 for the completed Phase 2 musl-C TCB slimming, Phase 3 full-stack dependency expansion, and Phase 4 compositional proof engine.
+The differential test does not yet run the proof object (curl-core: musl headers, mbedTLS, threaded resolver); moving it there is Phase 4 of [PLAN.md](PLAN.md) §5. What is trusted and which gaps are open is the soundness ledger, [PLAN.md](PLAN.md) §4.
