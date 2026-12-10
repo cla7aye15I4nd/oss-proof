@@ -93,13 +93,15 @@ theorem wpA_call_ext {dst? : Option String} {callee : Expr} {args : List Expr} {
         (by rw [hlenSA]; exact hlen) hmapA hcast
       obtain ⟨hnva, hsigTbl, hbody⟩ := hext
       obtain ⟨_, hall⟩ := hbody σ.g coerced argVals h F σ.m σ.os hmapC hP hop.1 hop.2.1
-      obtain ⟨rv, av, h', m', os', hout, hto, hpost, hc', hh', hsd, _, _⟩ :=
+      obtain ⟨rv, av, h', m', os', hout, hto, hpost, hc', hh', hsd, _, hroPres⟩ :=
         hall (ext o sym.name coerced σ.m σ.os) ⟨o, rfl⟩
       obtain ⟨env', hb⟩ := hdst av h' hpost
       obtain ⟨loc', hl', hbindEq⟩ := bindRet_sound hl hto hb
       refine ⟨_, ⟨σ.g, m', σ.os.sealSig (isSigExt sym.name) os'⟩, h', ?_,
-        ⟨hc', hh', noSig_sealSig hop.2.2 fun hs =>
-          hsigTbl hs coerced argVals h σ.m σ.os rv m' os' hmapC hP ⟨o, hout⟩ hop.2.2.1⟩,
+        ⟨hc', hh',
+          noSig_sealSig hop.2.2.1 fun hs =>
+            hsigTbl hs coerced argVals h σ.m σ.os rv m' os' hmapC hP ⟨o, hout⟩ hop.2.2.1.1,
+          fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hroPres b' bs hro⟩⟩,
         Nat.le_of_eq hsd.symm, av, env', loc', hb, hpost, rfl, hl'⟩
       rw [(stepStmt_call_ext_ok hevC hevA hnfn hco hnva hout).trans
         (hbindEq c (k ++ K) rest σ.g m' _)]

@@ -26,19 +26,19 @@ structure ForwardDiffCase where
 
 def allCases : List ForwardDiffCase :=
   [ { name := "01_bitfields_signed_bool_crossbyte"
-      cFile := "tests/sem-diff/01_bitfields_signed_bool_crossbyte.c"
+      cFile := "tests/01_bitfields_signed_bool_crossbyte.c"
       tuDecl := `Tests.SemDiff.C_01_bitfields_signed_bool_crossbyte.tu
       expectUB := false, expectedExit? := some 42 }
   , { name := "10_global_init_and_local_static"
-      cFile := "tests/sem-diff/10_global_init_and_local_static.c"
+      cFile := "tests/10_global_init_and_local_static.c"
       tuDecl := `Tests.SemDiff.C_10_global_init_and_local_static.tu
       expectUB := false, expectedExit? := some 61 }
   , { name := "20_cerberus_int128_arith_switch"
-      cFile := "tests/sem-diff/20_cerberus_int128_arith_switch.c"
+      cFile := "tests/20_cerberus_int128_arith_switch.c"
       tuDecl := `Tests.SemDiff.C_20_cerberus_int128_arith_switch.tu
       expectUB := false, expectedExit? := some 0 }
   , { name := "30_audit_global_anon_union_narrow_ovf_and_int128"
-      cFile := "tests/sem-diff/30_audit_global_anon_union_narrow_ovf_and_int128.c"
+      cFile := "tests/30_audit_global_anon_union_narrow_ovf_and_int128.c"
       tuDecl := `Tests.SemDiff.C_30_audit_global_anon_union_narrow_ovf_and_int128.tu
       expectUB := false, expectedExit? := some 0 } ]
 

@@ -196,16 +196,18 @@ def ownFrag (h : Heaplet) : IProp GF := fragAt (CGS.γ (GF := GF)) h
 def frameTok : IProp GF := fragAt (CGS.γf (GF := GF)) (Heaplet.ofStackFuel 1)
 
 /-- State interpretation: some heaplet holds in the machine state, no signal handler is
-installed or running, and the frames counted under `γf` are on the stack. -/
-def stInterp (σ : CState) : IProp GF :=
+installed or running, the frames counted under `γf` are on the stack, and every string literal
+of `prog` is live in `σ.m.strPool`. -/
+def stInterp {prog : Program} (σ : CState prog) : IProp GF :=
   iprop(∃ H D : Heaplet, ownAuth H ∗ authAt (CGS.γf (GF := GF)) D ∗
-    ⌜Heaplet.Holds σ.g σ.m H ∧ NoSig σ.os ∧ D.stackFuel ≤ σ.m.stackDepth⌝)
+    ⌜Heaplet.Holds σ.g σ.m H ∧ NoSig σ.os ∧ D.stackFuel ≤ σ.m.stackDepth ∧
+      Eval.StaticInitOk prog σ.m⌝)
 
 /-- An assertion of the first-order logic (`Heaplet → Prop`) as an Iris proposition. -/
 def lift (P : Heaplet → Prop) : IProp GF :=
   iprop(∃ h : Heaplet, ⌜P h⌝ ∗ ownFrag h)
 
-instance cStateInterp : StateInterp CState Unit GF where
+instance cStateInterp {prog : Program} : StateInterp (CState prog) Unit GF where
   stateInterp σ _ _ _ := stInterp σ
 
 @[reducible] instance cIris {prog : Program} {ext : ExtFn} : IrisGS_gen hlc (CExpr prog ext) GF where
@@ -215,16 +217,33 @@ instance cStateInterp : StateInterp CState Unit GF where
   stateInterp_mono σ ns obs nt := by
     iintro $
 
-theorem stateInterp_eq (σ : CState) (ns : Nat) (obs : List Unit) (nt : Nat) :
+theorem stateInterp_eq {prog : Program} (σ : CState prog) (ns : Nat) (obs : List Unit) (nt : Nat) :
     stateInterp (GF := GF) σ ns obs nt = stInterp σ := rfl
 
-theorem stInterp_noSig (σ : CState) :
+theorem stInterp_noSig {prog : Program} (σ : CState prog) :
     stInterp (GF := GF) σ ⊢ iprop(⌜NoSig σ.os⌝ ∗ stInterp σ) := by
   unfold stInterp
   iintro ⟨%H, %D, Ha, Hd, %h⟩
   isplitr
   · ipureintro; exact h.2.1
   · iexists H, D; iframe; ipureintro; exact h
+
+/-- Mint ownership of a read-only string literal `bs ∈ Core.collectProgStrs prog` directly from
+the state interpretation (via `StaticInitOk` and `Heaplet.holds_add_roStr`). -/
+theorem stInterp_alloc_roStr {prog : Program} (bs : List UInt8)
+    (hbs : bs ∈ Core.collectProgStrs prog) (σ : CState prog) :
+    stInterp (GF := GF) σ ⊢
+      iprop(|==> ∃ b : Nat, ownFrag (Heaplet.ofRoStr b bs) ∗ stInterp σ) := by
+  unfold stInterp ownAuth ownFrag
+  iintro ⟨%H, %D, Ha, Hd, %hσ⟩
+  obtain ⟨b, hro⟩ := hσ.2.2.2 bs hbs
+  obtain ⟨hc, hholds'⟩ := Heaplet.holds_add_roStr hσ.1 hro
+  imod at_alloc _ H (Heaplet.ofRoStr b bs) hc $$ Ha with ⟨Ha, Hf⟩
+  imodintro
+  iexists b
+  isplitl [Hf]; · iexact Hf
+  iexists (Heaplet.op (Heaplet.ofRoStr b bs) H), D
+  iframe; ipureintro; exact ⟨hholds', hσ.2.1, hσ.2.2.1, hσ.2.2.2⟩
 
 /-! ## Fragments -/
 
@@ -273,15 +292,16 @@ theorem lift_pure {P : Heaplet → Prop} {φ : Prop} (h : ∀ x, P x → φ) :
 /-! ## Using the state interpretation -/
 
 /-- What a rule learns about the state `σ` from the owned fragment `h` and its frame `F`. -/
-def Opened (σ : CState) (h F : Heaplet) : Prop :=
-  Heaplet.compat h F ∧ Heaplet.Holds σ.g σ.m (Heaplet.op h F) ∧ NoSig σ.os
+def Opened {prog : Program} (σ : CState prog) (h F : Heaplet) : Prop :=
+  Heaplet.compat h F ∧ Heaplet.Holds σ.g σ.m (Heaplet.op h F) ∧ NoSig σ.os ∧
+    Eval.StaticInitOk prog σ.m
 
 /-- **A step at constant stack depth.** The fragment `h` holds in `σ` with a frame `F`; the state
 interpretation is re-established for any `σ'` and `h'` that hold with the same frame. -/
-theorem stInterp_open (σ : CState) (h : Heaplet) :
+theorem stInterp_open {prog : Program} (σ : CState prog) (h : Heaplet) :
     iprop(stInterp (GF := GF) σ ∗ ownFrag h) ⊢
       iprop(∃ F : Heaplet, ⌜Opened σ h F⌝ ∗
-        (∀ (σ' : CState) (h' : Heaplet),
+        (∀ (σ' : CState prog) (h' : Heaplet),
           ⌜Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h'))) := by
   unfold stInterp ownAuth ownFrag
@@ -290,18 +310,18 @@ theorem stInterp_open (σ : CState) (h : Heaplet) :
   obtain ⟨hc, rfl⟩ := hF
   iexists F
   isplitr
-  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1⟩
+  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩
   iintro %σ' %h' %hσ'
   imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
   imodintro
   iframe
-  ipureintro; exact ⟨hσ'.1.2.1, hσ'.1.2.2, Nat.le_trans hσ.2.2 hσ'.2⟩
+  ipureintro; exact ⟨hσ'.1.2.1, hσ'.1.2.2.1, Nat.le_trans hσ.2.2.1 hσ'.2, hσ'.1.2.2.2⟩
 
 /-- **A step that pushes a frame**: as `stInterp_open`, and a `frameTok` is minted. -/
-theorem stInterp_push (σ : CState) (h : Heaplet) :
+theorem stInterp_push {prog : Program} (σ : CState prog) (h : Heaplet) :
     iprop(stInterp (GF := GF) σ ∗ ownFrag h) ⊢
       iprop(∃ F : Heaplet, ⌜Opened σ h F⌝ ∗
-        (∀ (σ' : CState) (h' : Heaplet),
+        (∀ (σ' : CState prog) (h' : Heaplet),
           ⌜Opened σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h' ∗ frameTok))) := by
   unfold stInterp ownAuth ownFrag frameTok
@@ -310,25 +330,25 @@ theorem stInterp_push (σ : CState) (h : Heaplet) :
   obtain ⟨hc, rfl⟩ := hF
   iexists F
   isplitr
-  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1⟩
+  · ipureintro; exact ⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩
   iintro %σ' %h' %hσ'
   imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
   imod at_alloc _ D (Heaplet.ofStackFuel 1) (compat_ofStackFuel_left 1 D) $$ Hd with ⟨Hd, Ht⟩
   imodintro
   iframe
   ipureintro
-  refine ⟨hσ'.1.2.1, hσ'.1.2.2, ?_⟩
-  have h1 := hσ.2.2
+  refine ⟨hσ'.1.2.1, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
+  have h1 := hσ.2.2.1
   have h2 := hσ'.2
   simp only [Heaplet.op, Heaplet.ofStackFuel, Heaplet.empty]
   omega
 
 /-- **A step that pops a frame**: `frameTok` shows that the stack depth is positive, and is
 consumed. -/
-theorem stInterp_pop (σ : CState) (h : Heaplet) :
+theorem stInterp_pop {prog : Program} (σ : CState prog) (h : Heaplet) :
     iprop(stInterp (GF := GF) σ ∗ ownFrag h ∗ frameTok) ⊢
       iprop(∃ F : Heaplet, ⌜Opened σ h F ∧ 0 < σ.m.stackDepth⌝ ∗
-        (∀ (σ' : CState) (h' : Heaplet),
+        (∀ (σ' : CState prog) (h' : Heaplet),
           ⌜Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1⌝ -∗
           |==> (stInterp σ' ∗ ownFrag h'))) := by
   unfold stInterp ownAuth ownFrag frameTok
@@ -339,18 +359,18 @@ theorem stInterp_pop (σ : CState) (h : Heaplet) :
   obtain ⟨_, rfl⟩ := hE
   have hD : (Heaplet.op (Heaplet.ofStackFuel 1) E).stackFuel = 1 + E.stackFuel := by
     simp only [Heaplet.op, Heaplet.ofStackFuel, Heaplet.empty]
-  have hpos := hσ.2.2
+  have hpos := hσ.2.2.1
   rw [hD] at hpos
   iexists F
   isplitr
-  · ipureintro; exact ⟨⟨hc, hσ.1, hσ.2.1⟩, by omega⟩
+  · ipureintro; exact ⟨⟨hc, hσ.1, hσ.2.1, hσ.2.2.2⟩, by omega⟩
   iintro %σ' %h' %hσ'
   imod Hupd $$ %h' %hσ'.1.1 with ⟨Ha, Hf⟩
   imod Hdupd $$ %Heaplet.empty %(Heaplet.compat_emp_left E) with ⟨Hd, -⟩
   imodintro
   iframe
   ipureintro
-  refine ⟨hσ'.1.2.1, hσ'.1.2.2, ?_⟩
+  refine ⟨hσ'.1.2.1, hσ'.1.2.2.1, ?_, hσ'.1.2.2.2⟩
   have h2 := hσ'.2
   rw [Heaplet.op_emp_left]
   omega

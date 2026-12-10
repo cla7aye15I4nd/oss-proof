@@ -27,8 +27,9 @@ private theorem sizeofTy_unqual (tags : TypeEnv) :
   | .unionTy _ => rfl
 
 /-- A typed read does not depend on the qualifiers of the type. -/
-theorem readsTyped_unqual {tags : TypeEnv} {b : Nat} {off : Int} {ty fty : CTy} {v : AbsVal}
-    {σ : CState} (hty : ty.unqual = fty.unqual) (h : ReadsTyped tags b off fty v σ) :
+theorem readsTyped_unqual {prog : Program} {tags : TypeEnv} {b : Nat} {off : Int} {ty fty : CTy}
+    {v : AbsVal} {σ : CState prog} (hty : ty.unqual = fty.unqual)
+    (h : ReadsTyped tags b off fty v σ) :
     ReadsTyped tags b off ty v σ := by
   intro so sub hso hlo hhi hlive
   obtain ⟨sv, hr, ht⟩ := h so sub hso hlo (by rw [← hty]; exact hhi) hlive

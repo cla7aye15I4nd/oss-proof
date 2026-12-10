@@ -1,0 +1,53 @@
+import Curl.IrisProof
+
+/-!
+# Top-Level Verification Contract & Safety Theorem for `curl` (`Curl.Contract`)
+
+**Start here to audit what has been proved about the `curl` CLI.**
+
+1. **Public entry contract** (`Curl.Code.mainContract`, defined in `lean/Curl/Code.lean`):
+   ```lean
+   c_contract "main" (argc : int, argv : char**) -> int
+     requires argc >= 0 && posix_argv(argc, argv)
+     ensures  no_ub
+   ```
+   Expanded against `TCB/Spec/ContractSafety.lean`, this states that starting from any fresh
+   process image with valid `argc ≥ 0` and NUL-terminated `argv[0..argc-1]` + `argv[argc] = NULL`,
+   no execution of `main` under `Semantics.step` + `Libc.call` ever reaches undefined behavior
+   (no OOB access, no UAF, no uninit read, no signed overflow, no invalid free, no stack overflow).
+
+2. **Verified C translation units** (`Curl.Code.tus`, mechanically translated by `TCB/c2lean/`):
+   - `src/tool_main.c` (`main`, `main_checkfds`)
+   - `src/tool_stderr.c` (`tool_init_stderr`)
+   - `lib/curlx/timediff.c` (`curlx_mstotv`, `curlx_tvtoms`)
+   - `lib/curlx/strcopy.c` (`curlx_strcopy`)
+   - `lib/curlx/dynbuf.c` (all 12 non-variadic functions)
+
+3. **Remaining unlinked assumptions** (`ToolMainInternalDeps` in `Curl.safety`):
+   `errorf`, `globalconf_init`, `operate`, `globalconf_free` — discharged bottom-up as additional
+   `curl` translation units are verified.
+
+4. **Non-vacuity witnesses** live in `lean/Curl/NonVacuity.lean` (`Curl.NonVacuity.safety_nonvacuous`,
+   `Curl.NonVacuity.contract_pre_satisfiable`).
+-/
+
+namespace Curl
+
+open Iris Iris.ProgramLogic Core Semantics Spec Logic Curl.IrisProof Curl.IrisProof.ToolMain
+
+/-- **Top-level whole-program safety theorem for `curl`.**
+Discharges `main`, `main_checkfds`, `tool_init_stderr`, `fcntl`, `open`, and `signal`
+unconditionally against `TCB/Semantics` + `TCB/Libc`, parameterized only over any continuation
+`extraTUs` supplying the remaining 4 internal callees (`errorf`, `globalconf_init`, `operate`,
+`globalconf_free`). -/
+theorem safety (extraTUs : List TranslationUnit)
+    (hExtFcntl : (linkTUs extraTUs).findFn? ⟨none, "fcntl"⟩ = none)
+    (hExtOpen : (linkTUs extraTUs).findFn? ⟨none, "open"⟩ = none)
+    (hExtSignal : (linkTUs extraTUs).findFn? ⟨none, "signal"⟩ = none)
+    (hNoStderr : extraTUs.all (fun t => t.globals.all (fun g => g.sym != ⟨none, "stderr"⟩)) = true)
+    (deps : ∀ [CGS HasLC.hasLC cFunctors],
+      ToolMainInternalDeps (GF := cFunctors) (linkTUs (Curl.Code.tus ++ extraTUs)) Libc.call) :
+    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts Libc.call 64 :=
+  Curl.IrisProof.safety extraTUs hExtFcntl hExtOpen hExtSignal hNoStderr deps
+
+end Curl

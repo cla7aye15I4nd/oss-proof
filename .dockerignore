@@ -1,0 +1,11 @@
+# Build context for root Dockerfile: only what the image copies in.
+*
+!lakefile.toml
+!TCB/c2lean
+!tools/Cargo.toml
+!tools/src
+!projects/musl/musl-ub.patch
+!projects/curl/curl-core.cfg
+!projects/mbedtls/mbedtls.cfg
+!projects/zlib/zlib.cfg
+!projects/libpsl/libpsl.cfg

@@ -33,8 +33,9 @@ inductive CExpr (prog : Program) (ext : ExtFn) where
   | exit (code : Int)
   | ub
 
-/-- The state shared by all threads. -/
-structure CState where
+/-- The state shared by all threads (indexed by `prog` so the state interpretation tracks
+`StaticInitOk prog m`). -/
+structure CState (prog : Program) where
   g : GlobalAddrEnv
   m : Mem
   os : OSState
@@ -42,26 +43,26 @@ structure CState where
 variable {prog : Program} {ext : ExtFn}
 
 /-- The `RunState` a thread and a shared state stand for. -/
-def toRun : CExpr prog ext → CState → RunState
+def toRun : CExpr prog ext → CState prog → RunState
   | .run s fs, σ => .running s fs σ.g σ.m σ.os
   | .ret v, σ => .returned v σ.m σ.os
   | .exit c, σ => .exited c σ.m σ.os
   | .ub, _ => .ub
 
 /-- The thread and shared state of a `RunState`; a finished run keeps the globals of `σ`. -/
-def ofRun (σ : CState) : RunState → CExpr prog ext × CState
+def ofRun (σ : CState prog) : RunState → CExpr prog ext × CState prog
   | .running s fs g m os => (.run s fs, ⟨g, m, os⟩)
   | .returned v m os => (.ret v, ⟨σ.g, m, os⟩)
   | .exited c m os => (.exit c, ⟨σ.g, m, os⟩)
   | .ub => (.ub, σ)
 
-theorem toRun_ofRun (σ : CState) (s : RunState) :
+theorem toRun_ofRun (σ : CState prog) (s : RunState) :
     toRun (ofRun (prog := prog) (ext := ext) σ s).1 (ofRun (prog := prog) (ext := ext) σ s).2 = s := by
   cases s <;> rfl
 
 /-- One primitive step: a running thread takes one `Semantics.step` under some oracle. -/
 def cPrimStep (prog : Program) (ext : ExtFn) :
-    CExpr prog ext × CState → List Unit → CExpr prog ext × CState × List (CExpr prog ext) → Prop :=
+    CExpr prog ext × CState prog → List Unit → CExpr prog ext × CState prog × List (CExpr prog ext) → Prop :=
   fun c obs c' => obs = [] ∧ c'.2.2 = [] ∧ ∃ s fs o, c.1 = .run s fs ∧
     ofRun c.2 (step prog ext o (.running s fs c.2.g c.2.m c.2.os)) = (c'.1, c'.2.1)
 
@@ -76,7 +77,7 @@ def cOfVal : CVal → CExpr prog ext
   | .ret v => .ret v
   | .exit c => .exit c
 
-instance cLang : Language (CExpr prog ext) CState Unit CVal where
+instance cLang : Language (CExpr prog ext) (CState prog) Unit CVal where
   primStep := cPrimStep prog ext
   toVal := cToVal
   ofVal := cOfVal
@@ -87,17 +88,17 @@ instance cLang : Language (CExpr prog ext) CState Unit CVal where
     obtain ⟨_, _, s, fs, o, he, _⟩ := h
     cases he; rfl
 
-theorem primStep_iff {e : CExpr prog ext} {σ : CState} {obs e' σ' efs} :
+theorem primStep_iff {e : CExpr prog ext} {σ : CState prog} {obs e' σ' efs} :
     PrimStep.primStep (e, σ) obs (e', σ', efs) ↔
       obs = [] ∧ efs = [] ∧ ∃ s fs o, e = .run s fs ∧
         ofRun σ (step prog ext o (.running s fs σ.g σ.m σ.os)) = (e', σ') := Iff.rfl
 
 /-- A running thread can always step (`step` is total); only `ub` is stuck. -/
-theorem run_reducible (s : Stmt) (fs : List Frame) (σ : CState) :
+theorem run_reducible (s : Stmt) (fs : List Frame) (σ : CState prog) :
     PrimStep.Reducible ((CExpr.run s fs : CExpr prog ext), σ) :=
   ⟨[], _, _, [], rfl, rfl, s, fs, {}, rfl, rfl⟩
 
-theorem ub_not_notStuck (σ : CState) :
+theorem ub_not_notStuck (σ : CState prog) :
     ¬ PrimStep.NotStuck ((CExpr.ub : CExpr prog ext), σ) := by
   rintro (h | ⟨_, _, _, _, _, _, s, fs, o, he, _⟩)
   · cases h

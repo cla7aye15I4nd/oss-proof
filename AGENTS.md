@@ -6,12 +6,13 @@ Operating manual for everyone who changes this repository — people and coding 
 1. [README.md](README.md) — what the project is, how to build and run the gate.
 2. [docs/PLAN.md](docs/PLAN.md) — the target (the `curl` CLI, nothing else), current state, open soundness rows, and the roadmap. Work that is not on the roadmap needs a reason.
 3. This file — the rules below are binding.
-4. As needed: [docs/SEMANTICS.md](docs/SEMANTICS.md) (architecture, trusted base), [docs/UB-STANDARD.md](docs/UB-STANDARD.md) (normative UB rules), [projects/curl/README.md](projects/curl/README.md) (the curl builds).
+4. As needed: [TCB/README.md](TCB/README.md) (trusted base), [docs/SEMANTICS.md](docs/SEMANTICS.md) (architecture), [docs/UB-STANDARD.md](docs/UB-STANDARD.md) (normative UB rules), [projects/curl/README.md](projects/curl/README.md) (the curl builds).
 
-**The five things most often gotten wrong:**
+**The six things most often gotten wrong:**
 - running two builds at once, or a build outside the watchdog (§4);
+- writing verbose proofs (> 2× C LoC) instead of strengthening `lean/Logic/` (§3);
 - changing a semantic rule without its UB-STANDARD row, soundness proof and test in the same change (§3);
-- hand-editing generated code under `lean/Projects/<P>/Code/` or `lean/Musl/` (§3);
+- hand-editing generated code under `lean/Curl/Code/` or `lean/Musl/` (§3);
 - committing files that belong to someone else's uncommitted work (§6);
 - leaving a document stale (§7).
 
@@ -20,12 +21,12 @@ Operating manual for everyone who changes this repository — people and coding 
 ## 1. Strict Language & Style Standards
 
 - **Two languages only (zero glue):**
-  - **Lean 4** (`lean/`, `lakefile.toml`): Core IR, `CoreLoader`, operational semantics, `Libc`, opaque program logic, soundness proofs, project proofs, `cproof` test driver.
-  - **Pure-`std` Rust** (`tools/`, empty `[dependencies]`): CLI (`oss-proof c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog`), zero warnings under `RUSTFLAGS="-D warnings"`, zero `#[allow(dead_code)]`, colocated `#[cfg(test)]`.
-  - **C** (`tests/sem-diff/`): Target-language differential test inputs only.
-  - **`projects/<P>/Dockerfile`**: differential-test reference build only (pinned native binary, its test servers, and the Core-IR of its sources translated with the repository's own `c2lean`); never an input of a proof build. Only the differential test's own git-ignored modules (`CurlAll`, `Mbedtls`, `Zlib`, `Libpsl`) are generated from the Core-IR it exports (`oss-proof diff --only projects --ir-root`).
+  - **Lean 4** (`TCB/`, `lean/`, `lakefile.toml`): Core IR, `CoreLoader`, operational semantics, `Libc`, Iris program logic, soundness proofs, `Curl` proofs, `cproof` test driver.
+  - **Pure-`std` Rust** (`TCB/c2lean/`, `tools/`, empty `[dependencies]`): CLI (`oss-proof c2lean`, `diff`, `diff-curl`, `footprint`, `watchdog`), zero warnings under `RUSTFLAGS="-D warnings"`, zero `#[allow(dead_code)]`, colocated `#[cfg(test)]`.
+  - **C** (`tests/`): Target-language differential test inputs only.
+  - **Root `Dockerfile`**: commit + patch reproducible build of static musl `curl` (`--target curl-bin`) and differential-test reference bundle (default `export`: pinned native binary, test servers, and Core-IR translated with `TCB/c2lean`); never an input of a proof build. Only the differential test's own git-ignored modules (`CurlAll`, `Mbedtls`, `Zlib`, `Libpsl`) are generated from the Core-IR it exports (`oss-proof diff --only projects --ir-root`).
   - **Forbidden:** Python scripts, shell wrappers, `Makefile`s, or external Rust crates.
-- **Exactly three Lean packages**, each pinned to a commit in `lakefile.toml` and `lake-manifest.json`: `iris-lean` `0e7603a8` (the `Iris` library), and the two it needs, `batteries` `b4b25a38` and `Qq` `ff055a2f`. Only the Iris-based logic (`lean/Logic/{Lang,Heap,WP,Adequacy}` and what is built on it) may import them; no trusted layer does (`check-arch`). A pin is bumped deliberately, one bump per change, with the gate; no other package is added.
+- **Exactly three Lean packages**, each pinned to a commit in `lakefile.toml` and `lake-manifest.json`: `iris-lean` `0e7603a8` (the `Iris` library), and the two it needs, `batteries` `b4b25a38` and `Qq` `ff055a2f`. Only the Iris-based logic (`lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}` and proofs built on it) may import them; nothing inside `TCB/` ever does (`check-arch`). A pin is bumped deliberately, one bump per change, with the gate; no other package is added.
 - **Lean 4 conventions:** `lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true`. Use 2-space indent, `/-! ... -/` headers, `/-- ... -/` public docstrings, `private` helpers, explicit `namespace ... end`.
 - **Mandatory invariants:** **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **Kernel TCB ≤ 5,000 LOC**, **0 dead code**, never touch untracked user files, never rewrite pushed git history.
 
@@ -33,58 +34,63 @@ Operating manual for everyone who changes this repository — people and coding 
 
 ## 2. Repository Map & Enforced Opaque Barrier (`lake test`)
 
-`lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG. "Packages" in the last column means the three Lean packages of §1 (`Iris`, `Batteries`, `Qq`); "Iris logic" means `Logic.{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}`:
+**All trusted code lives under `TCB/`.** Everything outside `TCB/` is **0 TCB**. `lake test` (`cproof check-arch`) mechanically audits the `.olean` import DAG. "Packages" means `Iris`, `Batteries`, `Qq`; "Iris logic" means `Logic.{Notation,Lang,Heap,WP,Adequacy,Contract,Libc,Auto}`:
 
 | Layer / Path | Role | Forbidden Transitive Imports |
 |---|---|---|
-| `lean/Core/` | LP64 types, `Core.IR`, public contracts, TU linking (**Kernel TCB**) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/CoreLoader/` | Single-source-of-truth `.olean` loader (`core_tu` builder + `exprToTU` extractor shared by proofs & `diff-curl`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/Semantics/` | Pure C2y total `Semantics.step` + `Oracle` (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/Libc/` | Executable C11/POSIX/glibc model `Libc.call` (**Libc TCB**) | `Tests`, `Logic`, `Spec`, packages |
-| `lean/Spec/` | Unified `ContractSafety` definition (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, packages |
-| `lean/Logic/Interface/` | Opaque separation logic, `WPRules`, `LibcAxioms`, pure-math `VCGen` (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
-| `lean/Logic/Soundness/` | Only bridge between `Semantics`/`Libc` and `Logic/Interface` + `Spec` (`StepRel`/`LibcRel` + `Adequacy`) | `Tests`, `Tool`, Iris logic, packages |
-| `lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Auto}` | The program logic on Iris (0 TCB; replaces the two rows above when it reaches parity, [docs/PLAN.md](docs/PLAN.md) §5 Phase 2): `Semantics.step` as an Iris language, the heaplet camera over `Logic.Soundness.Heaplet`, weakest precondition and rules for every external model, adequacy, assembly into `Spec.ContractSafety`, and the symbolic executor (`Auto`). May import `Core`, `Semantics`, `Spec`, `Logic.Interface`, `Logic.Soundness` (not `LibcSound`) and the packages | `Libc`, `Tests`, `Tool`, `Musl`, projects |
-| `lean/Logic/Libc.lean` | The descriptions of `Libc.call` in the form the external-call rule takes; the only module of the Iris logic that imports `Libc` (through `Logic.Soundness.LibcSound`) | `Tests`, `Tool`, `Musl`, projects |
-| `lean/Projects/<P>/Code/` | Mechanically generated `core_tu` `.lean` units + public contract(s) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/Musl/All/`, `lean/Musl/Glibc/` | Generated units of the compiled musl (`projects/musl/musl.cfg`) and of the glibc ABI bridge searched before it for programs translated against glibc headers (`projects/musl/musl-glibc.cfg`); curl-core links `Musl.All` alone | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/Projects/<P>/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
-| `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
-| `lean/Projects/<P>/IrisProof[/…]` | Proofs on the Iris logic: function specifications (`fnHolds`) and their assembly into `Spec.ContractSafety` (0 TCB; `check-tcb` audits every declaration). Today `DemoCli` (the final theorem) and `Curl` (four `dynbuf` functions) | `Tests`, `Tool` |
-| `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
-| `lean/Tool/`, `lean/Tests/` | `cproof` CLI, `Tests.Run`, `Tests.IoOracle` (loops over `Semantics.step` + `Libc.call`, 0 semantic rules), Litmus, `SemDiff` | *(Non-TCB)* |
-| `tools/` | Pure-`std` Rust CLI (`tools/src/c2lean/` audited in `[check-tcb]` as **Compiler TCB**) | *(Standalone CLI)* |
+| `TCB/Core/` | LP64 types, `Core.IR`, public contracts, TU linking (**Kernel TCB**) + zero-TCB `Core.Notation` contract sugar | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `TCB/CoreLoader/` | Single-source-of-truth `.olean` loader (`core_tu` builder + `exprToTU` extractor shared by proofs & `diff-curl`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `TCB/Semantics/` | Pure C2y total `Semantics.step` + `Oracle` (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `TCB/Libc/` | Executable C11/POSIX/glibc model `Libc.call` (**Libc TCB**) | `Tests`, `Logic`, `Spec`, packages |
+| `TCB/Spec/` | Unified `ContractSafety` definition (**Kernel TCB**) | `Libc`, `Tests`, `Logic`, packages |
+| `TCB/c2lean/` | Pure-`std` Rust Clang-AST → Core-IR compiler (**Compiler TCB**, linked by `tools/src/main.rs`) | *(Standalone Rust)* |
+| `lean/Logic/Interface/` | Shared abstract values, pure evaluator, `@[c_vc]` lemmas & separation algebra base (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec`, Iris logic, packages |
+| `lean/Logic/Soundness/` | Bridge between `Semantics`/`Libc` and heaplet model (`Heaplet`, `StepRel`, `LibcRel`, `LibcSound`) | `Tests`, `Tool`, Iris logic, packages |
+| `lean/Logic/{Notation,Lang,Heap,WP,Adequacy,Contract,Auto}` | The Iris program logic (0 TCB): `Semantics.step` as an Iris language, heaplet camera, weakest precondition rules, adequacy, `ContractSafety` assembly, and MetaM symbolic executor (`Auto`) | `Libc`, `Tests`, `Tool`, `Musl`, `Curl` |
+| `lean/Logic/Libc.lean` | Iris specifications of `Libc.call` externals; the only Iris-logic module that imports `Libc` (via `Logic.Soundness.LibcSound`) | `Tests`, `Tool`, `Musl`, `Curl` |
+| `lean/Musl/All/`, `lean/Musl/Glibc/` | Generated compiled musl C (`projects/musl/musl.cfg`) and glibc ABI bridge (`projects/musl/musl-glibc.cfg`); curl-core links `Musl.All` alone | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Curl/Code.lean`, `lean/Curl/Code/` | Public `c_contract` entry (`mainContract`) + mechanically generated `core_tu` `.lean` units | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Curl/Math/` | Pure mathematical models & invariants | `Core`, `Semantics`, `Libc`, `Tests`, `Logic`, `Spec`, packages |
+| `lean/Curl/IrisProof[/…]` | Iris proofs: function specifications (`fnHolds`) and whole-program assembly (0 TCB; `check-tcb` audits every declaration) | `Tests`, `Tool` |
+| `lean/Curl/Contract.lean` | Front-door public contract overview and top-level `Curl.safety` theorem (0 TCB) | `Tests`, `Tool` |
+| `lean/Curl/NonVacuity.lean` | Unconditional non-vacuity and precondition satisfiability witnesses for `Curl.safety` | *(Assembly leaf)* |
+| `lean/Tool/`, `lean/Tests/` | `cproof` CLI (`check`, `status`, `diff`), `Tests.Run`, `Tests.IoOracle` (loops over `Semantics.step` + `Libc.call`, 0 semantic rules), Litmus, `SemDiff` | *(Non-TCB)* |
+| `tools/` | Pure-`std` Rust CLI (`diff`, `diff-curl`, `footprint`, `watchdog`; `TCB/c2lean/` is **Compiler TCB**) | *(Standalone CLI)* |
+| `tests/` | Local C differential test programs (`*.c`) verified against Clang ASan/UBSan + `-O2` | *(Test inputs)* |
 
 ---
 
 ## 3. Core Engineering Rules
 
 1. **One Semantics, No Switches, No Second Executor:**
-   - Every semantic rule lives in `Semantics.step` (`stepStmt`) or `Libc.call`, with zero policy arguments. Update the matching row in [docs/UB-STANDARD.md](docs/UB-STANDARD.md) and `Logic/Soundness/{StepRel,LibcRel}.lean` in the same commit.
+   - Every semantic rule lives in `TCB/Semantics/` (`stepStmt`) or `TCB/Libc/` (`Libc.call`), with zero policy arguments. Update the matching row in [docs/UB-STANDARD.md](docs/UB-STANDARD.md) and `lean/Logic/Soundness/{StepRel,LibcRel}.lean` in the same commit.
    - Programs run **only** by iterating `Semantics.step` + `Libc.call` (`Tests.Run` / `Tests.IoOracle`). Never add a second interpreter or fast-path with separate rules.
 2. **One IR (`.olean`) & Mechanical Generation:**
-   - Generate `Projects/<P>/Code/*.lean` via `oss-proof c2lean`. Never hand-edit translated C bodies.
-   - Both execution (`diff-curl --module Curl.Code.All`) and proofs (`Curl.Proof`) must consume the exact same compiled `.olean` definitions.
-   - Keep internal summaries in `Projects/<P>/Proof/` (0 TCB); only public API entry points (e.g. `main`) carry DSL contracts.
-3. **Test Before Scaling:**
-   - Every C construct, `c2lean` lowering fix, or `Libc` rule gets a regression test (`tools/src/c2lean/tests.rs` and/or `tests/sem-diff/`) verified against Clang (`-O0` ASan/UBSan + `-O2`) via `lake test` and `lake test -- diff`.
+   - Generate `lean/Curl/Code/*.lean` via `oss-proof c2lean`. Never hand-edit translated C bodies.
+   - Both execution (`diff-curl --module Curl.Code.All`) and proofs (`Curl.IrisProof`) must consume the exact same compiled `.olean` definitions.
+   - Keep internal specifications in `lean/Curl/IrisProof/` (0 TCB); only public API entry points (`main`) carry contracts in `lean/Curl/Code.lean`.
+3. **Strict Proof-LoC Budget (1:1 to 1:2 Proof:C LoC):**
+   - Before proving any C module or function, set an explicit proof-LoC target of **1:1 to 1:2** relative to its C source LoC.
+   - If a proof grows beyond **2× C LoC**, **stop writing proof boilerplate immediately** and generalize the reusable Iris engine (`lean/Logic/WP/*` and `lean/Logic/Auto.lean`) instead.
+4. **Test Before Scaling:**
+   - Every C construct, `c2lean` lowering fix, or `Libc` rule gets a regression test (`TCB/c2lean/tests.rs` and/or `tests/*.c`) verified against Clang (`-O0` ASan/UBSan + `-O2`) via `lake test` and `lake test -- diff`.
 
 ---
 
 ## 4. Mandatory Watchdog Build & Verification Gate
 
-**Never** run unbounded or concurrent `lake build` / `lake test` / `cargo build` commands (and **do not** use `systemd-run --user --scope` on Linux). Build **one target at a time** wrapped in `oss-proof watchdog` (enforces process-tree `VmRSS + VmSwap`, host `MemAvailable` floor, timeout, and full process-group `SIGKILL`). Use `LEAN_NUM_THREADS=1` right after editing foundational `Core/` or `Semantics/` files, and `LEAN_NUM_THREADS=2` otherwise:
+**Never** run unbounded or concurrent `lake build` / `lake test` / `cargo build` commands (and **do not** use `systemd-run --user --scope` on Linux). Build **one target at a time** wrapped in `oss-proof watchdog` (enforces process-tree `VmRSS + VmSwap`, host `MemAvailable` floor, timeout, and full process-group `SIGKILL`). Use `LEAN_NUM_THREADS=1` right after editing foundational `TCB/Core/`, `TCB/Semantics/`, or `lean/Logic/` files, and `LEAN_NUM_THREADS=2` otherwise:
 
 ```bash
 RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml -j 2
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
   env LEAN_NUM_THREADS=2 lake build CoreLoader
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
-  env LEAN_NUM_THREADS=2 lake build DemoCli
-./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
   env LEAN_NUM_THREADS=2 lake build Curl
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
   env LEAN_NUM_THREADS=2 lake test
+./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
+  env LEAN_NUM_THREADS=2 lake exe cproof status
 ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 2048 -- \
   env LEAN_NUM_THREADS=2 lake test -- diff --only corpus
 ```
@@ -103,13 +109,12 @@ When verification or testing uncovers a candidate bug in upstream `curl` (or a d
 
 ## 6. Branches, Commits & Landing Work
 
-- **`develop` is the default branch** and the only one CI runs on. The branch named `main` is an older code base with no common history; merging into it or replacing it is the owner's decision, not a routine step.
-- **Land gate-green work promptly.** When a change passes the gate of §4, commit it and push to `origin/develop` in the same session; do not let finished work sit uncommitted. A change that is not green is not pushed.
+- **`main` is the default branch** and the branch CI runs on. Always land gate-green work onto `main` and push to `origin/main` in the same session; do not let finished work sit uncommitted. A change that is not green is not pushed.
 - **Commit by explicit file list.** The working tree may contain another person's or agent's uncommitted or staged changes. Commit only the files you changed (`git commit -- <files>`); never `git add -A`, never `git commit -a`, never stash, reset or clean what you did not create.
 - **Never rewrite pushed history** (no force push, no amend of a pushed commit).
 - **One logical change per commit**, with a message that says what changed and why, and gives the test numbers the change produced. A semantic change names the UB-STANDARD rows it touches.
 - **After pushing, look at CI** for that commit. A red run is yours to fix or revert before starting something else.
-- **Generated code** (`lean/Projects/<P>/Code/`, `lean/Musl/All/`, `lean/Musl/Glibc/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `lean/Projects/Curl/Code/All/`, `lean/Mbedtls/`, `lean/Zlib/` and `lean/Libpsl/` are git-ignored and regenerated in CI.
+- **Generated code** (`lean/Curl/Code/`, `lean/Musl/All/`, `lean/Musl/Glibc/`) is committed only as produced by `oss-proof c2lean` / `oss-proof diff --only projects`; `lean/Curl/Code/All/`, `lean/Mbedtls/`, `lean/Zlib/` and `lean/Libpsl/` are git-ignored and regenerated in CI.
 
 ---
 
@@ -120,10 +125,10 @@ A change is not finished until the documents describe the repository as it now i
 | If you change… | Update |
 |---|---|
 | a rule of `Semantics.step` or `Libc.call` | the row in [docs/UB-STANDARD.md](docs/UB-STANDARD.md); the description in [docs/SEMANTICS.md](docs/SEMANTICS.md) §1 if the mechanism is new |
-| what is trusted, or a known gap between model and reality | the soundness ledger in [docs/PLAN.md](docs/PLAN.md) §4 (open, close or add a row) |
+| what is trusted, or a known gap between model and reality | [TCB/README.md](TCB/README.md) and the soundness ledger in [docs/PLAN.md](docs/PLAN.md) §4 (open, close or add a row) |
 | any trusted-base size, test count or proof count | [README.md](README.md) "Status", [docs/SEMANTICS.md](docs/SEMANTICS.md) §2–§3, [docs/PLAN.md](docs/PLAN.md) §2 — with numbers copied from the gate output, never estimated |
 | the target, a roadmap step, or a decision | [docs/PLAN.md](docs/PLAN.md) §1 and §5 (mark the step done, do not leave it reading as future work) |
-| a curl build, its pins, or how the differential test is run | [projects/curl/README.md](projects/curl/README.md), the comments in the `.cfg` and `Dockerfile`, and the commands in [README.md](README.md) |
+| a curl build, its pins, or how the differential test is run | [projects/curl/README.md](projects/curl/README.md), the comments in the `.cfg` and root [Dockerfile](Dockerfile), and the commands in [README.md](README.md) |
 | the layer layout or an import rule | §2 of this file and `cproof check-arch` together |
 | a build or gate command | §4 of this file, [README.md](README.md), `.github/workflows/ci.yml` |
 | a rule people or agents must follow | this file |

@@ -44,18 +44,18 @@ instance instElemG_cFunctors : ElemG cFunctors HeapF := by exists 4
 
 variable {prog : Program} {ext : ExtFn}
 
-theorem toRun_ub {e : CExpr prog ext} {σ : CState} (h : (toRun e σ).isUB = true) : e = .ub := by
+theorem toRun_ub {e : CExpr prog ext} {σ : CState prog} (h : (toRun e σ).isUB = true) : e = .ub := by
   cases e <;> simp [toRun, RunState.isUB] at h ⊢
 
-theorem toRun_returned {e : CExpr prog ext} {σ : CState} {rv : Val} {m : Mem} {os : OSState}
+theorem toRun_returned {e : CExpr prog ext} {σ : CState prog} {rv : Val} {m : Mem} {os : OSState}
     (h : toRun e σ = .returned rv m os) : e = .ret rv ∧ σ.m = m ∧ σ.os = os := by
   cases e <;> simp [toRun] at h ⊢
   exact h
 
 /-- Every run of `Semantics.step` is a run of the one-thread Iris pool. -/
-theorem reach_of_star {e0 : CExpr prog ext} {σ0 : CState} {s' : RunState}
+theorem reach_of_star {e0 : CExpr prog ext} {σ0 : CState prog} {s' : RunState}
     (h : Star (Step prog ext) (toRun e0 σ0) s') :
-    ∃ (e : CExpr prog ext) (σ : CState), ([e0], σ0) -·->ₜₚ* ([e], σ) ∧ toRun e σ = s' := by
+    ∃ (e : CExpr prog ext) (σ : CState prog), ([e0], σ0) -·->ₜₚ* ([e], σ) ∧ toRun e σ = s' := by
   generalize hs : toRun e0 σ0 = s at h
   induction h with
   | refl => exact ⟨e0, σ0, .refl, hs⟩
@@ -65,7 +65,7 @@ theorem reach_of_star {e0 : CExpr prog ext} {σ0 : CState} {s' : RunState}
     cases e with
     | run s fs =>
       subst heq
-      let p : CExpr prog ext × CState := ofRun σ (step prog ext o (.running s fs σ.g σ.m σ.os))
+      let p : CExpr prog ext × CState prog := ofRun σ (step prog ext o (.running s fs σ.g σ.m σ.os))
       refine ⟨p.1, p.2, hreach.tail ⟨[], ?_⟩, ?_⟩
       · exact Language.Step.of_primStep (t₁ := []) (t₂ := [])
           (primStep_iff.mpr ⟨rfl, rfl, s, fs, o, rfl, rfl⟩)
@@ -75,7 +75,7 @@ theorem reach_of_star {e0 : CExpr prog ext} {σ0 : CState} {s' : RunState}
     | ub => subst heq; exact ⟨.ub, σ, hreach, ho⟩
 
 /-- Iris adequacy, read back on the repository semantics. -/
-theorem safe_of_adequate {e0 : CExpr prog ext} {σ0 : CState} {φ : CVal → CState → Prop}
+theorem safe_of_adequate {e0 : CExpr prog ext} {σ0 : CState prog} {φ : CVal → CState prog → Prop}
     (had : adequate .NotStuck e0 σ0 φ) :
     Safe prog ext (toRun e0 σ0) ∧
     ∀ rv m' os', Star (Step prog ext) (toRun e0 σ0) (.returned rv m' os') →
@@ -103,9 +103,10 @@ in the initial state is handed to the proof as fragment ownership, together with
 frame the thread starts in. The postcondition is an assertion over heaplets: on every returned or
 exited state it holds of a fragment of a heaplet that holds in that state, so a fact about the
 final memory follows from it. -/
-theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CState)
+theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CState prog)
     (P : CVal → Heaplet → Prop) (H0 : Heaplet)
     (hH : Heaplet.Holds σ.g σ.m H0) (hns : NoSig σ.os) (hd : 0 < σ.m.stackDepth)
+    (hstat : Eval.StaticInitOk prog σ.m)
     (Hwp : ∀ [CGS HasLC.hasLC GF],
       iprop(ownFrag (GF := GF) H0 ∗ frameTok) ⊢ WP e {{ v, lift (P v) }}) :
     adequate .NotStuck e σ (fun v σ' => ∃ h F, Opened σ' h F ∧ P v h) := by
@@ -126,7 +127,7 @@ theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CSt
   dsimp only
   isplitl [Ha Hd]
   · unfold stInterp ownAuth authAt
-    iexists H0, Heaplet.ofStackFuel 1; iframe; ipureintro; exact ⟨hH, hns, hd⟩
+    iexists H0, Heaplet.ofStackFuel 1; iframe; ipureintro; exact ⟨hH, hns, hd, hstat⟩
   isplitl [Hf Ht]
   · iapply BigSepL2.bigSepL2_singleton.mpr
     iapply Hwp

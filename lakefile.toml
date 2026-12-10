@@ -1,16 +1,15 @@
 name = "c-proof"
 version = "0.1.0"
-srcDir = "lean"
 defaultTargets = ["Core", "CoreLoader", "Semantics", "Libc", "Musl", "Spec", "Logic", "Tests", "Tool", "cproof"]
 testDriver = "cproof"
-testDriverArgs = ["check", "--projects", "DemoCli,Curl"]
+testDriverArgs = ["check", "--projects", "Curl"]
 moreLeanArgs = ["-M", "3072", "-j", "2"]
 
 [leanOptions]
 warningAsError = true
 
 # The only Lean dependencies (AGENTS.md §1): `iris-lean` and the two packages it needs, each pinned
-# to an exact commit here and in `lake-manifest.json`. Only `lean/Logic/` (new layer) imports them.
+# to an exact commit here and in `lake-manifest.json`. Only `lean/Logic/` imports them.
 [[require]]
 name = "iris"
 git.url = "https://github.com/leanprover-community/iris-lean.git"
@@ -27,61 +26,74 @@ name = "Qq"
 git = "https://github.com/leanprover-community/quote4"
 rev = "ff055a2fcc835935e0ae607339b455a5f5896b4b"
 
+# ── Trusted Computing Base (`TCB/`) ──────────────────────────────────────────
+
 [[lean_lib]]
 name = "Core"
+srcDir = "TCB"
 
 [[lean_lib]]
 name = "CoreLoader"
+srcDir = "TCB"
 
 [[lean_lib]]
 name = "Semantics"
+srcDir = "TCB"
 
 [[lean_lib]]
 name = "Libc"
-
-[[lean_lib]]
-name = "Musl"
-roots = ["Musl.All", "Musl.Glibc"]
+srcDir = "TCB"
 
 [[lean_lib]]
 name = "Spec"
+srcDir = "TCB"
+
+# ── Untrusted Proof Engine, Generated C & Proofs (`lean/`, 0 TCB) ────────────
+
+[[lean_lib]]
+name = "Musl"
+srcDir = "lean"
+roots = ["Musl.All", "Musl.Glibc"]
 
 [[lean_lib]]
 name = "Logic"
+srcDir = "lean"
 
 [[lean_lib]]
 name = "Tests"
+srcDir = "lean"
 
 [[lean_lib]]
 name = "Tool"
-
-[[lean_lib]]
-name = "DemoCli"
-srcDir = "Projects"
+srcDir = "lean"
 
 [[lean_lib]]
 name = "Curl"
-srcDir = "Projects"
+srcDir = "lean"
 
 [[lean_lib]]
 name = "CurlAll"
-srcDir = "Projects"
+srcDir = "lean"
 roots = ["Curl.Code.All"]
 
 [[lean_lib]]
 name = "Mbedtls"
+srcDir = "lean"
 roots = ["Mbedtls.All"]
 
 [[lean_lib]]
 name = "Zlib"
+srcDir = "lean"
 roots = ["Zlib.All"]
 
 [[lean_lib]]
 name = "Libpsl"
+srcDir = "lean"
 roots = ["Libpsl.All"]
 
 [[lean_exe]]
 name = "cproof"
+srcDir = "lean"
 root = "Tool.Main"
 # `cproof check` audits the compiled `Logic` modules (import barrier, axiom closure).
 needs = ["Logic"]

@@ -4,8 +4,8 @@ tools/target/
 __pycache__/
 .DS_Store
 .worktrees/
-lean/Projects/Curl/Code/All/
-lean/Projects/Curl/Code/All.lean
+lean/Curl/Code/All/
+lean/Curl/Code/All.lean
 lean/Mbedtls/
 lean/Zlib/
 lean/Libpsl/

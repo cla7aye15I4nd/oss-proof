@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [develop]
+    branches: [main]
   pull_request:
-    branches: [develop]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lean/Core/**', 'lean/CoreLoader/**', 'lean/Semantics/**', 'lean/Libc/**', 'lean/Libc.lean', 'lean/Musl/**', 'lean/Spec/**', 'lean/Logic/**') }}
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'TCB/*.lean', 'TCB/Core/**', 'TCB/CoreLoader/**', 'TCB/Semantics/**', 'TCB/Libc/**', 'TCB/Spec/**', 'lean/Musl/**', 'lean/Logic/**') }}
           restore-keys: |
             lake-build-${{ runner.os }}-
 
@@ -56,7 +56,7 @@ jobs:
         run: |
           cargo build --release --manifest-path tools/Cargo.toml -j 2
 
-      - name: Build & verify CoreLoader, DemoCli, Curl, cproof, and core gate (`lake test`)
+      - name: Build & verify CoreLoader, Musl, Curl, cproof, status, and core gate (`lake test`)
         env:
           LEAN_NUM_THREADS: "2"
         run: |
@@ -65,15 +65,15 @@ jobs:
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build Musl
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
-            lake build DemoCli
-          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build Curl
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build cproof
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake test
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake exe cproof status
 
-      - name: Run Cerberus + GCC C-Torture differential corpus (1,606 tests + G7 stdout)
+      - name: Run Cerberus + GCC C-Torture differential corpus (G7 stdout)
         env:
           LEAN_NUM_THREADS: "2"
         run: |
@@ -208,7 +208,7 @@ jobs:
             build/curl-diff-s${{ matrix.shard }}/ub_log.jsonl
             build/curl-diff-s${{ matrix.shard }}/runtests.log
 
-  # The proof object (docs/PLAN.md T3): the pinned static musl build of projects/curl/Dockerfile.
+  # The proof object (docs/PLAN.md T3): the pinned static musl build of the root Dockerfile.
   # The image builds the native reference `curl`, curl's test servers, and translates curl-core,
   # mbedTLS, zlib and libpsl with this repository's `c2lean`; the runner generates the Lean modules
   # from the exported Core-IR (Lean does not run inside the Alpine image) and builds them.
@@ -244,7 +244,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lean/Core/**', 'lean/CoreLoader/**', 'lean/Semantics/**', 'lean/Libc/**', 'lean/Libc.lean', 'lean/Musl/**', 'lean/Spec/**', 'lean/Logic/**') }}
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'TCB/*.lean', 'TCB/Core/**', 'TCB/CoreLoader/**', 'TCB/Semantics/**', 'TCB/Libc/**', 'TCB/Spec/**', 'lean/Musl/**', 'lean/Logic/**') }}
           restore-keys: |
             lake-build-${{ runner.os }}-
 
@@ -258,14 +258,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/buildx-cache
-          key: curl-core-image-${{ hashFiles('projects/curl/Dockerfile', 'projects/curl/Dockerfile.dockerignore', 'projects/curl/curl-core.cfg', 'projects/mbedtls/mbedtls.cfg', 'projects/zlib/zlib.cfg', 'projects/libpsl/libpsl.cfg', 'projects/musl/musl-ub.patch', 'tools/src/**', 'tools/Cargo.toml') }}
+          key: curl-core-image-${{ hashFiles('Dockerfile', '.dockerignore', 'projects/curl/curl-core.cfg', 'projects/mbedtls/mbedtls.cfg', 'projects/zlib/zlib.cfg', 'projects/libpsl/libpsl.cfg', 'projects/musl/musl-ub.patch', 'TCB/c2lean/**', 'tools/src/**', 'tools/Cargo.toml') }}
           restore-keys: |
             curl-core-image-
 
       - name: Build the reference image and export binary, test tree and Core-IR
         run: |
           docker buildx create --name curl-core --driver docker-container --use
-          docker buildx build -f projects/curl/Dockerfile \
+          docker buildx build \
             --cache-from "type=local,src=${{ runner.temp }}/buildx-cache" \
             --cache-to "type=local,dest=${{ runner.temp }}/buildx-cache-new,mode=max" \
             --output type=local,dest=build/curl-core-musl .

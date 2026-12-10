@@ -83,8 +83,10 @@ theorem holds_freeStack {g : GlobalAddrEnv} {F : Heaplet} :
       stackOwned S h → Heaplet.compat h F → Heaplet.Holds g m (Heaplet.op h F) →
       (∀ b ∈ sblks, b ∈ S ∨ m.blocks b = none) →
       ∃ h', Heaplet.compat h' F ∧ Heaplet.Holds g (m.freeStack sblks) (Heaplet.op h' F) ∧
-        (m.freeStack sblks).stackDepth = m.stackDepth
-  | [], _, m, h, _, hc, hh, _ => ⟨h, hc, Heaplet.holds_freeStack_nil g m _ hh, rfl⟩
+        (m.freeStack sblks).stackDepth = m.stackDepth ∧
+        (∀ b' rbs, m.hasRoCStr b' rbs → (m.freeStack sblks).hasRoCStr b' rbs)
+  | [], _, m, h, _, hc, hh, _ =>
+    ⟨h, hc, Heaplet.holds_freeStack_nil g m _ hh, rfl, fun _ _ hro => hro⟩
   | b :: rest, S, m, h, hS, hc, hh, hin => by
     rw [Heaplet.freeStack_cons_eq]
     by_cases hb : b ∈ S
@@ -96,16 +98,16 @@ theorem holds_freeStack {g : GlobalAddrEnv} {F : Heaplet} :
           (Heaplet.op (Heaplet.ofAllocBlk b .stack bm) (Heaplet.ofBytesOnly b 0 raw))
           (Heaplet.op h2 F)) := by
         rw [← Heaplet.op_assoc _ h2 F hc12 hc]; exact hh
-      obtain ⟨blk, hblk, hdom, _, _, hdrop, hsd, _⟩ := Heaplet.holds_dropBlock hlen hc1 hh'
+      obtain ⟨blk, hblk, hdom, _, _, hdrop, hsd, hro1⟩ := Heaplet.holds_dropBlock hlen hc1 hh'
       rw [Heaplet.freeStack_singleton_eq_dropBlock hblk hdom]
-      obtain ⟨h', hc', hh'', hsd'⟩ := holds_freeStack rest S' (m.dropBlock b) h2 hS' hc2F hdrop
+      obtain ⟨h', hc', hh'', hsd', hro2⟩ := holds_freeStack rest S' (m.dropBlock b) h2 hS' hc2F hdrop
         (fun b' hb' => by
           by_cases hbb : b' = b
           · subst hbb; exact .inr (blocks_dropBlock_self m b')
           · rcases hin b' (List.mem_cons_of_mem _ hb') with hm | hd
             · exact .inl (mem_removeFirst hbb hrem hm)
             · exact .inr (blocks_dropBlock_none hd))
-      exact ⟨h', hc', hh'', hsd'.trans hsd⟩
+      exact ⟨h', hc', hh'', hsd'.trans hsd, fun b' rbs hro => hro2 b' rbs (hro1 b' rbs hro)⟩
     · have hd : m.blocks b = none := (hin b List.mem_cons_self).resolve_left hb
       rw [freeStack_single_dead hd]
       exact holds_freeStack rest S m h hS hc hh (fun b' hb' => hin b' (List.mem_cons_of_mem _ hb'))

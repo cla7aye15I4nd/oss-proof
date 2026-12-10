@@ -93,7 +93,8 @@ theorem mapM_toAbsVal_take :
 
 /-- The value with which control leaves a function body as statement `t` in frame `fr`: `t` is
 `return e`, or the end of a `void` body. The frame still has the return context of `c`. -/
-def RetVal (prog : Program) (c : Frame) (t : Stmt) (fr : Frame) (av : AbsVal) (σ : CState) : Prop :=
+def RetVal (prog : Program) (c : Frame) (t : Stmt) (fr : Frame) (av : AbsVal)
+    (σ : CState prog) : Prop :=
   fr.retTy = c.retTy ∧ fr.retDst? = c.retDst? ∧ fr.retCb? = c.retCb? ∧
   ((∃ e rv, t = .returnStmt e ∧
       returnVal? (Eval.evalExpr prog fr.locals fr.addrLocals σ.g σ.m) fr.retTy e = some rv ∧
@@ -102,7 +103,7 @@ def RetVal (prog : Program) (c : Frame) (t : Stmt) (fr : Frame) (av : AbsVal) (�
 
 /-- The return step into a caller frame. -/
 theorem stepStmt_ret_ok {c : Frame} {t : Stmt} {fr caller : Frame} {rs : List Frame}
-    {av : AbsVal} {σ : CState}
+    {av : AbsVal} {σ : CState prog}
     (hrv : RetVal prog c t fr av σ) (hcb : c.retCb? = none)
     (hvoid : c.retTy.isVoid = true → c.retDst? = none) :
     ∃ rv, toAbsVal rv = some av ∧ ∀ o : Oracle,
@@ -125,7 +126,7 @@ theorem stepStmt_ret_ok {c : Frame} {t : Stmt} {fr caller : Frame} {rs : List Fr
     simp only [stepStmt, hcb'.trans hcb, hv, hdst, hd, _root_.and_self, ↓reduceIte]
 
 /-- The return step out of the bottom frame. -/
-theorem stepStmt_ret_top {c : Frame} {t : Stmt} {fr : Frame} {av : AbsVal} {σ : CState}
+theorem stepStmt_ret_top {c : Frame} {t : Stmt} {fr : Frame} {av : AbsVal} {σ : CState prog}
     (hrv : RetVal prog c t fr av σ) :
     ∃ rv, toAbsVal rv = some av ∧ ∀ o : Oracle,
       stepStmt prog ext o t { fr with rest := [] } [] σ.g σ.m σ.os =
@@ -229,7 +230,7 @@ theorem ownFrag_empty (h : Heaplet) :
 /-- The expressions `es` evaluate, in every frame described by `env`, to values that abstract to
 `avs`. -/
 def evalListA (prog : Program) (env : AbsEnv) (es : List Expr) (avs : List AbsVal) : IProp GF :=
-  Reads (fun σ => ∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+  Reads (prog := prog) (fun σ => ∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
     ∃ svs, Eval.evalExprList prog loc addr σ.g σ.m es = some svs ∧ svs.mapM toAbsVal = some avs)
 
 variable {env : AbsEnv}
@@ -471,12 +472,15 @@ theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym 
         obtain ⟨rv, hto, hstepEq⟩ := stepStmt_ret_ok (ext := ext)
           (caller := { mkFrame c loc addr tys sblks with rest := k ++ K }) (rs := rest) hφ rfl hvoid
         obtain ⟨loc', hl', hbindEq⟩ := bindRet_sound hl hto hbind
-        obtain ⟨h1, hc1, hh1, hsd1⟩ :=
+        obtain ⟨h1, hc1, hh1, hsd1, hro1⟩ :=
           holds_freeStack fr'.stackBlks Sb σ.m h hP hop.1 hop.2.1 (fun b hb => .inl (hsub b hb))
         have hpop := Heaplet.holds_popFrame hh1 (by rw [hsd1]; exact hpos)
         have hcc := compat_assoc_rev hc1 (compat_ofStackFuel_left 1 _)
         refine ⟨_, ⟨σ.g, (σ.m.freeStack fr'.stackBlks).popFrame, σ.os⟩,
-          Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_, ⟨hcc.2, ?_, hop.2.2⟩, ?_, loc', h1, rfl, rfl, hl'⟩
+          Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_,
+          ⟨hcc.2, ?_, hop.2.2.1, fun bs hbs =>
+            let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hro1 b' bs hro⟩⟩,
+          ?_, loc', h1, rfl, rfl, hl'⟩
         · rw [(hstepEq o).trans (hbindEq c (k ++ K) rest σ.g _ σ.os)]; rfl
         · rw [Heaplet.op_assoc _ _ _ hcc.1 hcc.2]; exact hpop
         · show σ.m.stackDepth ≤ (σ.m.freeStack fr'.stackBlks).stackDepth - 1 + 1

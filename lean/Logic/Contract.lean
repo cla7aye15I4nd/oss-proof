@@ -81,12 +81,15 @@ private theorem wp_entry {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF] {fn 
     (by
       intro o σ h F hφ hP hop hpos
       obtain ⟨rv, hto, hstepEq⟩ := stepStmt_ret_top (ext := ext) hφ
-      obtain ⟨h1, hc1, hh1, hsd1⟩ :=
+      obtain ⟨h1, hc1, hh1, hsd1, hro1⟩ :=
         holds_freeStack fr'.stackBlks Sb σ.m h hP hop.1 hop.2.1 (fun b hb => .inl (hsub b hb))
       have hpop := Heaplet.holds_popFrame hh1 (by rw [hsd1]; exact hpos)
       have hcc := compat_assoc_rev hc1 (compat_ofStackFuel_left 1 _)
       refine ⟨_, ⟨σ.g, (σ.m.freeStack fr'.stackBlks).popFrame, σ.os⟩,
-        Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_, ⟨hcc.2, ?_, hop.2.2⟩, ?_, rv, rfl, hto⟩
+        Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_,
+        ⟨hcc.2, ?_, hop.2.2.1, fun bs hbs =>
+          let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hro1 b' bs hro⟩⟩,
+        ?_, rv, rfl, hto⟩
       · rw [hstepEq o]; rfl
       · rw [Heaplet.op_assoc _ _ _ hcc.1 hcc.2]; exact hpop
       · show σ.m.stackDepth ≤ (σ.m.freeStack fr'.stackBlks).stackDepth - 1 + 1
@@ -164,7 +167,7 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
     exact h
   have had := c_adequacy (GF := cFunctors) (prog := prog) (ext := ext)
     (.run fn.body [fr]) ⟨globals, m1, os⟩ (EntryPost (R aargs)) _ hholdsAll hsig
-    (Nat.succ_pos _)
+    (Nat.succ_pos _) hstat
     (by
       intro inst
       iintro ⟨Hf, Htok⟩

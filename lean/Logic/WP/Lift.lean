@@ -39,8 +39,8 @@ theorem step_noSig {o : Oracle} {s : Stmt} {fr : Frame} {rest : List Frame}
 /-- **The lifting lemma.** One `stepStmt` under an arbitrary oracle `o`, in an arbitrary state
 `σ` that satisfies the state interpretation. -/
 theorem wp_lift_run (s : Stmt) (fr : Frame) (rest : List Frame) (Φ : CVal → IProp GF) :
-    iprop(▷ (∀ (σ : CState) (o : Oracle), stInterp σ ==∗
-        ∃ (e' : CExpr prog ext) (σ' : CState),
+    iprop(▷ (∀ (σ : CState prog) (o : Oracle), stInterp σ ==∗
+        ∃ (e' : CExpr prog ext) (σ' : CState prog),
           ⌜ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ')⌝ ∗
           stInterp σ' ∗ WP e' {{ Φ }}))
     ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
@@ -107,6 +107,25 @@ theorem wp_step_congr {s1 s2 : Stmt} {fr1 fr2 : Frame} {rest1 rest2 : List Frame
     exact primStep_iff.mpr ⟨rfl, rfl, _, _, o, rfl, hof⟩
   iapply H $$ %e₂ %σ₂ %efs %ob %obs' %hobs %hstep'
 
+/-- Zero-step introduction of a read-only string literal `bs ∈ Core.collectProgStrs prog` into
+the proof context as `ownFrag (Heaplet.ofRoStr b bs)` for some block `b`. -/
+theorem wp_intro_roStr {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    (bs : List UInt8) (hbs : bs ∈ Core.collectProgStrs prog) :
+    iprop(∀ b : Nat, ownFrag (Heaplet.ofRoStr b bs) -∗
+      WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }})
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  rw [wp_unfold.to_eq]
+  unfold wp.pre
+  have e0 : toVal (CExpr.run s (fr :: rest) : CExpr prog ext) = none := rfl
+  simp only [e0]
+  iintro %σ %ns %obs %nt Hσ
+  rw [stateInterp_eq]
+  imod stInterp_alloc_roStr bs hbs σ $$ Hσ with ⟨%b, Hro, Hσ⟩
+  ispecialize H $$ %b Hro
+  rw [← stateInterp_eq (GF := GF) σ ns obs nt]
+  iapply H $$ %σ %ns %obs %nt Hσ
+
 /-! ## Facts the proof's resources establish about the state
 
 A rule that only inspects the state — evaluating an expression, reading memory — must not consume
@@ -115,28 +134,28 @@ non-separating conjunction: the same resources prove the fact and the rest of th
 
 /-- `φ` holds of every state that satisfies the state interpretation together with the resources
 proving `Reads φ`. -/
-def Reads (φ : CState → Prop) : IProp GF :=
-  iprop(∀ σ : CState, stInterp σ -∗ ⌜φ σ⌝)
+def Reads {prog : Program} (φ : CState prog → Prop) : IProp GF :=
+  iprop(∀ σ : CState prog, stInterp σ -∗ ⌜φ σ⌝)
 
-theorem reads_pure {φ : CState → Prop} (h : ∀ σ, φ σ) : ⊢ Reads (GF := GF) φ := by
+theorem reads_pure {φ : CState prog → Prop} (h : ∀ σ, φ σ) : ⊢ Reads (GF := GF) φ := by
   unfold Reads
   iintro %σ _
   ipureintro; exact h σ
 
-theorem reads_mono {φ ψ : CState → Prop} (h : ∀ σ, φ σ → ψ σ) :
+theorem reads_mono {φ ψ : CState prog → Prop} (h : ∀ σ, φ σ → ψ σ) :
     Reads (GF := GF) φ ⊢ Reads ψ := by
   unfold Reads
   iintro H %σ Hσ
   icases H $$ %σ Hσ with %hφ
   ipureintro; exact h σ hφ
 
-private theorem reads_elim {φ : CState → Prop} (σ : CState) :
+private theorem reads_elim {φ : CState prog → Prop} (σ : CState prog) :
     iprop(Reads (GF := GF) φ ∗ stInterp σ) ⊢ iprop(⌜φ σ⌝) := by
   unfold Reads
   iintro ⟨H, Hσ⟩
   iapply H $$ Hσ
 
-theorem reads_and {φ ψ : CState → Prop} :
+theorem reads_and {φ ψ : CState prog → Prop} :
     iprop(Reads (GF := GF) φ ∧ Reads ψ) ⊢ Reads (fun σ => φ σ ∧ ψ σ) := by
   conv => rhs; unfold Reads
   refine forall_intro fun σ => wand_intro ?_
@@ -145,7 +164,7 @@ theorem reads_and {φ ψ : CState → Prop} :
   exact pure_intro ⟨h1, h2⟩
 
 /-- A fact that follows from an owned assertion holding in the state. -/
-theorem reads_lift {P : Heaplet → Prop} {φ : CState → Prop}
+theorem reads_lift {P : Heaplet → Prop} {φ : CState prog → Prop}
     (h : ∀ σ hh F, P hh → Opened σ hh F → φ σ) : lift (GF := GF) P ⊢ Reads φ := by
   unfold Reads lift
   iintro ⟨%hh, %hP, Hf⟩ %σ Hσ
@@ -153,7 +172,7 @@ theorem reads_lift {P : Heaplet → Prop} {φ : CState → Prop}
   ipureintro; exact h σ hh F hP hop
 
 /-- Use a `Reads` conjunct in a state, keeping the other conjunct. -/
-theorem stInterp_read {φ : CState → Prop} {B : IProp GF} (σ : CState) :
+theorem stInterp_read {φ : CState prog → Prop} {B : IProp GF} (σ : CState prog) :
     iprop((Reads φ ∧ B) ∗ stInterp σ) ⊢ iprop(⌜φ σ⌝ ∗ B ∗ stInterp σ) := by
   refine pure_elim (φ σ) ((sep_mono_left and_elim_l).trans (reads_elim σ)) (fun h => ?_)
   refine (sep_mono_left and_elim_r).trans ?_
@@ -173,8 +192,8 @@ lemmas below, applied to a fact about `stepStmt` that is stated over `Heaplet.Ho
 /-- **A step that reads the state.** Under the fact `φ` the step leads to a thread satisfying
 `Post` and leaves the state unchanged. -/
 theorem wp_step_read {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
-    (φ : CState → Prop) (Post : CExpr prog ext → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState), φ σ → ∃ e' : CExpr prog ext,
+    (φ : CState prog → Prop) (Post : CExpr prog ext → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState prog), φ σ → ∃ e' : CExpr prog ext,
       ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ) ∧ Post e') :
     iprop(Reads φ ∧ ▷ (∀ e' : CExpr prog ext, ⌜Post e'⌝ -∗ WP e' {{ Φ }}))
     ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
@@ -197,9 +216,9 @@ theorem wp_step_read {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → 
 fragment `h` holds with a frame `F`, the step leads to a state in which some `h'` holds with the
 same frame. -/
 theorem wp_step_frag {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
-    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
-      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+    (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+      ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
         Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth ∧ Post e' h') :
     iprop(Reads φ ∧ (lift P ∗
@@ -227,9 +246,9 @@ theorem wp_step_frag {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → 
 /-- **A step that pushes a frame**: as `wp_step_frag`; the stack grows and the proof receives a
 `frameTok`. -/
 theorem wp_step_push {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
-    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
-      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+    (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+      ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
         Opened σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth ∧ Post e' h') :
     iprop(Reads φ ∧ (lift P ∗
@@ -259,10 +278,10 @@ theorem wp_step_push {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → 
 /-- **A step that pops a frame**: `frameTok` is consumed, and the step may rely on a positive
 stack depth. -/
 theorem wp_step_pop {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
-    (φ : CState → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState) (h F : Heaplet), φ σ → P h → Opened σ h F →
+    (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
       0 < σ.m.stackDepth →
-      ∃ (e' : CExpr prog ext) (σ' : CState) (h' : Heaplet),
+      ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
         Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1 ∧ Post e' h') :
     iprop(Reads φ ∧ ((lift P ∗ frameTok) ∗

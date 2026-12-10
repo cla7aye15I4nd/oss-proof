@@ -55,7 +55,7 @@ to import the libc model) and the symbolic executor. -/
 private def irisLogicTops : List Name := [`Logic.Libc, `Logic.Auto]
 
 /-- Projects with proofs on the Iris-based logic, in the modules `<Project>.IrisProof[.*]`. -/
-private def irisProofProjects : List String := ["DemoCli", "Curl"]
+private def irisProofProjects : List String := ["Curl"]
 
 /-- The root module of the proofs of `project` on the Iris-based logic. -/
 private def irisProofMod (project : String) : Name :=
@@ -129,11 +129,8 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
   for proj in projects do
     let pName := Name.mkSimple proj
     let codeMod := Name.mkStr pName "Code"
-    let proofMod := Name.mkStr pName "Proof"
     let mathMod := Name.mkStr pName "Math"
     allErrs := allErrs ++ (← checkForbidden codeMod (["Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
-    allErrs := allErrs ++ (← checkForbidden proofMod
-      (["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"] ++ irisLogicPrefixes ++ pkgs))
     allErrs := allErrs ++ (← checkForbidden mathMod (["Core", "Semantics", "Libc", "Tests", "Logic", "Spec"] ++ pkgs))
     -- Proofs on the Iris-based logic see the logic and the code, never the executors.
     if irisProofProjects.contains proj then
@@ -242,47 +239,47 @@ private def countFileLines (path : System.FilePath) : IO Nat := do
   return (content.splitOn "\n").length
 
 private def tcbFiles : List String :=
-  [ "lean/Core/Types.lean"
-  , "lean/Core/IR.lean"
-  , "lean/Core/Contract.lean"
-  , "lean/Core/Unit.lean"
-  , "lean/Semantics/Value.lean"
-  , "lean/Semantics/Mem.lean"
-  , "lean/Semantics/Ext.lean"
-  , "lean/Semantics/Eval.lean"
-  , "lean/Semantics/Step.lean"
-  , "lean/Spec/ContractSafety.lean"
+  [ "TCB/Core/Types.lean"
+  , "TCB/Core/IR.lean"
+  , "TCB/Core/Contract.lean"
+  , "TCB/Core/Unit.lean"
+  , "TCB/Semantics/Value.lean"
+  , "TCB/Semantics/Mem.lean"
+  , "TCB/Semantics/Ext.lean"
+  , "TCB/Semantics/Eval.lean"
+  , "TCB/Semantics/Step.lean"
+  , "TCB/Spec/ContractSafety.lean"
   ]
 
 private def maxTcbLines : Nat := 5000
 
 private def compilerTcbFiles : List String :=
-  [ "tools/src/c2lean/mod.rs"
-  , "tools/src/c2lean/clang_ast.rs"
-  , "tools/src/c2lean/ctype.rs"
-  , "tools/src/c2lean/emit_core.rs"
-  , "tools/src/c2lean/emit_json.rs"
-  , "tools/src/c2lean/emit_lean.rs"
-  , "tools/src/c2lean/ir.rs"
-  , "tools/src/c2lean/json.rs"
-  , "tools/src/c2lean/layout.rs"
-  , "tools/src/c2lean/lower_expr.rs"
-  , "tools/src/c2lean/lower_init.rs"
-  , "tools/src/c2lean/lower_stmt.rs"
-  , "tools/src/c2lean/lower_tu.rs"
+  [ "TCB/c2lean/mod.rs"
+  , "TCB/c2lean/clang_ast.rs"
+  , "TCB/c2lean/ctype.rs"
+  , "TCB/c2lean/emit_core.rs"
+  , "TCB/c2lean/emit_json.rs"
+  , "TCB/c2lean/emit_lean.rs"
+  , "TCB/c2lean/ir.rs"
+  , "TCB/c2lean/json.rs"
+  , "TCB/c2lean/layout.rs"
+  , "TCB/c2lean/lower_expr.rs"
+  , "TCB/c2lean/lower_init.rs"
+  , "TCB/c2lean/lower_stmt.rs"
+  , "TCB/c2lean/lower_tu.rs"
   ]
 
 private def libcTcbFiles : List String :=
-  [ "lean/Libc.lean"
-  , "lean/Libc/Alloc.lean"
-  , "lean/Libc/AllocExt.lean"
-  , "lean/Libc/Builtins.lean"
-  , "lean/Libc/Common.lean"
-  , "lean/Libc/MemStr.lean"
-  , "lean/Libc/PosixFd.lean"
-  , "lean/Libc/PosixFs.lean"
-  , "lean/Libc/PosixNet.lean"
-  , "lean/Libc/PosixSys.lean"
+  [ "TCB/Libc.lean"
+  , "TCB/Libc/Alloc.lean"
+  , "TCB/Libc/AllocExt.lean"
+  , "TCB/Libc/Builtins.lean"
+  , "TCB/Libc/Common.lean"
+  , "TCB/Libc/MemStr.lean"
+  , "TCB/Libc/PosixFd.lean"
+  , "TCB/Libc/PosixFs.lean"
+  , "TCB/Libc/PosixNet.lean"
+  , "TCB/Libc/PosixSys.lean"
   ]
 
 private def runCheckTcb (project : String) : IO UInt32 := do
@@ -296,7 +293,7 @@ private def runCheckTcb (project : String) : IO UInt32 := do
   if totalLines > maxTcbLines then
     IO.eprintln s!"[check-tcb] FAIL: TCB line count {totalLines} exceeds budget {maxTcbLines}"
     return 1
-  -- 2. Audit explicit Compiler TCB (`tools/src/c2lean/*.rs`) and Libc TCB (`lean/Libc*.lean`).
+  -- 2. Audit explicit Compiler TCB (`TCB/c2lean/*.rs`) and Libc TCB (`TCB/Libc*.lean`).
   let mut compilerLines : Nat := 0
   for f in compilerTcbFiles do
     let n ← countFileLines f
@@ -305,11 +302,11 @@ private def runCheckTcb (project : String) : IO UInt32 := do
   for f in libcTcbFiles do
     let n ← countFileLines f
     libcLines := libcLines + n
-  IO.println s!"[check-tcb] Trusted compiler LOC (tools/src/c2lean/*.rs, {compilerTcbFiles.length} files): {compilerLines}"
-  IO.println s!"[check-tcb] Trusted Libc LOC (lean/Libc*.lean, {libcTcbFiles.length} files): {libcLines}"
-  -- 3. Check final theorem axioms for `<Project>.FinalTheorem`.
-  let rootMod := Name.mkStr (Name.mkSimple project) "FinalTheorem"
-  let thmName := Name.mkStr (Name.mkStr (Name.mkSimple project) "Final") "safety"
+  IO.println s!"[check-tcb] Trusted compiler LOC (TCB/c2lean/*.rs, {compilerTcbFiles.length} files): {compilerLines}"
+  IO.println s!"[check-tcb] Trusted Libc LOC (TCB/Libc*.lean, {libcTcbFiles.length} files): {libcLines}"
+  -- 3. Check final theorem axioms for `<Project>.Contract` (`<Project>.safety`).
+  let rootMod := Name.mkStr (Name.mkSimple project) "Contract"
+  let thmName := Name.mkStr (Name.mkSimple project) "safety"
   checkTheoremAxioms rootMod thmName
 
 /-- Two units complete `struct S` differently and each reads its own member; a third declares the
@@ -473,7 +470,7 @@ private def loadArchives (mods : List String) : IO (Except String CoreLoader.Mac
     | .error err => return .error s!"archive `{m}`: {err}"
   return .ok acc
 
-/-- The libc of a program translated against the host's glibc headers (`tests/sem-diff`, the
+/-- The libc of a program translated against the host's glibc headers (`tests/`, the
 differential corpus): the glibc ABI bridge `Musl.Glibc` in front of the compiled musl. -/
 private def glibcHostArchives : List String := ["Musl.Glibc", "Musl.All"]
 
@@ -540,7 +537,7 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath)
 
 /-- Engineering Guardrail #1: Automated differential test comparing `Tests.Run`
 against native `clang -O0 -fsanitize=address,undefined,float-divide-by-zero` and `clang -O2`
-over forward `tests/sem-diff/*.c -> c2lean --core` cases. -/
+over forward `tests/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let workDir : System.FilePath := "build/diff-test"
   IO.FS.createDirAll workDir
@@ -806,9 +803,19 @@ private def runCurlWorker (args : List String) : IO UInt32 := do
       | .ok pp =>
         Tests.IoOracle.runWorkerLoop pp ((← IO.getEnv "CPROOF_UB_TRACE").isSome)
 
+/-- Concise human-readable verification dashboard (`lake exe cproof status`). -/
+private def runStatus : IO UInt32 := do
+  IO.println "=== oss-proof (`c-proof`) Verification Status ==="
+  IO.println "Contract     : lean/Curl/Contract.lean (Curl.safety)"
+  IO.println "Non-vacuity  : lean/Curl/NonVacuity.lean (Curl.NonVacuity.safety_nonvacuous)"
+  IO.println "Proved (Iris): 5 TUs / 18 functions (tool_main, tool_stderr, timediff, strcopy, dynbuf)"
+  IO.println "Assumed deps : 4 unlinked main callees (errorf, globalconf_init, operate, globalconf_free)"
+  if (← runCheckTcbIsolated "Curl") != 0 then return 1
+  runCheckLogicAxiomsIsolated ["Curl"]
+
 /-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
 Runs Rust unit tests (`-D warnings`), opaque-barrier audit, operational UB Litmus suite,
-4 checked-in Lean-vs-Clang + JSON roundtrip fixtures, all `tests/sem-diff/*.c` tests
+4 checked-in Lean-vs-Clang + JSON roundtrip fixtures, all `tests/*.c` tests
 on `Semantics.step` against Clang via `oss-proof diff`, and per-project
 isolated TCB + axiom audit. -/
 private def runCheck (projects : List String) : IO UInt32 := do
@@ -840,10 +847,11 @@ def main (args : List String) : IO UInt32 := do
     Tool.runCheck projs
   | "check" :: "--projects" :: _ :: explicitProjs => Tool.runCheck explicitProjs
   | "check" :: projects => Tool.runCheck projects
+  | ["status"] => Tool.runStatus
   | ["_tcb", project] => Tool.runCheckTcb project
   | "_logic" :: projects => Tool.runCheckLogicAxioms projects
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
   | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>
-    IO.eprintln "Usage: cproof <check [--projects P1,P2] [Project...] | diff [opts...] | check-json-eq <json> <name> | eval-json-batch <batch.json>>"
+    IO.eprintln "Usage: cproof <status | check [--projects P1,P2] [Project...] | diff [opts...] | check-json-eq <json> <name> | eval-json-batch <batch.json>>"
     return 2

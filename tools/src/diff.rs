@@ -1,7 +1,7 @@
 //! Unified Lean-vs-Clang differential test runner (`oss-proof diff`).
 //!
 //! Pure-`std` Rust (zero external crates). Runs:
-//! 1. C11 Semantic Corpus: local `tests/sem-diff/*.c`, lossless `--core-json == --core`
+//! 1. C11 Semantic Corpus: local `tests/*.c`, lossless `--core-json == --core`
 //!    roundtrips, plus Cerberus (`ci`, `pnvi`, `suite`, `bytes`, `tcc`) and GCC C-Torture
 //!    (`execute`) when `build/cerberus/tests` is present.
 //! 2. Config-Driven Multi-TU Projects (`projects/*/project.cfg` or `--project <cfg>`):
@@ -47,7 +47,7 @@ enum OnlyMode {
 
 /// Only the corpus suite executes programs through `cproof`; project translation
 /// (`--only projects`) runs `c2lean` alone, so it also works where Lean is not installed
-/// (e.g. inside the `projects/curl/Dockerfile` build image).
+/// (e.g. inside the root `Dockerfile` build image).
 fn needs_cproof(only: OnlyMode) -> bool {
     matches!(only, OnlyMode::All | OnlyMode::Corpus)
 }
@@ -670,7 +670,7 @@ fn verify_json_roundtrip(
         "30_audit_global_anon_union_narrow_ovf_and_int128",
     ];
     for stem in stems {
-        let sample_c = root.join(format!("tests/sem-diff/{stem}.c"));
+        let sample_c = root.join(format!("tests/{stem}.c"));
         let sample_json = cache_dir.join(format!("_roundtrip_{stem}.json"));
         let r = Command::new(oss_proof)
             .args(["c2lean"])
@@ -714,7 +714,7 @@ fn collect_corpus_cases(root: &Path, cerb_dir: &Path, suites: &[String]) -> Vec<
     let mut out = Vec::new();
     if suites.iter().any(|s| s == "local") {
         let mut files = Vec::new();
-        collect_c_files(&root.join("tests/sem-diff"), false, &mut files);
+        collect_c_files(&root.join("tests"), false, &mut files);
         files.sort();
         for p in files {
             let stem = p.file_stem().unwrap().to_string_lossy();
@@ -979,7 +979,7 @@ fn run_corpus_suite(
     let cerb_dir = root.join("build/cerberus/tests");
     if !cerb_dir.is_dir() && args.suites.iter().any(|s| s != "local") {
         println!(
-            "[diff] Note: build/cerberus/tests not found; running local tests/sem-diff/*.c only.\n\
+            "[diff] Note: build/cerberus/tests not found; running local tests/*.c only.\n\
              \x20 To enable the full 1,300+ Cerberus + GCC C-Torture corpus:\n\
              \x20   git clone --depth 1 https://github.com/rems-project/cerberus.git build/cerberus"
         );
@@ -1001,6 +1001,9 @@ fn run_corpus_suite(
     let next_idx = AtomicU64::new(0);
     let prepped_mu: Mutex<Vec<(usize, PreppedCase)>> = Mutex::new(Vec::new());
     let skips_mu: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+    // The repository's own programs (`tests/`) are regression tests: one that cannot be
+    // prepared (the translator rejects it, Clang does not compile it, …) fails the run.
+    let local_skips_mu: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
     let workers = 2usize;
 
     thread::scope(|s| {
@@ -1013,6 +1016,9 @@ fn run_corpus_suite(
                 match prep_corpus_one(&all_items[idx], &clang, oss_proof, tool_mtime, &cache_dir) {
                     Ok(p) => prepped_mu.lock().unwrap().push((idx, p)),
                     Err(sk) => {
+                        if all_items[idx].name.starts_with("local/") {
+                            local_skips_mu.lock().unwrap().push((all_items[idx].name.clone(), sk.clone()));
+                        }
                         *skips_mu.lock().unwrap().entry(sk).or_insert(0) += 1;
                     }
                 }
@@ -1024,6 +1030,8 @@ fn run_corpus_suite(
     prepped_indexed.sort_by_key(|(idx, _)| *idx);
     let prepped: Vec<PreppedCase> = prepped_indexed.into_iter().map(|(_, p)| p).collect();
     let skips = skips_mu.into_inner().unwrap();
+    let mut fail_local_skip = local_skips_mu.into_inner().unwrap();
+    fail_local_skip.sort();
     println!(
         "[diff/corpus] Prepared {} executable C tests in {:.1}s (skips={skips:?})",
         prepped.len(),
@@ -1177,6 +1185,7 @@ fn run_corpus_suite(
         ("fail_val_mismatch", &fail_val_mismatch),
         ("fail_missed_ub", &fail_missed_ub),
         ("fail_load_err", &fail_load_err),
+        ("fail_local_skip", &fail_local_skip),
         ("false_ub", &fail_false_ub),
     ] {
         if !list.is_empty() {
@@ -1187,7 +1196,8 @@ fn run_corpus_suite(
         }
     }
 
-    let mut hard_fails = fail_val_mismatch.len() + fail_missed_ub.len() + fail_load_err.len();
+    let mut hard_fails =
+        fail_val_mismatch.len() + fail_missed_ub.len() + fail_load_err.len() + fail_local_skip.len();
     if args.strict {
         hard_fails += fail_false_ub.len();
     }
