@@ -55,81 +55,27 @@ def call : ExtFn := fun o fn args m os =>
   | "mprotect" => mprotect args m os
   | "madvise" => madvise args m os
   | "mlock" => mlock args m os
-  | "explicit_bzero" => explicitBzero args m os
-  | "bzero" => bzero args m os
-  -- Memory & string operations
+  -- Core memory & string primitives (hot primitives; extended strings run via compiled `Musl`)
   | "memcpy" | "__builtin_memcpy" => memcpy args m os
   | "memmove" | "__builtin_memmove" => memmove args m os
   | "memset" | "__builtin_memset" => memset args m os
   | "memcmp" => memcmp o args m os
-  | "bcmp" => bcmp o args m os
-  | "bcopy" => bcopy args m os
-  | "memchr" => memchr args m os
-  | "memrchr" => memrchr args m os
-  | "memmem" => memmem args m os
   | "strlen" => strlen args m os
-  | "strnlen" => strnlen args m os
-  | "wcslen" => wcslen args m os
   | "strcmp" => strcmp o args m os
   | "strncmp" => strncmp o args m os
-  | "strcasecmp" => strcasecmp o args m os
-  | "strncasecmp" => strncasecmp o args m os
-  | "strverscmp" => strverscmp o args m os
-  | "strcpy" => strcpy args m os
-  | "strncpy" => strncpy args m os
-  | "strlcpy" => strlcpy args m os
-  | "strcat" => strcat args m os
-  | "strncat" => strncat args m os
-  | "strdup" => strdup o args m os
-  | "strndup" => strndup o args m os
-  | "strchr" | "index" => strchr args m os
-  | "strrchr" | "rindex" => strrchr args m os
-  | "strchrnul" => strchrnul args m os
-  | "strstr" => strstr args m os
-  | "strspn" => strspn args m os
+  | "strchr" => strchr args m os
   | "strcspn" => strcspn args m os
   | "strpbrk" => strpbrk args m os
-  | "strtok_r" => strtokR args m os
-  | "__xpg_basename" => xpgBasename o args m os
-  -- Numeric parsers
-  | "strtol" | "__isoc23_strtol" => strtol args m os
-  | "strtoll" => strtoll args m os
-  | "strtoul" | "__isoc23_strtoul" => strtoul args m os
-  | "strtoull" => strtoull args m os
-  | "atoi" => atoi args m os
-  | "atol" => atol args m os
-  | "atoll" => atoll args m os
+  -- Floating-point numeric parsers & glibc-ABI regex/glob (remaining stdlib/string/ctype/qsort/fnmatch run via compiled `Musl`)
   | "strtod" => strtod args m os
   | "strtof" => strtof args m os
-  -- glibc <ctype.h> tables & functions
-  | "__ctype_b_loc" => ctypeBLoc o args m os
-  | "__ctype_tolower_loc" => ctypeTolowerLoc o args m os
-  | "__ctype_toupper_loc" => ctypeToupperLoc o args m os
-  | "isalnum" => isalnum args m os
-  | "isalpha" => isalpha args m os
-  | "isdigit" => isdigit args m os
-  | "isxdigit" => isxdigit args m os
-  | "isspace" => isspace args m os
-  | "isupper" => isupper args m os
-  | "islower" => islower args m os
-  | "isprint" => isprint args m os
-  | "iscntrl" => iscntrl args m os
-  | "ispunct" => ispunct args m os
-  | "isgraph" => isgraph args m os
-  | "isblank" => isblank args m os
-  | "tolower" => tolower args m os
-  | "toupper" => toupper args m os
-  -- C-callback sorting, binary search & pattern matching
-  | "qsort" => qsort args m os
-  | "bsearch" => bsearch args m os
-  | "fnmatch" => fnmatch args m os
   | "regcomp" => regcomp args m os
   | "regexec" => regexec args m os
   | "regfree" => regfree args m os
   | "regerror" => regerror args m os
   | "glob" => glob o args m os
   | "globfree" => globfree args m os
-  -- Real pure-Lean printf / scanf / error formatting
+  -- Real pure-Lean printf / scanf formatting (strerror / gai_strerror run via compiled `Musl`)
   | "snprintf" => snprintfReal args m os
   | "vsnprintf" => vsnprintfReal args m os
   | "sprintf" => sprintfReal args m os
@@ -142,10 +88,6 @@ def call : ExtFn := fun o fn args m os =>
   | "vfprintf" => vfprintfReal args m os
   | "sscanf" | "__isoc99_sscanf" => sscanfReal args m os
   | "vsscanf" => vsscanfReal args m os
-  | "strerror" => strerror o args m os
-  | "strerror_r" => strerrorR args m os
-  | "__xpg_strerror_r" => xpgStrerrorR args m os
-  | "gai_strerror" => gaiStrerror o args m os
   -- C11 / POSIX <stdio.h>
   | "fopen" | "fopen64" => fopen o args m os
   | "fdopen" => fdopen o args m os
@@ -230,16 +172,7 @@ def call : ExtFn := fun o fn args m os =>
   | "eventfd" => eventfd o args m os
   | "inotify_init1" => inotify_init1 o args m os
   | "inotify_add_watch" => inotify_add_watch o args m os
-  -- Sockets, polling, IP & DNS
-  | "htons" => htons args m os
-  | "ntohs" => ntohs args m os
-  | "htonl" => htonl args m os
-  | "ntohl" => ntohl args m os
-  | "inet_pton" => inetPton args m os
-  | "inet_ntop" => inetNtop args m os
-  | "inet_aton" => inetAton args m os
-  | "inet_addr" => inetAddr args m os
-  | "inet_ntoa" => inetNtoa o args m os
+  -- Sockets, polling & DNS (htons/inet_*/ns_* run via compiled `Musl`)
   | "socket" => socket o args m os
   | "socketpair" => socketpair o args m os
   | "bind" => sockBind o args m os
@@ -289,10 +222,8 @@ def call : ExtFn := fun o fn args m os =>
   | "__res_nclose" => resNclose args m os
   | "res_nsearch" => resNsearch o args m os
   | "res_nquery" => resNquery o args m os
-  | "ns_initparse" => nsInitparse args m os
-  | "ns_parserr" => nsParserr args m os
-  | "ns_name_uncompress" => nsNameUncompress args m os
-  -- Errno, assert, calendar time, env, process/user/sys, random, lifecycle, signals
+  -- Errno, assert, clock/sleep, env, process/user/sys, random, lifecycle, signals
+  -- (gmtime/localtime/mktime/timegm/ctime_r/strftime/strptime/rand/random run via compiled `Musl`)
   | "__errno_location" => errnoLocation args m os
   | "__assert_fail" => assertFail args m os
   | "time" => time o args m os
@@ -301,15 +232,6 @@ def call : ExtFn := fun o fn args m os =>
   | "nanosleep" => nanosleep args m os
   | "usleep" => usleep args m os
   | "sleep" => sleep args m os
-  | "gmtime_r" => gmtimeR o args m os
-  | "localtime_r" => localtimeR o args m os
-  | "gmtime" => gmtime o args m os
-  | "localtime" => localtime o args m os
-  | "timegm" => timegm o args m os
-  | "mktime" => mktime o args m os
-  | "ctime_r" => ctimeR args m os
-  | "strftime" => strftimeReal args m os
-  | "strptime" => strptimeReal args m os
   | "getenv" => getenv o args m os
   | "secure_getenv" => secureGetenv o args m os
   | "setenv" => setenv o args m os
@@ -334,10 +256,6 @@ def call : ExtFn := fun o fn args m os =>
   | "getentropy" => getentropy o args m os
   | "arc4random" => arc4random o args m os
   | "arc4random_buf" => arc4randomBuf o args m os
-  | "srand" => srand args m os
-  | "srandom" => srandom args m os
-  | "rand" => rand args m os
-  | "random" => random args m os
   | "atexit" => atexit args m os
   | "at_quick_exit" => atQuickExit args m os
   | "quick_exit" => quickExit args m os
@@ -399,8 +317,6 @@ def call : ExtFn := fun o fn args m os =>
   | "iconv" => iconv args m os
   | "iconv_close" => iconvClose args m os
   | "setlocale" => setlocale o args m os
-  | "nl_langinfo" => nlLanginfo o args m os
-  | "localeconv" => localeconv o args m os
   | "gettext" => gettext args m os
   | "dgettext" => dgettext args m os
   | "bindtextdomain" => bindtextdomain args m os

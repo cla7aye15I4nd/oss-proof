@@ -1186,6 +1186,7 @@ struct ProjectConfig {
     build_dir: PathBuf,
     ir_dir: PathBuf,
     cmake_targets: Vec<String>,
+    c_files: Vec<String>,
     extra_cflags: Vec<String>,
     setup_hint: String,
     lean_code_dir: Option<PathBuf>,
@@ -1202,10 +1203,19 @@ impl ProjectConfig {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let Some((k, v)) = line.split_once('=') else {
+            if let Some((k, v)) = line.split_once("+=") {
+                let key = k.trim().to_string();
+                let val = v.trim();
+                let entry = kv.entry(key).or_default();
+                if !entry.is_empty() && !val.is_empty() {
+                    entry.push(' ');
+                }
+                entry.push_str(val);
+            } else if let Some((k, v)) = line.split_once('=') {
+                kv.insert(k.trim().to_string(), v.trim().to_string());
+            } else {
                 return Err(format!("invalid project.cfg line (expected key = value): `{line}`"));
-            };
-            kv.insert(k.trim().to_string(), v.trim().to_string());
+            }
         }
         let req = |k: &str| -> Result<String, String> {
             kv.get(k)
@@ -1215,13 +1225,29 @@ impl ProjectConfig {
         };
         let name = req("name")?;
         let src_dir = PathBuf::from(req("src_dir")?);
-        let build_dir = PathBuf::from(req("build_dir")?);
-        let ir_dir = PathBuf::from(req("ir_dir")?);
-        let cmake_targets: Vec<String> = req("cmake_targets")?
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
+        let c_files: Vec<String> = kv
+            .get("c_files")
+            .map(|raw| {
+                raw.split(|c: char| c == ',' || c.is_ascii_whitespace())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (build_dir, ir_dir, cmake_targets) = if !c_files.is_empty() {
+            let bdir = kv.get("build_dir").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_default();
+            let idir = kv.get("ir_dir").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_default();
+            (bdir, idir, Vec::new())
+        } else {
+            let bdir = PathBuf::from(req("build_dir")?);
+            let idir = PathBuf::from(req("ir_dir")?);
+            let tgts: Vec<String> = req("cmake_targets")?
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            (bdir, idir, tgts)
+        };
         let extra_cflags = match kv.get("extra_cflags") {
             Some(s) if !s.is_empty() => shlex_split(s)?,
             _ => Vec::new(),
@@ -1257,6 +1283,7 @@ impl ProjectConfig {
             build_dir,
             ir_dir,
             cmake_targets,
+            c_files,
             extra_cflags,
             setup_hint,
             lean_code_dir,
@@ -1627,28 +1654,72 @@ fn translate_project(
     oss_proof: &Path,
     require_present: bool,
 ) -> Result<(), String> {
-    let build_dir = root.join(&cfg.build_dir);
-    if !build_dir.is_dir() {
-        let msg = format!(
-            "[diff/project:{}] Note: {} not found ({}).",
-            cfg.name,
-            cfg.build_dir.display(),
-            cfg.setup_hint
-        );
-        if require_present {
-            return Err(msg);
-        }
-        println!("{msg}");
-        return Ok(());
-    }
     let out_dir = root.join(&cfg.ir_dir);
-    let jobs = collect_cmake_tus(
-        &root.join(&cfg.src_dir),
-        &build_dir,
-        &cfg.cmake_targets,
-        &cfg.extra_cflags,
-        &out_dir,
-    );
+    let jobs = if !cfg.c_files.is_empty() {
+        let src_dir = root.join(&cfg.src_dir);
+        if !src_dir.is_dir() {
+            let msg = format!(
+                "[diff/project:{}] Note: {} not found ({}).",
+                cfg.name,
+                cfg.src_dir.display(),
+                cfg.setup_hint
+            );
+            if require_present {
+                return Err(msg);
+            }
+            println!("{msg}");
+            return Ok(());
+        }
+        let mut direct_jobs = Vec::with_capacity(cfg.c_files.len());
+        for rel_c in &cfg.c_files {
+            let cfile = {
+                let from_root = root.join(rel_c);
+                if from_root.is_file() {
+                    from_root
+                } else {
+                    src_dir.join(rel_c)
+                }
+            };
+            if !cfile.is_file() {
+                return Err(format!(
+                    "[diff/project:{}] missing C file: {}",
+                    cfg.name,
+                    cfile.display()
+                ));
+            }
+            let stem = rel_c.strip_suffix(".c").unwrap_or(rel_c).replace('/', "__");
+            direct_jobs.push(TuBuildJob {
+                cfile,
+                rel_c: rel_c.clone(),
+                out_json: out_dir.join(format!("{stem}.json")),
+                stem,
+                cflags: cfg.extra_cflags.clone(),
+            });
+        }
+        direct_jobs
+    } else {
+        let build_dir = root.join(&cfg.build_dir);
+        if !build_dir.is_dir() {
+            let msg = format!(
+                "[diff/project:{}] Note: {} not found ({}).",
+                cfg.name,
+                cfg.build_dir.display(),
+                cfg.setup_hint
+            );
+            if require_present {
+                return Err(msg);
+            }
+            println!("{msg}");
+            return Ok(());
+        }
+        collect_cmake_tus(
+            &root.join(&cfg.src_dir),
+            &build_dir,
+            &cfg.cmake_targets,
+            &cfg.extra_cflags,
+            &out_dir,
+        )
+    };
     if let Some(ref code_dir_rel) = cfg.lean_code_dir {
         translate_project_lean_code(root, cfg, &jobs, oss_proof, code_dir_rel)
     } else {
@@ -1784,6 +1855,19 @@ extra_cflags = -DFOO \"-DBAR=a b\"
         assert_eq!(cfg.cmake_targets, vec!["lib/CMakeFiles/a.dir", "src/CMakeFiles/b.dir"]);
         assert_eq!(cfg.extra_cflags, vec!["-DFOO", "-DBAR=a b"]);
         assert!(ProjectConfig::parse("name = x\n").is_err());
+
+        let direct = "\
+name = musl
+src_dir = build/upstream/musl
+extra_cflags = -U__GNUC__
+extra_cflags += -Iprojects/musl/shim
+c_files = src/string/strstr.c src/stdlib/atoi.c
+c_files += src/stdlib/bsearch.c
+lean_code_dir = lean/Musl/All
+";
+        let mcfg = ProjectConfig::parse(direct).unwrap();
+        assert_eq!(mcfg.c_files, vec!["src/string/strstr.c", "src/stdlib/atoi.c", "src/stdlib/bsearch.c"]);
+        assert_eq!(mcfg.extra_cflags, vec!["-U__GNUC__", "-Iprojects/musl/shim"]);
     }
 
     #[test]

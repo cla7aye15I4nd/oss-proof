@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::clang_ast::{declarations_with_sources, realpath_string};
 use super::ctype::{
-    alignof_ctype, fn_sig_from_type, parse_ctype_with, sizeof_ctype, type_from_node,
+    alignof_ctype, compute_offsetof, fn_sig_from_type, parse_ctype_with, sizeof_ctype,
+    type_from_node,
 };
 use super::emit_json::emit_core_json_tu;
 use super::emit_lean::emit_core_lean_tu;
@@ -145,7 +146,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     if c.get_str("kind") == Some("EnumConstantDecl") {
                         if let Some(cname) = c.get_str("name") {
                             if let Some(init) = find_var_init(c) {
-                                if let Some(v) = eval_const_expr(init, &enum_consts, &typedefs, &cfg.layouts) {
+                                if let Some(v) = eval_const_expr(init, &enum_consts, &typedefs, &cfg.layouts, &cfg.offsetofs) {
                                     next_val = v;
                                 }
                             }
@@ -236,8 +237,17 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     }
 
     // Pass 2: lower definitions originating in `source_real` plus referenced header `static` definitions
+    struct FnAlias {
+        name: String,
+        is_static: bool,
+        aliasee: String,
+        ret_ty: CTy,
+        params: Vec<CTy>,
+        variadic: bool,
+    }
     let mut globals: Vec<GlobalDef> = Vec::new();
     let mut fns: Vec<FnDef> = Vec::new();
+    let mut fn_aliases: Vec<FnAlias> = Vec::new();
     let mut used_tags: BTreeSet<String> = BTreeSet::new();
     let mut const_asserts: BTreeMap<String, i128> = BTreeMap::new();
     let mut ext_protos: BTreeMap<String, FnProto> = BTreeMap::new();
@@ -351,6 +361,24 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
             "FunctionDecl" => {
                 let children = decl.get_array("inner").unwrap_or(&[]);
                 let Some(body_node) = children.iter().find(|c| c.get_str("kind") == Some("CompoundStmt")) else {
+                    if let Some(aliasee) = children
+                        .iter()
+                        .find(|c| c.get_str("kind") == Some("AliasAttr"))
+                        .and_then(|a| a.get_str("aliasee"))
+                    {
+                        let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
+                        let is_static = decl.get_str("storageClass") == Some("static")
+                            || static_fns.contains(&name);
+                        let (ret_ty, sig_params, variadic) = fn_sig_from_type(decl, &typedefs)?;
+                        fn_aliases.push(FnAlias {
+                            name,
+                            is_static,
+                            aliasee: aliasee.to_string(),
+                            ret_ty,
+                            params: sig_params,
+                            variadic,
+                        });
+                    }
                     continue;
                 };
                 let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
@@ -499,6 +527,88 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         }
     }
 
+    // Resolve `__attribute__((alias(...)))` / `weak_alias(...)` declarations.
+    if !fn_aliases.is_empty() {
+        let alias_targets: HashMap<String, String> = fn_aliases
+            .iter()
+            .map(|a| (a.name.clone(), a.aliasee.clone()))
+            .collect();
+        for alias in fn_aliases {
+            if fns.iter().any(|f| f.name == alias.name) {
+                continue;
+            }
+            let mut target = alias.aliasee.as_str();
+            let mut seen: HashSet<&str> = HashSet::new();
+            seen.insert(alias.name.as_str());
+            while seen.insert(target) {
+                if fns.iter().any(|f| f.name == target) {
+                    break;
+                }
+                if let Some(next) = alias_targets.get(target) {
+                    target = next.as_str();
+                } else {
+                    break;
+                }
+            }
+            if let Some(base) = fns.iter().find(|f| f.name == target).cloned() {
+                ext_protos.remove(&alias.name);
+                fns.push(FnDef {
+                    is_static: alias.is_static,
+                    name: alias.name,
+                    ..base
+                });
+            } else if !alias.variadic {
+                collect_tags_in_ty(&alias.ret_ty, &mut used_tags);
+                let mut params = Vec::with_capacity(alias.params.len());
+                let mut args = Vec::with_capacity(alias.params.len());
+                for (i, pty) in alias.params.iter().enumerate() {
+                    collect_tags_in_ty(pty, &mut used_tags);
+                    let pname = format!("__a{i}");
+                    params.push((pname.clone(), pty.clone()));
+                    args.push(Expr::Var(pname, pty.clone()));
+                }
+                let callee = Expr::AddrOfFn {
+                    tu: None,
+                    name: target.to_string(),
+                    ret: alias.ret_ty.clone(),
+                    params: alias.params.clone(),
+                    variadic: false,
+                };
+                ext_protos.entry(target.to_string()).or_insert_with(|| FnProto {
+                    name: target.to_string(),
+                    ret_ty: alias.ret_ty.clone(),
+                    params: alias.params.clone(),
+                    variadic: false,
+                });
+                let (locals, body) = if alias.ret_ty.is_void() {
+                    (Vec::new(), Stmt::Call(None, callee, args))
+                } else {
+                    let ret_name = "__ret".to_string();
+                    let locals = vec![LocalDecl {
+                        name: ret_name.clone(),
+                        ty: alias.ret_ty.clone(),
+                        is_address_taken: false,
+                    }];
+                    let body = Stmt::Seq(
+                        Box::new(Stmt::Call(Some(ret_name.clone()), callee, args)),
+                        Box::new(Stmt::Return(Some(Expr::Var(ret_name, alias.ret_ty.clone())))),
+                    );
+                    (locals, body)
+                };
+                ext_protos.remove(&alias.name);
+                fns.push(FnDef {
+                    is_static: alias.is_static,
+                    name: alias.name,
+                    ret_ty: alias.ret_ty,
+                    params,
+                    variadic: false,
+                    locals,
+                    body,
+                });
+            }
+        }
+    }
+
     // Transitively include any nested record tags referenced by fields of `used_tags`
     let mut tag_worklist: Vec<String> = used_tags.iter().cloned().collect();
     while let Some(t) = tag_worklist.pop() {
@@ -598,6 +708,7 @@ pub(super) fn eval_const_expr(
     enums: &HashMap<String, i128>,
     typedefs: &HashMap<String, CTy>,
     layouts: &HashMap<String, RecordLayout>,
+    offsetofs: &HashMap<String, (String, String)>,
 ) -> Option<i128> {
     let kind = node.get_str("kind")?;
     match kind {
@@ -605,10 +716,10 @@ pub(super) fn eval_const_expr(
             if let Some(val) = node.get_str("value") {
                 return Some(parse_c_int_literal(val));
             }
-            eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts)
+            eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)
         }
         "ImplicitCastExpr" | "CStyleCastExpr" => {
-            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts)?;
+            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)?;
             let ty = type_from_node(node, typedefs).ok()?;
             match ty.unqual() {
                 CTy::Bool => Some(if v != 0 { 1 } else { 0 }),
@@ -622,7 +733,13 @@ pub(super) fn eval_const_expr(
                 .iter()
                 .find(|c| c.get_bool("selected") == Some(true))?;
             let expr = sel.get_array("inner")?.last()?;
-            eval_const_expr(expr, enums, typedefs, layouts)
+            eval_const_expr(expr, enums, typedefs, layouts, offsetofs)
+        }
+        "OffsetOfExpr" => {
+            let id = node.get_str("id")?;
+            let (type_text, member_path) = offsetofs.get(id)?;
+            let root_ty = parse_ctype_with(type_text, typedefs).ok()?;
+            compute_offsetof(&root_ty, member_path, layouts, typedefs).map(|n| n as i128)
         }
         "IntegerLiteral" => Some(parse_c_int_literal(node.get_str("value")?)),
         "CharacterLiteral" => Some(node.get_i64("value")? as u32 as i32 as i128),
@@ -656,7 +773,7 @@ pub(super) fn eval_const_expr(
             }
         }
         "UnaryOperator" => {
-            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts)?;
+            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts, offsetofs)?;
             match node.get_str("opcode")? {
                 "-" => Some(v.wrapping_neg()),
                 "+" => Some(v),
@@ -668,32 +785,32 @@ pub(super) fn eval_const_expr(
         }
         "ConditionalOperator" => {
             let cs = node.get_array("inner")?;
-            let c = eval_const_expr(cs.first()?, enums, typedefs, layouts)?;
+            let c = eval_const_expr(cs.first()?, enums, typedefs, layouts, offsetofs)?;
             if c != 0 {
-                eval_const_expr(cs.get(1)?, enums, typedefs, layouts)
+                eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)
             } else {
-                eval_const_expr(cs.get(2)?, enums, typedefs, layouts)
+                eval_const_expr(cs.get(2)?, enums, typedefs, layouts, offsetofs)
             }
         }
         "BinaryOperator" => {
             let cs = node.get_array("inner")?;
-            let l = eval_const_expr(cs.first()?, enums, typedefs, layouts)?;
+            let l = eval_const_expr(cs.first()?, enums, typedefs, layouts, offsetofs)?;
             let op = node.get_str("opcode")?;
             if op == "&&" {
                 return if l == 0 {
                     Some(0)
                 } else {
-                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts)? != 0 { 1 } else { 0 })
+                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)? != 0 { 1 } else { 0 })
                 };
             }
             if op == "||" {
                 return if l != 0 {
                     Some(1)
                 } else {
-                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts)? != 0 { 1 } else { 0 })
+                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)? != 0 { 1 } else { 0 })
                 };
             }
-            let r = eval_const_expr(cs.get(1)?, enums, typedefs, layouts)?;
+            let r = eval_const_expr(cs.get(1)?, enums, typedefs, layouts, offsetofs)?;
             match op {
                 "+" => Some(l.wrapping_add(r)),
                 "-" => Some(l.wrapping_sub(r)),

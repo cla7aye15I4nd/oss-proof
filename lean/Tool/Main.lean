@@ -79,6 +79,8 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
   allErrs := allErrs ++ (← checkForbidden `Semantics ["Libc", "Tests", "Logic", "Spec"])
   -- 4. Modular Libc specs must never import Tests, Logic, or Spec.
   allErrs := allErrs ++ (← checkForbidden `Libc ["Tests", "Logic", "Spec"])
+  -- 4b. Compiled musl C library (`Musl.All`) is ordinary Core-IR code (0 Kernel/Libc TCB).
+  allErrs := allErrs ++ (← checkForbidden `Musl.All ["Semantics", "Libc", "Tests", "Logic", "Spec"])
   -- 5. Per-project barrier rules:
   for proj in projects do
     let pName := Name.mkSimple proj
@@ -299,6 +301,7 @@ private def checkTuConstAsserts (tu : Core.TranslationUnit) : List String := Id.
 /-- Compile and execute one C file with Clang ASan/UBSan (+ `-O2` for non-UB) and compare against `Tests.Run`. -/
 private def runOneDiff (ccCmd : String) (workDir : System.FilePath)
     (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit)
+    (muslArch : CoreLoader.Macro.LibArchive)
     (expectUB : Bool) (expectedExit? : Option Int := none)
     (expectedUBSubstr? : Option String := none) : IO Bool := do
   let caErrs := checkTuConstAsserts tu
@@ -318,8 +321,8 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath)
     IO.eprintln s!"[diff-test] [FAIL] {tagPrefix}/{name}: clang -O0 compile failed:\n{ccOut.stderr}"
     return false
   let runOut ← IO.Process.output { cmd := binPath.toString, args := #[] }
-  let prog := Core.linkTUs [tu]
-  let semRes := Tests.Run.runProgram 50000 prog ⟨none, "main"⟩ []
+  let prog := muslArch.linkWithTUs #[tu]
+  let semRes := Tests.Run.runProgram 200000 prog ⟨none, "main"⟩ []
   let clangUB := runOut.exitCode != 0 && (!runOut.stderr.isEmpty || runOut.exitCode > 128)
   let mut o2Ok := true
   let mut o2Exit : UInt32 := runOut.exitCode
@@ -362,19 +365,22 @@ over forward `tests/sem-diff/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let workDir : System.FilePath := "build/diff-test"
   IO.FS.createDirAll workDir
-  initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := `Tests.SemDiff }] {}
+  let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+    | .ok a => pure a
+    | .error err =>
+      IO.eprintln s!"[diff-test] FAIL: failed to load Musl.All archive: {err}"
+      return 1
   let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
   let mut failed : Nat := 0
   let mut total : Nat := 0
   for fc in Tests.SemDiff.allCases do
     total := total + 1
-    match CoreLoader.Macro.loadTuFromEnv env fc.tuDecl with
+    match ← CoreLoader.Macro.loadTuFromOLean `Tests.SemDiff "Tests.SemDiff" fc.tuDecl with
     | .error err =>
       IO.eprintln s!"[diff-test] [FAIL] c2lean/{fc.name}: failed to load .olean TU `{fc.tuDecl}`: {err}"
       failed := failed + 1
     | .ok tu =>
-      if !(← runOneDiff ccCmd workDir "c2lean" fc.name fc.cFile tu fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
+      if !(← runOneDiff ccCmd workDir "c2lean" fc.name fc.cFile tu muslArch fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
         failed := failed + 1
   if failed == 0 then
     IO.println s!"[diff-test] OK: {total}/{total} forward Lean-vs-Clang differential tests matched."
@@ -389,9 +395,7 @@ private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
     IO.eprintln s!"[check-json-eq] unknown test `{semDiffName}`"
     return 1
   | some fc =>
-    initSearchPath (← findSysroot)
-    let env ← importModules #[{ module := `Tests.SemDiff }] {}
-    match ← CoreLoader.Json.loadTUFile jsonPath, CoreLoader.Macro.loadTuFromEnv env fc.tuDecl with
+    match ← CoreLoader.Json.loadTUFile jsonPath, ← CoreLoader.Macro.loadTuFromOLean `Tests.SemDiff "Tests.SemDiff" fc.tuDecl with
     | .error err, _ =>
       IO.eprintln s!"[check-json-eq] JSON parse error: {err}"
       return 1
@@ -409,6 +413,11 @@ private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
 /-- Batch-evaluate standalone Core-IR JSON translation units (Cerberus, GCC-torture, TCC, …) with
 `Tests.Run`, i.e. on the trusted `Semantics.step`, in a single Lean process, emitting JSON lines. -/
 private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
+  let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+    | .ok a => pure a
+    | .error err =>
+      IO.eprintln s!"[eval-json-batch] failed to load Musl.All archive: {err}"
+      return 1
   let txt ← IO.FS.readFile batchPath
   match Json.parse txt >>= (·.getArr?) with
   | .error err =>
@@ -429,7 +438,7 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
           let out := Json.mkObj [("name", Json.str name), ("loadError", Json.str s!"constAsserts mismatch: {caErrs}")]
           IO.println out.compress
           continue
-        let tr := Tests.Run.runProgramFull fuel (Core.linkTUs [tu]) ⟨none, "main"⟩ []
+        let tr := Tests.Run.runProgramFull fuel (muslArch.linkWithTUs #[tu]) ⟨none, "main"⟩ []
         let stdoutHex := Tests.IoOracle.encodeHex tr.stdout
         let fields : List (String × Json) :=
           match tr.result with
@@ -481,7 +490,8 @@ private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
   let cargo ← findCargoCmd
   let b ← IO.Process.spawn {
     cmd := cargo
-    args := #["build", "--release", "--manifest-path", "tools/Cargo.toml"]
+    args := #["build", "--release", "-j", "2", "--manifest-path", "tools/Cargo.toml"]
+    env := #[("RUSTFLAGS", some "-D warnings")]
   }
   if (← b.wait) != 0 then return 1
   let d ← IO.Process.spawn {
@@ -495,7 +505,8 @@ private def runExternalDiffCurl (extraArgs : List String) : IO UInt32 := do
   let cargo ← findCargoCmd
   let b ← IO.Process.spawn {
     cmd := cargo
-    args := #["build", "--release", "--manifest-path", "tools/Cargo.toml"]
+    args := #["build", "--release", "-j", "2", "--manifest-path", "tools/Cargo.toml"]
+    env := #[("RUSTFLAGS", some "-D warnings")]
   }
   if (← b.wait) != 0 then return 1
   let d ← IO.Process.spawn {
@@ -519,7 +530,9 @@ private partial def collectJsonPaths (path : System.FilePath) : IO (Array System
 
 /-- Load one `.json` TU, a `.txt` manifest (one `.json` path per line), or recursively all
 `.json` files under a directory, linking incrementally into a `Core.Program`. -/
-private def loadProgramFromIrPath (irPath : System.FilePath) : IO (Except String Core.Program) := do
+private def loadProgramFromIrPath (irPath : System.FilePath)
+    (archive : CoreLoader.Macro.LibArchive := CoreLoader.Macro.LibArchive.empty) :
+    IO (Except String Core.Program) := do
   let mut jsonPaths : Array System.FilePath := #[]
   if ← irPath.isDir then
     jsonPaths ← collectJsonPaths irPath
@@ -539,40 +552,16 @@ private def loadProgramFromIrPath (irPath : System.FilePath) : IO (Except String
           jsonPaths := jsonPaths.push (baseDir / p)
   if jsonPaths.isEmpty then
     return .error s!"no Core-IR JSON files found under `{irPath}`"
-  let mut tags : Core.TypeEnv := {}
-  let mut globalsMap : Std.TreeMap Core.SymRef Core.GlobalDef := {}
-  let mut fnsArr : Array Core.FnDef := #[]
-  let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
-  let mut extProtosArr : Array Core.FnProto := #[]
+  let mut progTUs : Array Core.TranslationUnit := #[]
   for jp in jsonPaths do
     match ← CoreLoader.Json.loadTUFile jp.toString with
     | .error err => return .error s!"failed to load `{jp}`: {err}"
-    | .ok tu =>
-      for r in tu.tags do
-        tags := tags.insertIfNew r.tag r
-      for g in tu.globals do
-        -- Prefer definitions with explicit initializers over bare tentative declarations.
-        match globalsMap[g.sym]? with
-        | none => globalsMap := globalsMap.insert g.sym g
-        | some prev =>
-          if (g.init?.isSome || g.initBytes?.isSome) &&
-             !(prev.init?.isSome || prev.initBytes?.isSome) then
-            globalsMap := globalsMap.insert g.sym g
-      for f in tu.fns do
-        if !fnIndex.contains f.sym then
-          fnIndex := fnIndex.insert f.sym f
-          fnsArr := fnsArr.push f
-      for ep in tu.extProtos do
-        extProtosArr := extProtosArr.push ep
-  let globalsList := globalsMap.toList.map (·.2)
-  IO.eprintln s!"[run-curl-worker] Loaded {jsonPaths.size} TUs ({fnsArr.size} fns, {globalsList.length} globals)"
-  return .ok {
-    tags := tags
-    globals := globalsList
-    fns := fnsArr.toList
-    fnIndex := fnIndex
-    extProtos := extProtosArr.toList
-  }
+    | .ok tu => progTUs := progTUs.push tu
+  let resolvedTUs := archive.resolveForTUs progTUs
+  let prog := CoreLoader.Macro.linkTUArray resolvedTUs
+  let muslCount := resolvedTUs.size - progTUs.size
+  IO.eprintln s!"[run-curl-worker] Loaded {progTUs.size} + {muslCount} musl TUs ({prog.fns.length} fns, {prog.globals.length} globals)"
+  return .ok prog
 
 /-- Persistent `Semantics.step` worker loop serving `oss-proof diff-curl` / `oss-proof run-curl`.
 Supports `--module <Lean.Module>` (loads kernel-verified `.olean` TUs directly from `Projects/*/Code/`
@@ -596,6 +585,11 @@ private def runCurlWorker (args : List String) : IO UInt32 := do
     IO.eprintln s!"[run-curl-worker] {err}"
     return 2
   | .ok (ir?, mod?, pfx?, maxStack) =>
+    let muslArch ← match ← CoreLoader.Macro.loadLibArchive `Musl.All "Musl.All" with
+      | .ok a => pure a
+      | .error err =>
+        IO.eprintln s!"[run-curl-worker] failed to load Musl.All archive: {err}"
+        return 1
     let progRes ← match mod?, ir? with
       | some modStr, _ =>
         let modName := modStr.toName
@@ -603,8 +597,8 @@ private def runCurlWorker (args : List String) : IO UInt32 := do
           match modStr.splitOn "." with
           | p :: c :: _ => s!"{p}.{c}"
           | _ => modStr)
-        CoreLoader.Macro.loadProgramFromModule modName codePfx
-      | none, some irStr => loadProgramFromIrPath irStr
+        CoreLoader.Macro.loadProgramFromModule modName codePfx muslArch
+      | none, some irStr => loadProgramFromIrPath irStr muslArch
       | none, none => pure (.error "no source specified")
     match progRes with
     | .error err =>

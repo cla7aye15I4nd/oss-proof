@@ -465,67 +465,251 @@ elab "core_tu " id:ident json:str : command => do
       addDecl decl
       modifyEnv fun env => Lean.addNoncomputable env declName
 
-/-- Load all kernel-verified `Core.TranslationUnit` constants under `codePrefix` (e.g. `Curl.Code`)
-from compiled `.olean` module `modName` (e.g. `Curl.Code.All`) and link them into a `Core.Program`. -/
-def loadProgramFromModule (modName : Name) (codePrefix : String) : IO (Except String Core.Program) := do
+/-- Collect every global-linkage (`tu? = none`) symbol name referenced inside a `Core.Expr`. -/
+private partial def collectExprGlobalRefs (e : Core.Expr) (acc : Array String) : Array String :=
+  match e with
+  | .addrOfGlobal s _ | .addrOfFn s _ _ _ =>
+    if s.tu?.isNone then acc.push s.name else acc
+  | .unary _ a _ | .cast _ a | .fieldAddr a _ _ | .vaArg a _ =>
+    collectExprGlobalRefs a acc
+  | .binary _ l r _ | .ptrAdd l _ r | .ptrDiff l r _ =>
+    collectExprGlobalRefs r (collectExprGlobalRefs l acc)
+  | _ => acc
+
+/-- Collect every global-linkage symbol name referenced inside a `Core.Stmt`. -/
+private partial def collectStmtGlobalRefs (s : Core.Stmt) (acc : Array String) : Array String :=
+  match s with
+  | .skip | .sealLocal _ | .breakStmt | .continueStmt | .gotoStmt _ => acc
+  | .seq a b => collectStmtGlobalRefs b (collectStmtGlobalRefs a acc)
+  | .scope _ b | .labelStmt _ b => collectStmtGlobalRefs b acc
+  | .setLocal _ e => collectExprGlobalRefs e acc
+  | .load _ a _ | .loadBitfield _ a _ _ => collectExprGlobalRefs a acc
+  | .store a _ v | .storeBitfield a _ _ v =>
+    collectExprGlobalRefs v (collectExprGlobalRefs a acc)
+  | .call _ c args =>
+    let acc1 := collectExprGlobalRefs c acc
+    args.foldl (fun a e => collectExprGlobalRefs e a) acc1
+  | .ifElse c t e =>
+    collectStmtGlobalRefs e (collectStmtGlobalRefs t (collectExprGlobalRefs c acc))
+  | .switchStmt c b | .whileLoop c b =>
+    collectStmtGlobalRefs b (collectExprGlobalRefs c acc)
+  | .switchCase _ b n =>
+    collectStmtGlobalRefs n (collectStmtGlobalRefs b acc)
+  | .returnStmt o =>
+    match o with
+    | some e => collectExprGlobalRefs e acc
+    | none => acc
+
+/-- Collect every global-linkage symbol name referenced inside a `Core.GlobalInit`. -/
+private partial def collectGlobalInitRefs (gi : GlobalInit) (acc : Array String) : Array String :=
+  match gi with
+  | .zero | .nil => acc
+  | .expr e => collectExprGlobalRefs e acc
+  | .cons h t => collectGlobalInitRefs t (collectGlobalInitRefs h acc)
+  | .unionField _ v => collectGlobalInitRefs v acc
+
+/-- Collect all global-linkage symbol names referenced by a `Core.TranslationUnit`. -/
+private def collectTuGlobalRefs (tu : TranslationUnit) : Array String :=
+  let a0 : Array String := tu.extProtos.foldl (fun a ep =>
+    if ep.sym.tu?.isNone then a.push ep.sym.name else a) #[]
+  let a1 := tu.globals.foldl (fun a g =>
+    match g.init? with
+    | some gi => collectGlobalInitRefs gi a
+    | none => a) a0
+  tu.fns.foldl (fun a f => collectStmtGlobalRefs f.body a) a1
+
+/-- Indexed static library archive of kernel-verified `.olean` `Core.TranslationUnit`s
+(e.g. `Musl.All`), supporting POSIX `ld -lc` demand-driven transitive symbol resolution. -/
+structure LibArchive where
+  tus : Array TranslationUnit
+  symToTus : Std.TreeMap String (List Nat)
+  tuRefs : Array (Array String)
+
+/-- Empty library archive. -/
+def LibArchive.empty : LibArchive :=
+  { tus := #[], symToTus := {}, tuRefs := #[] }
+
+/-- Read all kernel-verified `*.tu` `Core.TranslationUnit` constants directly from compiled `.olean`
+modules under `codePrefix` reachable from `modName`, without importing gigabytes of `Lean`/`Init`
+compiler environments. -/
+private def readTUsFromOLeans (modName : Name) (codePrefix : String) :
+    IO (Except String (Array (Name × TranslationUnit))) := do
   initSearchPath (← findSysroot)
   let localLib : System.FilePath := ".lake/build/lib/lean"
   if ← localLib.isDir then
     let cur ← searchPathRef.get
     if !cur.contains localLib then
       searchPathRef.set (localLib :: cur)
-  let env ← importModules #[{ module := modName }] {}
   let pfxDot := codePrefix ++ "."
-  let mut tuDecls : Array (Name × Lean.Expr) := #[]
-  for (n, ci) in env.constants.map₁ do
-    let ns := n.toString
-    if ns.startsWith pfxDot && ns.endsWith ".tu" then
-      match ci with
-      | .defnInfo di =>
-        if di.type == .const ``Core.TranslationUnit [] then
-          tuDecls := tuDecls.push (n, di.value)
-      | _ => pure ()
-  if tuDecls.isEmpty then
-    return .error s!"no `Core.TranslationUnit` `*.tu` declarations found under `{codePrefix}` in `{modName}`"
-  -- Deterministic order: non-`All` proved modules first, then `All.*` alphabetically.
-  let isAll (n : Name) : Bool := (n.toString.splitOn ".All.").length > 1
-  tuDecls := tuDecls.qsort fun a b =>
-    match isAll a.1, isAll b.1 with
-    | false, true => true
-    | true, false => false
-    | _, _ => a.1.toString < b.1.toString
+  let matchesScope (m : Name) : Bool :=
+    let s := m.toString
+    m == modName || s == codePrefix || s.startsWith pfxDot
+  let mut visited : NameSet := {}
+  let mut queue : List Name := [modName]
+  let mut tus : Array (Name × TranslationUnit) := #[]
+  while !queue.isEmpty do
+    match queue with
+    | [] => break
+    | m :: rest =>
+      queue := rest
+      if visited.contains m || !matchesScope m then continue
+      visited := visited.insert m
+      let olean ← findOLean m
+      let (md, _) ← readModuleData olean
+      for imp in md.imports do
+        let dep := imp.module
+        if !visited.contains dep && matchesScope dep then
+          queue := dep :: queue
+      let nConsts := min md.constNames.size md.constants.size
+      for i in [:nConsts] do
+        let cname := md.constNames[i]!
+        let ns := cname.toString
+        if ns.startsWith pfxDot && ns.endsWith ".tu" then
+          match md.constants[i]! with
+          | .defnInfo di =>
+            if di.type == .const ``Core.TranslationUnit [] then
+              match exprToTU di.value with
+              | .ok tu => tus := tus.push (cname, tu)
+              | .error err =>
+                return .error s!"failed to decode `{cname}` from .olean `{olean}`: {err}"
+          | _ => pure ()
+  return .ok tus
+
+/-- Load all kernel-verified `*.tu` constants under `codePrefix` from compiled `.olean` module
+`modName` into an indexed `LibArchive`. -/
+def loadLibArchive (modName : Name) (codePrefix : String) : IO (Except String LibArchive) := do
+  match ← readTUsFromOLeans modName codePrefix with
+  | .error err => return .error err
+  | .ok raw =>
+    let sorted := raw.qsort fun a b => a.1.toString < b.1.toString
+    let mut tus : Array TranslationUnit := #[]
+    let mut symToTus : Std.TreeMap String (List Nat) := {}
+    let mut tuRefs : Array (Array String) := #[]
+    for (_, tu) in sorted do
+      let idx := tus.size
+      tus := tus.push tu
+      for f in tu.fns do
+        if f.sym.tu?.isNone then
+          let prev := (symToTus[f.sym.name]?).getD []
+          if !prev.contains idx then
+            symToTus := symToTus.insert f.sym.name (prev ++ [idx])
+      for g in tu.globals do
+        if g.sym.tu?.isNone then
+          let prev := (symToTus[g.sym.name]?).getD []
+          if !prev.contains idx then
+            symToTus := symToTus.insert g.sym.name (prev ++ [idx])
+      tuRefs := tuRefs.push (collectTuGlobalRefs tu)
+    return .ok { tus, symToTus, tuRefs }
+
+/-- Link an array of `TranslationUnit`s into a `Core.Program`, giving earlier TUs priority on
+symbols and preferring initialized globals over tentative declarations. -/
+def linkTUArray (tus : Array TranslationUnit) : Core.Program := Id.run do
   let mut tags : Core.TypeEnv := {}
   let mut globalsMap : Std.TreeMap Core.SymRef Core.GlobalDef := {}
   let mut fnsArr : Array Core.FnDef := #[]
   let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
   let mut extProtosArr : Array Core.FnProto := #[]
-  for (dn, valExpr) in tuDecls do
-    match exprToTU valExpr with
-    | .error err => return .error s!"failed to decode `{dn}` from .olean: {err}"
-    | .ok tu =>
-      for r in tu.tags do
-        tags := tags.insertIfNew r.tag r
-      for g in tu.globals do
-        match globalsMap[g.sym]? with
-        | none => globalsMap := globalsMap.insert g.sym g
-        | some prev =>
-          if (g.init?.isSome || g.initBytes?.isSome) &&
-             !(prev.init?.isSome || prev.initBytes?.isSome) then
-            globalsMap := globalsMap.insert g.sym g
-      for f in tu.fns do
-        if !fnIndex.contains f.sym then
-          fnIndex := fnIndex.insert f.sym f
-          fnsArr := fnsArr.push f
-      for ep in tu.extProtos do
-        extProtosArr := extProtosArr.push ep
+  for tu in tus do
+    for r in tu.tags do
+      tags := tags.insertIfNew r.tag r
+    for g in tu.globals do
+      match globalsMap[g.sym]? with
+      | none => globalsMap := globalsMap.insert g.sym g
+      | some prev =>
+        if (g.init?.isSome || g.initBytes?.isSome) &&
+           !(prev.init?.isSome || prev.initBytes?.isSome) then
+          globalsMap := globalsMap.insert g.sym g
+    for f in tu.fns do
+      if !fnIndex.contains f.sym then
+        fnIndex := fnIndex.insert f.sym f
+        fnsArr := fnsArr.push f
+    for ep in tu.extProtos do
+      extProtosArr := extProtosArr.push ep
   let globalsList := globalsMap.toList.map (·.2)
-  IO.eprintln s!"[run-curl-worker] Loaded {tuDecls.size} kernel-verified .olean TUs from `{modName}` ({fnsArr.size} fns, {globalsList.length} globals)"
-  return .ok {
+  return {
     tags := tags
     globals := globalsList
     fns := fnsArr.toList
     fnIndex := fnIndex
     extProtos := extProtosArr.toList
   }
+
+/-- Demand-driven POSIX `ld -lc` archive resolution: return `progTUs` followed by the
+transitively referenced subset of `arch` TUs (program definitions always take precedence). -/
+def LibArchive.resolveForTUs (arch : LibArchive) (progTUs : Array TranslationUnit) :
+    Array TranslationUnit := Id.run do
+  if arch.tus.isEmpty then return progTUs
+  let mut defined : Std.TreeSet String := {}
+  let mut queue : Array String := #[]
+  for tu in progTUs do
+    for f in tu.fns do
+      if f.sym.tu?.isNone then defined := defined.insert f.sym.name
+    for g in tu.globals do
+      if g.sym.tu?.isNone then defined := defined.insert g.sym.name
+  for tu in progTUs do
+    for r in collectTuGlobalRefs tu do
+      if !defined.contains r then
+        queue := queue.push r
+  let mut visitedSym : Std.TreeSet String := {}
+  let mut pickedIdx : Std.TreeSet Nat := {}
+  let mut head : Nat := 0
+  while head < queue.size do
+    let sym := queue[head]!
+    head := head + 1
+    if defined.contains sym || visitedSym.contains sym then continue
+    visitedSym := visitedSym.insert sym
+    match arch.symToTus[sym]? with
+    | none => pure ()
+    | some idxs =>
+      for idx in idxs do
+        if !pickedIdx.contains idx then
+          pickedIdx := pickedIdx.insert idx
+          for dep in arch.tuRefs[idx]! do
+            if !defined.contains dep && !visitedSym.contains dep then
+              queue := queue.push dep
+  let mut out := progTUs
+  for idx in pickedIdx.toList do
+    if h : idx < arch.tus.size then
+      out := out.push arch.tus[idx]
+  return out
+
+/-- Link `progTUs` against `arch` using demand-driven archive resolution. -/
+def LibArchive.linkWithTUs (arch : LibArchive) (progTUs : Array TranslationUnit) : Core.Program :=
+  linkTUArray (arch.resolveForTUs progTUs)
+
+/-- Extract a single kernel-typechecked `Core.TranslationUnit` directly from the `.olean` files
+reachable from `modName` under `codePrefix` (avoids importing the full `Lean` environment). -/
+def loadTuFromOLean (modName : Name) (codePrefix : String) (declName : Name) :
+    IO (Except String TranslationUnit) := do
+  match ← readTUsFromOLeans modName codePrefix with
+  | .error err => return .error err
+  | .ok tus =>
+    match tus.find? (fun p => p.1 == declName) with
+    | some (_, tu) => return .ok tu
+    | none => return .error s!"`{declName}` not found in .olean modules under `{codePrefix}`"
+
+/-- Load all kernel-verified `Core.TranslationUnit` constants under `codePrefix` (e.g. `Curl.Code`)
+from compiled `.olean` module `modName` (e.g. `Curl.Code.All`) and link them into a `Core.Program`,
+optionally resolving external libc symbols from a compiled `.olean` `LibArchive` (e.g. `Musl.All`). -/
+def loadProgramFromModule (modName : Name) (codePrefix : String)
+    (archive : LibArchive := LibArchive.empty) : IO (Except String Core.Program) := do
+  match ← readTUsFromOLeans modName codePrefix with
+  | .error err => return .error err
+  | .ok raw =>
+    if raw.isEmpty then
+      return .error s!"no `Core.TranslationUnit` `*.tu` declarations found under `{codePrefix}` in `{modName}`"
+    -- Deterministic order: non-`All` proved modules first, then `All.*` alphabetically.
+    let isAll (n : Name) : Bool := (n.toString.splitOn ".All.").length > 1
+    let sorted := raw.qsort fun a b =>
+      match isAll a.1, isAll b.1 with
+      | false, true => true
+      | true, false => false
+      | _, _ => a.1.toString < b.1.toString
+    let progTUs : Array TranslationUnit := sorted.map (·.2)
+    let resolvedTUs := archive.resolveForTUs progTUs
+    let prog := linkTUArray resolvedTUs
+    let muslCount := resolvedTUs.size - progTUs.size
+    IO.eprintln s!"[run-curl-worker] Loaded {progTUs.size} program + {muslCount} musl kernel-verified .olean TUs from `{modName}` ({prog.fns.length} fns, {prog.globals.length} globals)"
+    return .ok prog
 
 end CoreLoader.Macro

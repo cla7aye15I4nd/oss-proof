@@ -164,8 +164,8 @@ def sealGlobalConsts (tags : TypeEnv) (globals : GlobalAddrEnv) (m : Mem) : List
     sealGlobalConsts tags globals m' rest
 
 /-- Pass 2 of global initialization: populate structured `GlobalInit` bytes (including const globals). -/
-def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Option Mem
-  | [] => some m
+def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Except String Mem
+  | [] => .ok m
   | g :: rest =>
     match g.init?, globals[g.sym]? with
     | some gi, some (bid, _) =>
@@ -173,8 +173,8 @@ def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List
       | some bs =>
         match setBlockInitBytes m bid bs with
         | some m' => applyGlobalInits prog globals m' rest
-        | none => none
-      | none => none
+        | none => .error s!"global initializer UB (setBlockInitBytes): {repr g.sym}"
+      | none => .error s!"global initializer UB (evalGlobalInit): {repr g.sym} : {repr g.ty}"
     | _, _ => applyGlobalInits prog globals m rest
 
 /-- Full execution trace including stdout/stderr capture (G7) and live heap-block leak count (G6). -/
@@ -276,8 +276,8 @@ def runProgramFull (fuel : Nat) (prog : Program) (fnSym : SymRef)
     let allG := Core.allInitGlobals prog
     let (globals0, m3a) := initGlobals prog.tags m2 {} allG
     match applyGlobalInits prog globals0 m3a allG with
-    | none => { result := .ub "global initializer UB" }
-    | some m3i =>
+    | .error err => { result := .ub err }
+    | .ok m3i =>
       let m3 := sealGlobalConsts prog.tags globals0 m3i allG
       let os0 : OSState := { errnoBlk := ebid }
       let (globals, m3b, os1) := initStdioStreams globals0 m3 os0

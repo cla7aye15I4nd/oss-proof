@@ -4,7 +4,7 @@ use std::io::Cursor;
 
 use super::clang_ast::{
     const_int, declarations_with_sources, fold_initialisers, load_ast_from_reader,
-    parse_offsetof_from_preprocessed,
+    scan_preprocessed_offsetofs_with_locs,
 };
 use super::emit_core::{self, CoreConfig};
 use super::json::{parse_str, JsonValue};
@@ -120,12 +120,13 @@ fn test_const_int_and_fold_initialisers() {
 
 #[test]
 fn test_parse_offsetof_from_preprocessed() {
-    let pre = "size_t x = __builtin_offsetof(struct  Foo, bar . baz[0]);";
-    let ids = vec!["0xabc".to_string()];
-    let map = parse_offsetof_from_preprocessed(pre, &ids);
+    let pre = "# 10 \"demo.c\"\nsize_t x = __builtin_offsetof(struct  Foo, bar . baz[0]);\n";
+    let entries = scan_preprocessed_offsetofs_with_locs(pre);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].1, 10);
     assert_eq!(
-        map.get("0xabc"),
-        Some(&("struct Foo".to_string(), "bar.baz".to_string()))
+        entries[0].2,
+        Some(("struct Foo".to_string(), "bar.baz".to_string()))
     );
 }
 
@@ -704,4 +705,77 @@ fn test_p0_lowering_for_scope_seal_bool_casts_and_compound_assign() {
     assert!(ts.contains(r#"["goto","__sw0_c0"]"#), "{ts}");
     assert!(ts.contains(r#"["goto","__sw0_c1"]"#), "{ts}");
     assert!(ts.contains(r#"["label","__sw0_c1""#), "{ts}");
+}
+
+#[test]
+fn test_function_alias_attr_same_tu_chain_and_cross_tu() {
+    let Some(json) = core_json_of(
+        "fn_alias",
+        "#define weak_alias(old, new) extern __typeof(old) new __attribute__((__weak__, __alias__(#old)))\n\
+         static int impl_add(int x, int y) { return x + y; }\n\
+         weak_alias(impl_add, pub_add);\n\
+         weak_alias(pub_add, pub_add2);\n\
+         extern int ext_fn(int a);\n\
+         extern int ext_alias(int a) __attribute__((__alias__(\"ext_fn\")));\n\
+         extern void ext_void(int a);\n\
+         weak_alias(ext_void, ext_void_alias);\n",
+    ) else {
+        return;
+    };
+    let pa = fn_json(&json, "pub_add");
+    assert!(json.contains(r#""sym":[null,"pub_add"]"#), "{json}");
+    assert!(pa.contains(r#""params":[["x",["int","i32"]],["y",["int","i32"]]]"#), "{pa}");
+    assert!(pa.contains(r#"["binary","add""#), "{pa}");
+    let pa2 = fn_json(&json, "pub_add2");
+    assert!(json.contains(r#""sym":[null,"pub_add2"]"#), "{json}");
+    assert!(pa2.contains(r#""params":[["x",["int","i32"]],["y",["int","i32"]]]"#), "{pa2}");
+    let ea = fn_json(&json, "ext_alias");
+    assert!(json.contains(r#""sym":[null,"ext_alias"]"#), "{json}");
+    assert!(ea.contains(r#"["addrOfFn",[null,"ext_fn"]"#), "{ea}");
+    let eva = fn_json(&json, "ext_void_alias");
+    assert!(json.contains(r#""sym":[null,"ext_void_alias"]"#), "{json}");
+    assert!(eva.contains(r#"["addrOfFn",[null,"ext_void"]"#), "{eva}");
+}
+
+#[test]
+fn test_offsetof_in_case_stmt() {
+    let Some(json) = core_json_of(
+        "case_offsetof",
+        "#include <stddef.h>\n\
+         struct Pair { int a; long b; };\n\
+         int pick(size_t off) {\n\
+           switch (off) {\n\
+             case __builtin_offsetof(struct Pair, a): return 1;\n\
+             case __builtin_offsetof(struct Pair, b): return 2;\n\
+             default: return 0;\n\
+           }\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let p = fn_json(&json, "pick");
+    assert!(p.contains(r#"["switchCase","0""#), "{p}");
+    assert!(p.contains(r#"["switchCase","8""#), "{p}");
+}
+
+#[test]
+fn test_offsetof_in_reordered_designated_array_init() {
+    let Some(json) = core_json_of(
+        "desig_offsetof",
+        "#include <stddef.h>\n\
+         struct Triple { char a[3]; char b[5]; char c[7]; };\n\
+         static const unsigned short offs[] = {\n\
+           [2] = __builtin_offsetof(struct Triple, c),\n\
+           [0] = __builtin_offsetof(struct Triple, a),\n\
+           [1] = __builtin_offsetof(struct Triple, b),\n\
+         };\n\
+         int get(int i) { return offs[i]; }\n",
+    ) else {
+        return;
+    };
+    // Must match semantic index order [0]=0 (a), [1]=3 (b), [2]=8 (c), NOT source order (8, 0, 3).
+    assert!(
+        json.contains(r#"["list",[["expr",["intLit","u16","0"]],["expr",["intLit","u16","3"]],["expr",["intLit","u16","8"]]]]"#),
+        "{json}"
+    );
 }

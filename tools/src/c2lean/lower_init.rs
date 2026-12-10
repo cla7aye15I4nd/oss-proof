@@ -862,7 +862,7 @@ impl<'a> FnLowerCtx<'a> {
             }
             _ => {
                 if matches!(ty.unqual(), CTy::Int(_) | CTy::Bool) {
-                    if let Some(v) = eval_const_expr(init, self.enum_consts, self.typedefs, self.layouts) {
+                    if let Some(v) = eval_const_expr(init, self.enum_consts, self.typedefs, self.layouts, self.offsetofs) {
                         let k = int_kind_of(ty);
                         let norm = if matches!(ty.unqual(), CTy::Bool) {
                             if v != 0 { 1 } else { 0 }

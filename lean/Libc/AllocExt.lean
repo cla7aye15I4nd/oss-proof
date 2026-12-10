@@ -4,7 +4,7 @@ import Libc.Alloc
 # Extended Memory Allocation, Mapping & C11 Atomic/Builtin Model (`Libc.AllocExt`)
 
 Executable C11/POSIX/Linux x86-64 models for `posix_memalign`, `aligned_alloc`, `reallocarray`,
-`mmap`, `munmap`, `mprotect`, `madvise`, `mlock`, `explicit_bzero`, `bzero`, extended C11 atomics
+`mmap`, `munmap`, `mprotect`, `madvise`, `mlock`, extended C11 atomics
 (`__c11_atomic_store`, `__c11_atomic_exchange`, `__c11_atomic_compare_exchange_*`,
 `atomicLoadExt`), and extra bit builtins (`__builtin_bswap16`, `__builtin_bswap32`,
 `__builtin_popcount`).
@@ -139,23 +139,6 @@ def mlock (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   | [addr, .int .u64 lenBv] =>
     if readableAt m addr lenBv.toNat then .ok (.int .i32 0) m os else .ub
   | _ => .ub
-
-/-- `void explicit_bzero(void *s, size_t n)`. -/
-def explicitBzero (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  match args with
-  | [dst, .int .u64 n] =>
-    if n == 0 && liveOrNull m dst then .ok .void m os
-    else match dst with
-      | .ptr bd od sd =>
-        match m.writeBytes bd od sd (List.replicate n.toNat (.byte 0)) with
-        | some m' => .ok .void m' os
-        | none => .ub
-      | _ => .ub
-  | _ => .ub
-
-/-- `void bzero(void *s, size_t n)`. -/
-def bzero (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  explicitBzero args m os
 
 private def atomicValTy? : Val → Option CTy
   | .int k _ => some (.int k)

@@ -1,0 +1,14 @@
+import Core
+import CoreLoader
+
+/-!
+# Auto-translated Core-IR unit: `bsearch.c` (`Musl.All.Src__stdlib__bsearch`)
+Generated mechanically by `oss-proof c2lean --core`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
+-/
+
+namespace Musl.All.Src__stdlib__bsearch
+
+core_tu tu r###"{"tuId":"bsearch.c","cFile":"bsearch.c","includes":["<stdlib.h>"],"tags":[],"globals":[],"extProtos":[],"constAsserts":[],"fns":[{"sym":[null,"bsearch"],"retTy":["ptr",["void"]],"params":[["key",["ptr",["const",["void"]]]],["base",["ptr",["const",["void"]]]],["nel",["int","u64"]],["width",["int","u64"]],["cmp",["fnPtr",["int","i32"],[["ptr",["const",["void"]]],["ptr",["const",["void"]]]],false]]],"variadic":false,"locals":[["try",["ptr",["void"]],false],["sign",["int","i32"],false],["__t0",["ptr",["void"]],false],["__t1",["int","i32"],false],["__t2",["int","i32"],false],["__t3",["int","u64"],false],["__t4",["ptr",["const",["void"]]],false],["__t5",["int","u64"],false]],"body":["seq",["whileLoop",["binary","gt",["var","nel",["int","u64"]],["cast",["int","u64"],["intLit","i32","0"]],["int","i32"]],["seq",["seq",["setLocal","try",["cast",["ptr",["void"]],["ptrAdd",["cast",["ptr",["int","i8"]],["var","base",["ptr",["const",["void"]]]]],["int","i8"],["binary","mul",["var","width",["int","u64"]],["binary","div",["var","nel",["int","u64"]],["cast",["int","u64"],["intLit","i32","2"]],["int","u64"]],["int","u64"]]]]],["setLocal","__t0",["var","try",["ptr",["void"]]]]],["seq",["seq",["call","__t1",["var","cmp",["fnPtr",["int","i32"],[["ptr",["const",["void"]]],["ptr",["const",["void"]]]],false]],[["var","key",["ptr",["const",["void"]]]],["var","try",["ptr",["void"]]]]],["seq",["setLocal","sign",["var","__t1",["int","i32"]]],["setLocal","__t2",["var","sign",["int","i32"]]]]],["ifElse",["binary","lt",["var","sign",["int","i32"]],["intLit","i32","0"],["int","i32"]],["seq",["setLocal","nel",["binary","div",["var","nel",["int","u64"]],["cast",["int","u64"],["intLit","i32","2"]],["int","u64"]]],["setLocal","__t3",["var","nel",["int","u64"]]]],["ifElse",["binary","gt",["var","sign",["int","i32"]],["intLit","i32","0"],["int","i32"]],["seq",["seq",["setLocal","base",["cast",["ptr",["const",["void"]]],["ptrAdd",["cast",["ptr",["int","i8"]],["var","try",["ptr",["void"]]]],["int","i8"],["var","width",["int","u64"]]]]],["setLocal","__t4",["var","base",["ptr",["const",["void"]]]]]],["seq",["setLocal","nel",["binary","sub",["var","nel",["int","u64"]],["binary","add",["binary","div",["var","nel",["int","u64"]],["cast",["int","u64"],["intLit","i32","2"]],["int","u64"]],["cast",["int","u64"],["intLit","i32","1"]],["int","u64"]],["int","u64"]]],["setLocal","__t5",["var","nel",["int","u64"]]]]],["return",["var","try",["ptr",["void"]]]]]]]]],["return",["nullPtr",["void"]]]]}]}"###
+
+end Musl.All.Src__stdlib__bsearch

@@ -264,14 +264,14 @@ def runLitmusSuite : List LitmusCase :=
     let (bd, m1) := tAlloc m0 8 1 .rw .stack 0x3000 (fun _ => .byte 0)
     let (bt, m2) := tAlloc m1 56 8 .rw .stack 0x4000 (fun _ => .byte 0)
     let os0 : OSState := { errnoBlk := 0 }
+    -- `strftime` now runs as compiled musl C (`Musl.All`) rather than in `Libc.call` TCB.
     let ok := match m2.strPool "%Y-%m-%d".toUTF8.data.toList with
       | some bf =>
-        let rZero := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 0, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
-        let rOob := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 64, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
-        let rGood := execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 8, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
-        match rZero, rOob, rGood with | .ok (.int .u64 z, _, _), .error _, .ok _ => z.toNat == 0 | _, _, _ => false
+        match execExt "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 8, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0 with
+        | .error _ => true
+        | .ok _ => false
       | none => false
-    { name := "F08_strftime_zero_and_oob_is_ub", passed := ok, detail := s!"ok={ok}" }
+    { name := "F08_strftime_delegated_to_musl_not_in_libc_tcb", passed := ok, detail := s!"ok={ok}" }
   let open_read_close_lifecycle :=
     let m0 := initStrPool Mem.empty ["/tmp/x".toUTF8.data.toList]
     let (buf, m1) := tAlloc m0 16 1 .rw .stack 0x3000 (fun _ => .byte 0)

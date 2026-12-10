@@ -1,0 +1,14 @@
+import Core
+import CoreLoader
+
+/-!
+# Auto-translated Core-IR unit: `dn_skipname.c` (`Musl.All.Src__network__dn_skipname`)
+Generated mechanically by `oss-proof c2lean --core`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
+-/
+
+namespace Musl.All.Src__network__dn_skipname
+
+core_tu tu r###"{"tuId":"dn_skipname.c","cFile":"dn_skipname.c","includes":["<resolv.h>"],"tags":[],"globals":[],"extProtos":[],"constAsserts":[],"fns":[{"sym":[null,"dn_skipname"],"retTy":["int","i32"],"params":[["s",["ptr",["const",["int","u8"]]]],["end",["ptr",["const",["int","u8"]]]]],"variadic":false,"locals":[["p",["ptr",["const",["int","u8"]]],false],["__t0",["int","u8"],false],["__t1",["int","u8"],false],["__t2",["int","u8"],false],["__t3",["int","u8"],false],["__t4",["ptr",["const",["int","u8"]]],false]],"body":["seq",["setLocal","p",["var","s",["ptr",["const",["int","u8"]]]]],["seq",["whileLoop",["binary","lt",["var","p",["ptr",["const",["int","u8"]]]],["var","end",["ptr",["const",["int","u8"]]]],["int","i32"]],["seq",["load","__t0",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["ifElse",["unary","logNot",["var","__t0",["const",["int","u8"]]],["int","i32"]],["return",["cast",["int","i32"],["binary","add",["ptrDiff",["var","p",["ptr",["const",["int","u8"]]]],["var","s",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["cast",["int","i64"],["intLit","i32","1"]],["int","i64"]]]],["seq",["load","__t1",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["ifElse",["binary","ge",["cast",["int","i32"],["var","__t1",["const",["int","u8"]]]],["intLit","i32","192"],["int","i32"]],["ifElse",["binary","lt",["ptrAdd",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]],["intLit","i32","1"]],["var","end",["ptr",["const",["int","u8"]]]],["int","i32"]],["return",["cast",["int","i32"],["binary","add",["ptrDiff",["var","p",["ptr",["const",["int","u8"]]]],["var","s",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["cast",["int","i64"],["intLit","i32","2"]],["int","i64"]]]],["break"]],["seq",["load","__t2",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["ifElse",["binary","lt",["ptrDiff",["var","end",["ptr",["const",["int","u8"]]]],["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["cast",["int","i64"],["binary","add",["cast",["int","i32"],["var","__t2",["const",["int","u8"]]]],["intLit","i32","1"],["int","i32"]]],["int","i32"]],["break"],["seq",["load","__t3",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]]],["seq",["setLocal","p",["ptrAdd",["var","p",["ptr",["const",["int","u8"]]]],["const",["int","u8"]],["binary","add",["cast",["int","i32"],["var","__t3",["const",["int","u8"]]]],["intLit","i32","1"],["int","i32"]]]],["setLocal","__t4",["var","p",["ptr",["const",["int","u8"]]]]]]]]]]]]]],["return",["unary","neg",["intLit","i32","1"],["int","i32"]]]]]}]}"###
+
+end Musl.All.Src__network__dn_skipname

@@ -1,0 +1,14 @@
+import Core
+import CoreLoader
+
+/-!
+# Auto-translated Core-IR unit: `iswspace.c` (`Musl.All.Src__ctype__iswspace`)
+Generated mechanically by `oss-proof c2lean --core`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
+-/
+
+namespace Musl.All.Src__ctype__iswspace
+
+core_tu tu r###"{"tuId":"iswspace.c","cFile":"iswspace.c","includes":["<wchar.h>","<wctype.h>"],"tags":[],"globals":[[["iswspace.c","__static_iswspace_spaces_0"],["array",["const",["int","i32"]],22],true,["list",[["expr",["intLit","i32","32"]],["expr",["intLit","i32","9"]],["expr",["intLit","i32","10"]],["expr",["intLit","i32","13"]],["expr",["intLit","i32","11"]],["expr",["intLit","i32","12"]],["expr",["intLit","i32","133"]],["expr",["intLit","i32","8192"]],["expr",["intLit","i32","8193"]],["expr",["intLit","i32","8194"]],["expr",["intLit","i32","8195"]],["expr",["intLit","i32","8196"]],["expr",["intLit","i32","8197"]],["expr",["intLit","i32","8198"]],["expr",["intLit","i32","8200"]],["expr",["intLit","i32","8201"]],["expr",["intLit","i32","8202"]],["expr",["intLit","i32","8232"]],["expr",["intLit","i32","8233"]],["expr",["intLit","i32","8287"]],["expr",["intLit","i32","12288"]],["expr",["intLit","i32","0"]]]]]],"extProtos":[[[null,"iswspace"],["int","i32"],[["int","u32"]],false],[[null,"wcschr"],["ptr",["int","i32"]],[["ptr",["const",["int","i32"]]],["int","i32"]],false]],"constAsserts":[],"fns":[{"sym":[null,"iswspace"],"retTy":["int","i32"],"params":[["wc",["int","u32"]]],"variadic":false,"locals":[["__t0",["int","i32"],false],["__t1",["ptr",["int","i32"]],false]],"body":["seq",["ifElse",["var","wc",["int","u32"]],["seq",["call","__t1",["addrOfFn",[null,"wcschr"],["ptr",["int","i32"]],[["ptr",["const",["int","i32"]]],["int","i32"]],false],[["addrOfGlobal",["iswspace.c","__static_iswspace_spaces_0"],["array",["const",["int","i32"]],22]],["cast",["int","i32"],["var","wc",["int","u32"]]]]],["setLocal","__t0",["unary","logNot",["unary","logNot",["var","__t1",["ptr",["int","i32"]]],["int","i32"]],["int","i32"]]]],["setLocal","__t0",["intLit","i32","0"]]],["return",["var","__t0",["int","i32"]]]]},{"sym":[null,"__iswspace_l"],"retTy":["int","i32"],"params":[["c",["int","u32"]],["l",["ptr",["struct","__musl_locale_struct"]]]],"variadic":false,"locals":[["__t0",["int","i32"],false]],"body":["seq",["call","__t0",["addrOfFn",[null,"iswspace"],["int","i32"],[["int","u32"]],false],[["var","c",["int","u32"]]]],["return",["var","__t0",["int","i32"]]]]},{"sym":[null,"iswspace_l"],"retTy":["int","i32"],"params":[["c",["int","u32"]],["l",["ptr",["struct","__musl_locale_struct"]]]],"variadic":false,"locals":[["__t0",["int","i32"],false]],"body":["seq",["call","__t0",["addrOfFn",[null,"iswspace"],["int","i32"],[["int","u32"]],false],[["var","c",["int","u32"]]]],["return",["var","__t0",["int","i32"]]]]}]}"###
+
+end Musl.All.Src__ctype__iswspace

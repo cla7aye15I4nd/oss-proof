@@ -131,7 +131,8 @@ pub(super) fn collect_bitfield_and_enum_ids(
                             if let Some(init) = find_var_init(c) {
                                 let empty_td = HashMap::new();
                                 let empty_lay = HashMap::new();
-                                if let Some(v) = eval_const_expr(init, enum_consts, &empty_td, &empty_lay) {
+                                let empty_off = HashMap::new();
+                                if let Some(v) = eval_const_expr(init, enum_consts, &empty_td, &empty_lay, &empty_off) {
                                     next_val = v;
                                 }
                             }
@@ -242,13 +243,13 @@ impl<'a> FnLowerCtx<'a> {
                 if cs.len() < 2 {
                     return Err("CaseStmt < 2 children".to_string());
                 }
-                let lo = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts)
+                let lo = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts, self.offsetofs)
                     .ok_or_else(|| {
                         format!("cannot evaluate constant CaseStmt expression: {:?}", cs[0].get_str("kind"))
                     })?;
                 let hi = if cs.len() >= 3 {
                     Some(
-                        eval_const_expr(&cs[1], self.enum_consts, self.typedefs, self.layouts)
+                        eval_const_expr(&cs[1], self.enum_consts, self.typedefs, self.layouts, self.offsetofs)
                             .ok_or_else(|| {
                                 format!(
                                     "cannot evaluate constant CaseStmt range end: {:?}",
@@ -308,7 +309,7 @@ impl<'a> FnLowerCtx<'a> {
                 if cs.len() < 2 {
                     return Err("CaseStmt < 2 children".to_string());
                 }
-                let val = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts).ok_or_else(|| {
+                let val = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts, self.offsetofs).ok_or_else(|| {
                     format!("cannot evaluate constant CaseStmt expression: {:?}", cs[0].get_str("kind"))
                 })?;
                 let val_str = match cond_kind {

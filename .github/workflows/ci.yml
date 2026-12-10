@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake/build
-          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lean/Core/**', 'lean/CoreLoader/**', 'lean/Semantics/**', 'lean/Libc/**', 'lean/Libc.lean', 'lean/Spec/**', 'lean/Logic/**') }}
+          key: lake-build-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lean/Core/**', 'lean/CoreLoader/**', 'lean/Semantics/**', 'lean/Libc/**', 'lean/Libc.lean', 'lean/Musl/**', 'lean/Spec/**', 'lean/Logic/**') }}
           restore-keys: |
             lake-build-${{ runner.os }}-
 
@@ -56,6 +56,8 @@ jobs:
         run: |
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build CoreLoader
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+            lake build Musl
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build DemoCli
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
@@ -122,6 +124,8 @@ jobs:
             .lake/build/lib/lean/Core/**/*.olean
             .lake/build/lib/lean/CoreLoader.olean
             .lake/build/lib/lean/CoreLoader/**/*.olean
+            .lake/build/lib/lean/Musl/All.olean
+            .lake/build/lib/lean/Musl/All/**/*.olean
             .lake/build/lib/lean/Curl/Code.olean
             .lake/build/lib/lean/Curl/Code/**/*.olean
             tools/target/release/oss-proof

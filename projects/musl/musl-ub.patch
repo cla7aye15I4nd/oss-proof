@@ -1,0 +1,28 @@
+diff --git a/src/network/inet_pton.c b/src/network/inet_pton.c
+index bcbdd9e..1a46b09 100644
+--- a/src/network/inet_pton.c
++++ b/src/network/inet_pton.c
+@@ -60,7 +60,7 @@ int inet_pton(int af, const char *restrict s, void *restrict a0)
+ 		s += j+1;
+ 	}
+ 	if (brk>=0) {
+-		memmove(ip+brk+7-i, ip+brk, 2*(i+1-brk));
++		memmove(ip+(brk+7-i), ip+brk, 2*(i+1-brk));
+ 		for (j=0; j<7-i; j++) ip[brk+j] = 0;
+ 	}
+ 	for (j=0; j<8; j++) {
+diff --git a/src/time/strptime.c b/src/time/strptime.c
+index 40bb37a..b2c4fb0 100644
+--- a/src/time/strptime.c
++++ b/src/time/strptime.c
+@@ -223,10 +223,6 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
+ 				*dest = *dest * 10 + *s++ - '0';
+ 			if (*dest - min >= (unsigned)range) return 0;
+ 			*dest -= adj;
+-			switch((char *)dest - (char *)tm) {
+-			case offsetof(struct tm, tm_yday):
+-				;
+-			}
+ 			goto update;
+ 		numeric_digits:
+ 			neg = 0;

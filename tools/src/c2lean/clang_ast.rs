@@ -500,20 +500,121 @@ fn trim_bytes(b: &[u8]) -> &[u8] {
     trim_end_bytes(trim_start_bytes(b))
 }
 
-/// Recover `{node_id: (type_text, member)}` for every `OffsetOfExpr` from preprocessed C.
+struct OffsetOfLoc {
+    id: String,
+    file: String,
+    line: u64,
+    col: u64,
+    byte_off: u64,
+}
+
+fn track_ast_loc(
+    node: &JsonValue,
+    cur_file: &mut Option<String>,
+    cur_line: &mut Option<u64>,
+    out: &mut Vec<OffsetOfLoc>,
+) {
+    match node {
+        JsonValue::Array(items) => {
+            for c in items {
+                track_ast_loc(c, cur_file, cur_line, out);
+            }
+        }
+        JsonValue::Object(entries) => {
+            let is_offsetof = node.get_str("kind") == Some("OffsetOfExpr");
+            if is_offsetof {
+                let id = node.get_str("id").unwrap_or("").to_string();
+                let mut begin_file = cur_file.clone();
+                let mut begin_line = *cur_line;
+                let mut col: u64 = 0;
+                let mut byte_off: u64 = 0;
+                for (k, v) in entries {
+                    if k == "includedFrom" {
+                        continue;
+                    }
+                    if k == "range" {
+                        if let Some(rentries) = v.as_object() {
+                            for (rk, rv) in rentries {
+                                track_ast_loc(rv, cur_file, cur_line, out);
+                                if rk == "begin" {
+                                    begin_file = cur_file.clone();
+                                    begin_line = *cur_line;
+                                    let loc_obj = rv.get("expansionLoc").unwrap_or(rv);
+                                    col = loc_obj.get_i64("col").unwrap_or(0) as u64;
+                                    byte_off = loc_obj.get_i64("offset").unwrap_or(0) as u64;
+                                }
+                            }
+                        }
+                    } else if k == "file" {
+                        if let Some(s) = v.as_str() {
+                            *cur_file = Some(s.to_string());
+                        }
+                    } else if k == "line" {
+                        if let Some(l) = v.as_i64() {
+                            *cur_line = Some(l as u64);
+                        }
+                    } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
+                        track_ast_loc(v, cur_file, cur_line, out);
+                    }
+                }
+                out.push(OffsetOfLoc {
+                    id,
+                    file: begin_file.as_deref().map(realpath_string).unwrap_or_default(),
+                    line: begin_line.unwrap_or(0),
+                    col,
+                    byte_off,
+                });
+                return;
+            }
+            for (k, v) in entries {
+                if k == "includedFrom" {
+                    continue;
+                }
+                if k == "file" {
+                    if let Some(s) = v.as_str() {
+                        *cur_file = Some(s.to_string());
+                    }
+                } else if k == "line" {
+                    if let Some(l) = v.as_i64() {
+                        *cur_line = Some(l as u64);
+                    }
+                } else if matches!(v, JsonValue::Object(_) | JsonValue::Array(_)) {
+                    track_ast_loc(v, cur_file, cur_line, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_line_marker(line: &str) -> Option<(u64, String)> {
+    let rest = line.strip_prefix("# ")?;
+    let mut parts = rest.splitn(2, ' ');
+    let num: u64 = parts.next()?.parse().ok()?;
+    let after = parts.next()?.trim_start();
+    let after = after.strip_prefix('"')?;
+    let end_q = after.find('"')?;
+    Some((num, realpath_string(&after[..end_q])))
+}
+
+/// Recover `{node_id: (type_text, member)}` for every `OffsetOfExpr` from preprocessed C,
+/// matching by `(canonical_file, line, col)` so AST reordering inside designated initializers
+/// (`InitListExpr`) never scrambles `offsetof` entries.
 pub fn offsetof_args(
     clang: &str,
     extra: &[String],
     c_file: &str,
     ast: &JsonValue,
 ) -> HashMap<String, (String, String)> {
-    let mut ids: Vec<String> = Vec::new();
-    collect_offsetof_ids(ast, &mut ids);
-    if ids.is_empty() {
+    let mut locs: Vec<OffsetOfLoc> = Vec::new();
+    let mut cur_file: Option<String> = None;
+    let mut cur_line: Option<u64> = None;
+    track_ast_loc(ast, &mut cur_file, &mut cur_line, &mut locs);
+    if locs.is_empty() {
         return HashMap::new();
     }
     let output = Command::new(clang)
-        .args(["-E", "-P"])
+        .args(["-E"])
         .args(extra)
         .arg(c_file)
         .output();
@@ -521,43 +622,96 @@ pub fn offsetof_args(
         return HashMap::new();
     };
     let pre = String::from_utf8_lossy(&output.stdout);
-    parse_offsetof_from_preprocessed(&pre, &ids)
-}
+    let parsed = scan_preprocessed_offsetofs_with_locs(&pre);
 
-fn collect_offsetof_ids(node: &JsonValue, out: &mut Vec<String>) {
-    if node.as_object().is_some() {
-        if node.get_str("kind") == Some("OffsetOfExpr") {
-            out.push(node.get_str("id").unwrap_or("").to_string());
-        }
-        for key in ["inner", "array_filler"] {
-            if let Some(items) = node.get_array(key) {
-                for c in items {
-                    collect_offsetof_ids(c, out);
+    // Group AST OffsetOfExprs by `(file, line)` and sort each bucket by `(col, byte_off)`.
+    let mut ast_groups: HashMap<(String, u64), Vec<usize>> = HashMap::new();
+    for (idx, loc) in locs.iter().enumerate() {
+        ast_groups
+            .entry((loc.file.clone(), loc.line))
+            .or_default()
+            .push(idx);
+    }
+    let mut pre_groups: HashMap<(String, u64), Vec<Option<(String, String)>>> = HashMap::new();
+    let mut flat_pre: Vec<Option<(String, String)>> = Vec::with_capacity(parsed.len());
+    for (file, line, entry) in parsed {
+        flat_pre.push(entry.clone());
+        pre_groups.entry((file, line)).or_default().push(entry);
+    }
+
+    let mut out: HashMap<String, (String, String)> = HashMap::new();
+    let mut matched_all = true;
+    for (key, mut idxs) in ast_groups {
+        idxs.sort_by_key(|&i| (locs[i].col, locs[i].byte_off));
+        if let Some(entries) = pre_groups.get(&key) {
+            if entries.len() == idxs.len() {
+                for (i, ent) in idxs.into_iter().zip(entries.iter()) {
+                    if let Some(pair) = ent {
+                        out.insert(locs[i].id.clone(), pair.clone());
+                    }
                 }
+                continue;
+            }
+        }
+        matched_all = false;
+    }
+    if matched_all {
+        return out;
+    }
+    // Fallback when macro location metadata did not align 1:1 with `-E` markers.
+    if flat_pre.len() == locs.len() {
+        for (loc, ent) in locs.iter().zip(flat_pre.into_iter()) {
+            if let Some(pair) = ent {
+                out.entry(loc.id.clone()).or_insert(pair);
             }
         }
     }
+    out
 }
 
-pub fn parse_offsetof_from_preprocessed(
+pub fn scan_preprocessed_offsetofs_with_locs(
     pre: &str,
-    ids: &[String],
-) -> HashMap<String, (String, String)> {
+) -> Vec<(String, u64, Option<(String, String)>)> {
+    // Build per-line `(start_byte, file, line_num)` table from `# <line> "<file>"` markers.
+    let mut line_starts: Vec<(usize, String, u64)> = Vec::new();
+    let mut cur_file = String::new();
+    let mut cur_line: u64 = 1;
+    let mut pos: usize = 0;
+    for raw in pre.split_inclusive('\n') {
+        let trimmed = raw.trim_end_matches(['\r', '\n']);
+        if let Some((num, file)) = parse_line_marker(trimmed) {
+            cur_file = file;
+            cur_line = num;
+        } else {
+            line_starts.push((pos, cur_file.clone(), cur_line));
+            cur_line += 1;
+        }
+        pos += raw.len();
+    }
+
+    let loc_at = |byte_pos: usize| -> (String, u64) {
+        match line_starts.binary_search_by_key(&byte_pos, |x| x.0) {
+            Ok(i) => (line_starts[i].1.clone(), line_starts[i].2),
+            Err(0) => (String::new(), 0),
+            Err(i) => (line_starts[i - 1].1.clone(), line_starts[i - 1].2),
+        }
+    };
+
     let bytes = pre.as_bytes();
     let needle = b"__builtin_offsetof";
-    let mut found: Vec<Option<(String, String)>> = Vec::new();
+    let mut found = Vec::new();
     let mut search = 0;
     while search + needle.len() <= bytes.len() {
         let Some(rel) = pre[search..].find("__builtin_offsetof") else {
             break;
         };
-        let pos = search + rel;
-        let mut p = pos + needle.len();
+        let mpos = search + rel;
+        let mut p = mpos + needle.len();
         while p < bytes.len() && bytes[p].is_ascii_whitespace() {
             p += 1;
         }
         if bytes.get(p) != Some(&b'(') {
-            search = pos + needle.len();
+            search = mpos + needle.len();
             continue;
         }
         let arg_start = p + 1;
@@ -574,8 +728,9 @@ pub fn parse_offsetof_from_preprocessed(
             i += 1;
         }
         let Some(cpos) = comma else {
-            return HashMap::new();
+            break;
         };
+        let (file, line) = loc_at(mpos);
         let ty = collapse_ws(&pre[arg_start..cpos]);
         let mut member: String = pre[cpos + 1..i - 1]
             .split_whitespace()
@@ -583,24 +738,15 @@ pub fn parse_offsetof_from_preprocessed(
         if let Some(stripped) = member.strip_suffix("[0]") {
             member = stripped.to_string();
         }
-        if is_field_path(&member) {
-            found.push(Some((ty, member)));
+        let entry = if is_field_path(&member) {
+            Some((ty, member))
         } else {
-            found.push(None);
-        }
+            None
+        };
+        found.push((file, line, entry));
         search = arg_start;
     }
-
-    if found.len() != ids.len() {
-        return HashMap::new();
-    }
-    let mut out = HashMap::new();
-    for (id, entry) in ids.iter().zip(found.into_iter()) {
-        if let Some(pair) = entry {
-            out.insert(id.clone(), pair);
-        }
-    }
-    out
+    found
 }
 
 fn is_field_path(s: &str) -> bool {
