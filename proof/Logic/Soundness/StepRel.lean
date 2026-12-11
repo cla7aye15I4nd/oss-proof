@@ -330,6 +330,7 @@ def ContractCallSafeRel (prog : Program) (ext : ExtHandler)
       m.stackDepth + stackBudget ≤ m.maxStackDepth →
       Eval.StaticInitOk prog m →
       Eval.GlobalInitOk prog globals m →
+      Eval.ErrnoInitOk globals m os →
       args.length = c.paramTys.length →
       (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy prog.tags ty v) →
       interpSpecProp m args none c.pre →
@@ -740,8 +741,8 @@ theorem contractSafety_of_rel {tus : List TranslationUnit} {contracts : List FnC
     Spec.ContractSafety tus contracts ext stackBudget := by
   intro globals c hc
   obtain ⟨fn, hfn, hall⟩ := h globals c hc
-  refine ⟨fn, hfn, fun m os args h0 h1 h2 h3 h4 h5 h6 => ?_⟩
-  obtain ⟨s0, hs0, hsafe, hpost⟩ := hall m os args h0 h1 h2 h3 h4 h5 h6
+  refine ⟨fn, hfn, fun m os args h0 h1 h2 h3 h4 h5 h6 h7 => ?_⟩
+  obtain ⟨s0, hs0, hsafe, hpost⟩ := hall m os args h0 h1 h2 h3 h4 h5 h6 h7
   exact ⟨s0, hs0, fun s' hs => (hsafe s' (star_rel_of_step hsafe hs)).2.1,
     fun rv m' os' hst => hpost rv m' os' (star_rel_of_step hsafe hst)⟩
 

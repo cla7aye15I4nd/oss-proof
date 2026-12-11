@@ -60,7 +60,8 @@ theorem c99ValidPtr_dup (p : AbsVal) :
     ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
      fun _ => .inr (.inr rfl), fun _ => .inl rfl, fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
      ⟨fun _ => ⟨.inl rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl⟩,
-      fun _ => ⟨.inl rfl, .inr rfl⟩⟩⟩
+      fun _ => ⟨.inl rfl, .inr rfl⟩,
+      fun _ => .inl rfl⟩⟩
   exact ⟨Heaplet.ofBlkMeta b bm, Heaplet.ofBlkMeta b bm, hc, (Heaplet.op_ofBlkMeta_self b bm).symm,
     ⟨b, off, lo, hi, bm, hp, hoff, hlo, hhi, hsz, rfl⟩,
     ⟨b, off, lo, hi, bm, hp, hoff, hlo, hhi, hsz, rfl⟩⟩
@@ -93,7 +94,8 @@ theorem compat_ofStackFuel_left (k : Nat) (h : Heaplet) :
   ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
    fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
    ⟨fun _ => ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl, .inl rfl, .inl rfl, .inl rfl⟩,
-    fun _ => ⟨.inl rfl, .inl rfl⟩⟩⟩
+    fun _ => ⟨.inl rfl, .inl rfl⟩,
+    fun _ => .inl rfl⟩⟩
 
 /-- Repack `(StackFuel 1 ∗ (hpost ∗ (hcont ∗ F)))` into `((hcont ∗ (StackFuel 1 ∗ hpost)) ∗ F)`
 purely using `SepAlg` laws (independent of `Heaplet`'s fields). -/
@@ -780,7 +782,8 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
           blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
       (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
       (∀ k, h.roBytes k = none) ∧
-      (∀ bid, h.allocBlk bid = none) := by
+      (∀ bid, h.allocBlk bid = none) ∧
+      (∀ bid, h.blkInfo bid = none) := by
   let tags := prog.tags
   rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hroRanges, hszEq, halEq, hbaseMod, hvalOk⟩
   by_cases hcond : sizeofTy tags g.ty.unqual > 0 ∧ (!g.ty.isConst = true → g.isConst = false)
@@ -814,9 +817,10 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
             blk'.perm = bm'.perm ∧ blk'.baseAddr = bm'.baseAddr ∧ blk'.roRanges = bm'.roRanges) ∧
         (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
-        (∀ bid, h.allocBlk bid = none) := by
+        (∀ bid, h.allocBlk bid = none) ∧
+        (∀ bid, h.blkInfo bid = none) := by
       intro rawBs hlen hget
-      refine ⟨rfl, ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => rfl, fun _ => rfl⟩
+      refine ⟨rfl, ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
       · intro bid i byte hbget
         simp only [Heaplet.ofGlobalBytes, Heaplet.empty] at hbget
         split at hbget
@@ -876,7 +880,7 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
       refine ⟨Heaplet.ofGlobalBytes g.sym b rawBs bm, ?_, hmk rawBs hlen hget⟩
       rw [c99InitGlobalEntry, ite_of_pos ⟨hszPos, hnc⟩, ite_of_neg hptrB]
       exact ⟨hszPos, b, bm, rawBs, hlen, hszLe, halMod, hpermRw, trivial, rfl⟩
-  · refine ⟨Heaplet.empty, ?_, rfl, ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => rfl, fun _ => rfl⟩
+  · refine ⟨Heaplet.empty, ?_, rfl, ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
     · rw [c99InitGlobalEntry, ite_of_neg hcond]
     · intro _ _ _ h; cases h
     · intro _ _ h; cases h
@@ -898,10 +902,11 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
             blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
         (∀ sym bid, h.globAddrs sym = some bid → bid ∈ bs ∧ ∃ gty, globals[sym]? = some (bid, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
-        (∀ bid, h.allocBlk bid = none)
+        (∀ bid, h.allocBlk bid = none) ∧
+        (∀ bid, h.blkInfo bid = none)
   | [], [], _, _, _, _ =>
     ⟨Heaplet.empty, rfl, rfl, (fun _ _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl),
-     (fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl)⟩
+     (fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl)⟩
   | [], _ :: _, _, hlen, _, _ => by simp at hlen
   | _ :: _, [], _, hlen, _, _ => by simp at hlen
   | g :: gs', b :: bs', isStdioFn, hlen, hnodup, hobj => by
@@ -913,15 +918,16 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
     have hrestObj : ∀ i (hi : i < bs'.length),
         Eval.GlobalObjOk prog globals m (gs'[i]'(hlen' ▸ hi)) (bs'[i]'hi) (isStdioFn (i + 1)) :=
       fun i hi => hobj (i + 1) (Nat.succ_lt_succ hi)
-    obtain ⟨h1, h1Ent, h1sf, h1bytes, h1tok, h1ro, h1meta, h1ga, h1rob, h1ab⟩ := build_one_global h0
-    obtain ⟨h2, h2List, h2sf, h2bytes, h2tok, h2ro, h2meta, h2ga, h2rob, h2ab⟩ :=
+    obtain ⟨h1, h1Ent, h1sf, h1bytes, h1tok, h1ro, h1meta, h1ga, h1rob, h1ab, h1inf⟩ := build_one_global h0
+    obtain ⟨h2, h2List, h2sf, h2bytes, h2tok, h2ro, h2meta, h2ga, h2rob, h2ab, h2inf⟩ :=
       build_globals_list gs' bs' (fun i => isStdioFn (i + 1)) hlen' hnodup' hrestObj
     have hcompat : Heaplet.compat h1 h2 := by
       refine ⟨fun ⟨bid, i⟩ => ?_, fun bid => .inl (h1tok bid), fun bid => .inl (h1ro bid),
         fun bid => ?_, fun sym => ?_, fun k => ⟨.inl (h1rob k), .inr (h2rob k), .inl (h1rob k)⟩,
         ⟨fun bid => ⟨.inl (h1ab bid), .inl (h1ab bid), .inr (h2ab bid), .inl (h1ab bid), .inr (h2ab bid),
                      .inl (h1ab bid), .inr (h2ab bid)⟩,
-         fun k => ⟨.inl (h1ab k.1), .inr (h2ab k.1)⟩⟩⟩
+         fun k => ⟨.inl (h1ab k.1), .inr (h2ab k.1)⟩,
+         fun bid => .inl (h1inf bid)⟩⟩
       · cases hb1 : h1.bytes (bid, i) with
         | none => exact .inl rfl
         | some byte1 =>
@@ -954,7 +960,7 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
             rw [hgl1] at hgl2; cases hgl2
             exact False.elim (hbNotMem hbid2Mem)
     refine ⟨Heaplet.op h1 h2, ⟨h1, h2, hcompat, rfl, h1Ent, h2List⟩,
-      by simp [Heaplet.op, h1sf, h2sf], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      by simp [Heaplet.op, h1sf, h2sf], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro bid i byte hget
       simp only [Heaplet.op, Heaplet.optOp] at hget
       cases hb1 : h1.bytes (bid, i) with
@@ -992,6 +998,7 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
         exact ⟨List.mem_cons_of_mem _ hmem, rest⟩
     · intro k; simp [Heaplet.op, Heaplet.optOp, h1rob, h2rob]
     · intro bid; simp [Heaplet.op, Heaplet.optOp, h1ab, h2ab]
+    · intro bid; simp [Heaplet.op, Heaplet.optOp, h1inf, h2inf]
 
 /-- Mint `StackFuel fuel ∗ (c99InitialGlobals prog ∗ ofStackSnapshot m)` from `GlobalInitOk`. -/
 theorem c99InitialGlobals_of_globalInitOk {prog : Program} {globals : GlobalAddrEnv} {m : Mem}
@@ -1005,14 +1012,15 @@ theorem c99InitialGlobals_of_globalInitOk {prog : Program} {globals : GlobalAddr
       Heaplet.Holds globals m
         (Heaplet.op (Heaplet.ofStackFuel fuel) (Heaplet.op hGlobs (Heaplet.ofStackSnapshot m))) := by
   rcases hglob with ⟨bs, hlen, hnodup, hobj⟩
-  obtain ⟨hGlobs, hGProp, hsf, hbytes, htok, hro, hmeta, hga, hrob, hab⟩ :=
+  obtain ⟨hGlobs, hGProp, hsf, hbytes, htok, hro, hmeta, hga, hrob, hab, hinf⟩ :=
     build_globals_list (Core.allInitGlobals prog) bs (fun i => decide (prog.globals.length ≤ i)) hlen hnodup hobj
   have hcGS : Heaplet.compat hGlobs (Heaplet.ofStackSnapshot m) := by
     refine ⟨fun _ => .inr rfl, fun _ => .inr rfl, fun _ => .inr (.inl rfl),
       fun _ => .inr (.inl rfl), fun _ => .inr (.inl rfl), fun ⟨bid, i⟩ => ⟨.inl (hrob _), ?_, .inl (hrob _)⟩,
       ⟨fun bid => ⟨.inl (hab bid), .inl (hab bid), .inr rfl, .inl (hab bid), .inr rfl,
                    .inl (hab bid), .inr rfl⟩,
-       fun k => ⟨.inl (hab k.1), .inr rfl⟩⟩⟩
+       fun k => ⟨.inl (hab k.1), .inr rfl⟩,
+       fun bid => .inl (hinf bid)⟩⟩
     cases hb : hGlobs.bytes (bid, i) with
     | none => exact .inl rfl
     | some byte =>
@@ -1022,7 +1030,7 @@ theorem c99InitialGlobals_of_globalInitOk {prog : Program} {globals : GlobalAddr
       simp [Heaplet.ofStackSnapshot, Heaplet.empty, hblk, hdom, hne]
   have hcF : Heaplet.compat (Heaplet.ofStackFuel fuel) (Heaplet.op hGlobs (Heaplet.ofStackSnapshot m)) :=
     compat_ofStackFuel_left fuel _
-  refine ⟨hGlobs, hGProp, hcGS, hcF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hGlobs, hGProp, hcGS, hcF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [Heaplet.op, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hsf]; omega
   · intro bid i byte hget
     simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty] at hget
@@ -1064,6 +1072,8 @@ theorem c99InitialGlobals_of_globalInitOk {prog : Program} {globals : GlobalAddr
       · cases hget
   · intro bid dom bm hget
     simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hab] at hget
+  · intro bid bm hget
+    simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hinf] at hget
 
 /-! ## 6b. Permanent Read-Only `const` Global Arrays (`evalPureConstBytes`, `RoGlobalsHeld`) -/
 
@@ -1317,6 +1327,7 @@ private theorem roGlobal_entry_ok {prog : Program} {globals : GlobalAddrEnv} {m 
       (∀ bid, hRo.tokens bid = none) ∧
       (∀ bid, hRo.roStrs bid = none) ∧
       (∀ bid, hRo.allocBlk bid = none) ∧
+      (∀ bid, hRo.blkInfo bid = none) ∧
       (∀ bid bm', hRo.blkMeta bid = some bm' →
         bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.domain = .global ∧
           blk.size = bm'.size ∧ blk.align = bm'.align ∧
@@ -1332,7 +1343,7 @@ private theorem roGlobal_entry_ok {prog : Program} {globals : GlobalAddrEnv} {m 
   rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hroRanges, hszEq, halEq, hbaseMod, hvalOk⟩
   let bm : BlockMeta := ⟨blk.size, blk.align, blk.perm, blk.baseAddr, blk.roRanges⟩
   let rawBs : List MemByte := (List.range blk.size).map blk.bytes
-  refine ⟨bm, rawBs, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨bm, rawBs, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, ?_, ?_, ?_, ?_⟩
   · intro bid bm' hmget
     simp only [Heaplet.ofRoGlobal, Heaplet.empty] at hmget
     split at hmget
@@ -1433,9 +1444,9 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
             blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
         (∀ sym bid, hMut.globAddrs sym = some bid → bid ∈ bs ∧ ∃ gty, globals[sym]? = some (bid, gty)) ∧
-        (∀ k, hMut.roBytes k = none) ∧ (∀ bid, hMut.allocBlk bid = none) ∧
+        (∀ k, hMut.roBytes k = none) ∧ (∀ bid, hMut.allocBlk bid = none) ∧ (∀ bid, hMut.blkInfo bid = none) ∧
         (∀ k, hRo.bytes k = none) ∧ (∀ bid, hRo.tokens bid = none) ∧
-        (∀ bid, hRo.roStrs bid = none) ∧ (∀ bid, hRo.allocBlk bid = none) ∧
+        (∀ bid, hRo.roStrs bid = none) ∧ (∀ bid, hRo.allocBlk bid = none) ∧ (∀ bid, hRo.blkInfo bid = none) ∧
         (∀ bid bm, hRo.blkMeta bid = some bm →
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.domain = .global ∧
             blk.size = bm.size ∧ blk.align = bm.align ∧
@@ -1453,8 +1464,8 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
   | [], [], _, _, _, _ =>
     ⟨Heaplet.empty, Heaplet.empty, rfl, Heaplet.compat_emp_left _, rfl, rfl,
      (fun _ _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ _ h => by cases h),
-     (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl),
-     (fun _ => rfl), (fun _ => rfl), (fun _ _ h => by cases h), (fun _ _ h => by cases h),
+     (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl),
+     (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ _ h => by cases h), (fun _ _ h => by cases h),
      (fun _ _ _ h => by cases h), (fun _ hi => by cases hi)⟩
   | [], _ :: _, _, hlen, _, _ => by simp at hlen
   | _ :: _, [], _, hlen, _, _ => by simp at hlen
@@ -1466,8 +1477,8 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
     have hrestObj : ∀ i (hi : i < bs'.length),
         Eval.GlobalObjOk prog globals m (gs'[i]'(hlen' ▸ hi)) (bs'[i]'hi) (isStdioFn (i + 1)) :=
       fun i hi => hobj (i + 1) (Nat.succ_lt_succ hi)
-    obtain ⟨hMut2, hRo2, hList2, hcmr2, hmsf2, hrsf2, hmb2, hmt2, hmr2, hmm2, hmg2, hmrob2, hma2,
-      hrb2, hrt2, hrr2, hra2, hrm2, hrg2, hrrob2, hroHeld2⟩ :=
+    obtain ⟨hMut2, hRo2, hList2, hcmr2, hmsf2, hrsf2, hmb2, hmt2, hmr2, hmm2, hmg2, hmrob2, hma2, hmi2,
+      hrb2, hrt2, hrr2, hra2, hri2, hrm2, hrg2, hrrob2, hroHeld2⟩ :=
       build_ro_globals_list gs' bs' (fun i => isStdioFn (i + 1)) hlen' hnodup' hrestObj
     -- Build single-entry (hMut1, hRo1) where at least one is Heaplet.empty
     have hOne : ∃ hMut1 hRo1,
@@ -1481,9 +1492,9 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
             blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
         (∀ sym bid, hMut1.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
-        (∀ k, hMut1.roBytes k = none) ∧ (∀ bid, hMut1.allocBlk bid = none) ∧
+        (∀ k, hMut1.roBytes k = none) ∧ (∀ bid, hMut1.allocBlk bid = none) ∧ (∀ bid, hMut1.blkInfo bid = none) ∧
         (∀ k, hRo1.bytes k = none) ∧ (∀ bid, hRo1.tokens bid = none) ∧
-        (∀ bid, hRo1.roStrs bid = none) ∧ (∀ bid, hRo1.allocBlk bid = none) ∧
+        (∀ bid, hRo1.roStrs bid = none) ∧ (∀ bid, hRo1.allocBlk bid = none) ∧ (∀ bid, hRo1.blkInfo bid = none) ∧
         (∀ bid bm, hRo1.blkMeta bid = some bm →
           bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.domain = .global ∧
             blk.size = bm.size ∧ blk.align = bm.align ∧
@@ -1500,29 +1511,29 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
       by_cases hroCase : isStdioFn 0 = false ∧ g.isConst = true ∧ g.ty.isConst = false
       · rcases hroCase with ⟨hns0, hc0, htc0⟩
         rw [hns0] at h0
-        obtain ⟨bm, rawBs, hrsf, hrb, hrt, hrr, hra, hrm, hrg, hrrob, hheld⟩ := roGlobal_entry_ok hc0 h0
+        obtain ⟨bm, rawBs, hrsf, hrb, hrt, hrr, hra, hri, hrm, hrg, hrrob, hheld⟩ := roGlobal_entry_ok hc0 h0
         have hent : c99InitGlobalEntry prog.tags g Heaplet.empty := by
           have hnc : ¬ (sizeofTy prog.tags g.ty.unqual > 0 ∧ (!g.ty.isConst = true → g.isConst = false)) := by
             intro h; have := h.2 (by simp [htc0]); simp [hc0] at this
           rw [c99InitGlobalEntry, ite_of_neg hnc]
         exact ⟨Heaplet.empty, Heaplet.ofRoGlobal g.sym b rawBs bm, hent, Heaplet.compat_emp_left _,
           rfl, hrsf, (fun _ _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl),
-          (fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl),
-          hrb, hrt, hrr, hra, hrm, hrg, hrrob, fun _ _ _ ubs hubs => ⟨bm, hheld ubs hubs⟩⟩
-      · obtain ⟨hMut1, hEnt1, hmsf1, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1⟩ := build_one_global h0
+          (fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl),
+          hrb, hrt, hrr, hra, hri, hrm, hrg, hrrob, fun _ _ _ ubs hubs => ⟨bm, hheld ubs hubs⟩⟩
+      · obtain ⟨hMut1, hEnt1, hmsf1, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1, hmi1⟩ := build_one_global h0
         exact ⟨hMut1, Heaplet.empty, hEnt1, Heaplet.compat_symm _ _ (Heaplet.compat_emp_left _),
-          hmsf1, rfl, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1,
-          (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl),
+          hmsf1, rfl, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1, hmi1,
+          (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl), (fun _ => rfl),
           (fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h),
           fun hns0 hc0 htc0 => False.elim (hroCase ⟨hns0, hc0, htc0⟩)⟩
-    obtain ⟨hMut1, hRo1, hEnt1, hcmr1, hmsf1, hrsf1, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1,
-      hrb1, hrt1, hrr1, hra1, hrm1, hrg1, hrrob1, hroHeld1⟩ := hOne
+    obtain ⟨hMut1, hRo1, hEnt1, hcmr1, hmsf1, hrsf1, hmb1, hmt1, hmr1, hmm1, hmg1, hmrob1, hma1, hmi1,
+      hrb1, hrt1, hrr1, hra1, hri1, hrm1, hrg1, hrrob1, hroHeld1⟩ := hOne
     -- Helper: any pair of heaplets where one lives on `b` and the other on `bs'` (with `b ∉ bs'`)
-    -- with no tokens/roStrs/allocBlk is compatible.
+    -- with no tokens/roStrs/allocBlk/blkInfo is compatible.
     have mkCompat : ∀ (x y : Heaplet),
         (∀ bid i byte, x.bytes (bid, i) = some byte → bid = b) →
         (∀ bid i byte, y.bytes (bid, i) = some byte → bid ∈ bs') →
-        (∀ bid, x.tokens bid = none) → (∀ bid, x.roStrs bid = none) → (∀ bid, x.allocBlk bid = none) →
+        (∀ bid, x.tokens bid = none) → (∀ bid, x.roStrs bid = none) → (∀ bid, x.allocBlk bid = none) → (∀ bid, x.blkInfo bid = none) →
         (∀ bid, y.tokens bid = none) → (∀ bid, y.roStrs bid = none) → (∀ bid, y.allocBlk bid = none) →
         (∀ bid bm, x.blkMeta bid = some bm → bid = b) →
         (∀ bid bm, y.blkMeta bid = some bm → bid ∈ bs') →
@@ -1531,12 +1542,13 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
         (∀ bid i byte, x.roBytes (bid, i) = some byte → bid = b) →
         (∀ bid i byte, y.roBytes (bid, i) = some byte → bid ∈ bs') →
         Heaplet.compat x y := by
-      intro x y hxb hyb hxt hxr hxa hyt hyr hya hxm hym hxg hyg hxro hyro
+      intro x y hxb hyb hxt hxr hxa hxi hyt hyr hya hxm hym hxg hyg hxro hyro
       refine ⟨fun ⟨bid, i⟩ => ?_, fun bid => .inl (hxt bid), fun bid => .inl (hxr bid),
         fun bid => ?_, fun sym => ?_, fun ⟨bid, i⟩ => ⟨?_, ?_, ?_⟩,
         ⟨fun bid => ⟨.inl (hxa bid), .inl (hxa bid), .inr (hya bid), .inl (hxa bid), .inr (hya bid),
                      .inl (hxa bid), .inr (hya bid)⟩,
-         fun k => ⟨.inl (hxa k.1), .inr (hya k.1)⟩⟩⟩
+         fun k => ⟨.inl (hxa k.1), .inr (hya k.1)⟩,
+         fun bid => .inl (hxi bid)⟩⟩
       · cases hx : x.bytes (bid, i) with
         | none => exact .inl rfl
         | some v1 =>
@@ -1578,22 +1590,22 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           | some v2 => exact False.elim (hbNotMem (hxro bid i v1 hx ▸ hyb bid i v2 hy))
     have hcMut : Heaplet.compat hMut1 hMut2 :=
       mkCompat hMut1 hMut2 (fun _ _ _ h => (hmb1 _ _ _ h).1) (fun _ _ _ h => (hmb2 _ _ _ h).1)
-        hmt1 hmr1 hma1 hmt2 hmr2 hma2 (fun _ _ h => (hmm1 _ _ h).1) (fun _ _ h => (hmm2 _ _ h).1)
+        hmt1 hmr1 hma1 hmi1 hmt2 hmr2 hma2 (fun _ _ h => (hmm1 _ _ h).1) (fun _ _ h => (hmm2 _ _ h).1)
         (fun s bid h => let r := hmg1 s bid h; ⟨r.2.1, r.2.2⟩) hmg2
         (fun _ _ _ h => by simp [hmrob1] at h) (fun _ _ _ h => by simp [hmrob2] at h)
     have hcRo : Heaplet.compat hRo1 hRo2 :=
       mkCompat hRo1 hRo2 (fun _ _ _ h => by simp [hrb1] at h) (fun _ _ _ h => by simp [hrb2] at h)
-        hrt1 hrr1 hra1 hrt2 hrr2 hra2 (fun _ _ h => (hrm1 _ _ h).1) (fun _ _ h => (hrm2 _ _ h).1)
+        hrt1 hrr1 hra1 hri1 hrt2 hrr2 hra2 (fun _ _ h => (hrm1 _ _ h).1) (fun _ _ h => (hrm2 _ _ h).1)
         (fun s bid h => let r := hrg1 s bid h; ⟨r.2.1, r.2.2⟩) hrg2
         (fun _ _ _ h => (hrrob1 _ _ _ h).1) (fun _ _ _ h => (hrrob2 _ _ _ h).1)
     have hcM1R2 : Heaplet.compat hMut1 hRo2 :=
       mkCompat hMut1 hRo2 (fun _ _ _ h => (hmb1 _ _ _ h).1) (fun _ _ _ h => by simp [hrb2] at h)
-        hmt1 hmr1 hma1 hrt2 hrr2 hra2 (fun _ _ h => (hmm1 _ _ h).1) (fun _ _ h => (hrm2 _ _ h).1)
+        hmt1 hmr1 hma1 hmi1 hrt2 hrr2 hra2 (fun _ _ h => (hmm1 _ _ h).1) (fun _ _ h => (hrm2 _ _ h).1)
         (fun s bid h => let r := hmg1 s bid h; ⟨r.2.1, r.2.2⟩) hrg2
         (fun _ _ _ h => by simp [hmrob1] at h) (fun _ _ _ h => (hrrob2 _ _ _ h).1)
     have hcR1M2 : Heaplet.compat hRo1 hMut2 :=
       mkCompat hRo1 hMut2 (fun _ _ _ h => by simp [hrb1] at h) (fun _ _ _ h => (hmb2 _ _ _ h).1)
-        hrt1 hrr1 hra1 hmt2 hmr2 hma2 (fun _ _ h => (hrm1 _ _ h).1) (fun _ _ h => (hmm2 _ _ h).1)
+        hrt1 hrr1 hra1 hri1 hmt2 hmr2 hma2 (fun _ _ h => (hrm1 _ _ h).1) (fun _ _ h => (hmm2 _ _ h).1)
         (fun s bid h => let r := hrg1 s bid h; ⟨r.2.1, r.2.2⟩) hmg2
         (fun _ _ _ h => (hrrob1 _ _ _ h).1) (fun _ _ _ h => by simp [hmrob2] at h)
     have hcAll : Heaplet.compat (Heaplet.op hMut1 hMut2) (Heaplet.op hRo1 hRo2) := by
@@ -1605,7 +1617,8 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           ⟨fun bid => ⟨.inl (hma1 bid), .inl (hma1 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2]),
                        .inl (hma1 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2]),
                        .inl (hma1 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
-           fun k => ⟨.inl (hma1 k.1), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩⟩⟩
+           fun k => ⟨.inl (hma1 k.1), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
+           fun bid => .inl (hmi1 bid)⟩⟩
         · exact optOp_agree_right (hcmr1.2.2.2.1 bid) (hcM1R2.2.2.2.1 bid)
         · exact optOp_agree_right (hcmr1.2.2.2.2.1 sym) (hcM1R2.2.2.2.2.1 sym)
         · cases hb : hMut1.bytes k with
@@ -1624,7 +1637,8 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           ⟨fun bid => ⟨.inl (hma2 bid), .inl (hma2 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2]),
                        .inl (hma2 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2]),
                        .inl (hma2 bid), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
-           fun k => ⟨.inl (hma2 k.1), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩⟩⟩
+           fun k => ⟨.inl (hma2 k.1), .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
+           fun bid => .inl (hmi2 bid)⟩⟩
         · exact optOp_agree_right (hcM2R1.2.2.2.1 bid) (hcmr2.2.2.2.1 bid)
         · exact optOp_agree_right (hcM2R1.2.2.2.2.1 sym) (hcmr2.2.2.2.2.1 sym)
         · cases hb : hMut2.bytes k with
@@ -1649,7 +1663,8 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
                      .inl (by simp [Heaplet.op, Heaplet.optOp, hma1, hma2]),
                      .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
          fun k => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, hma1, hma2]),
-                   .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩⟩⟩
+                   .inr (by simp [Heaplet.op, Heaplet.optOp, hra1, hra2])⟩,
+         fun bid => .inl (by simp [Heaplet.op, Heaplet.optOp, hmi1, hmi2])⟩⟩
       · simp only [Heaplet.op, Heaplet.optOp]
         cases h1 : hMut1.blkMeta bid with
         | some v => have := hc1.2.2.2.1 bid; simpa [h1, Heaplet.op, Heaplet.optOp] using this
@@ -1669,10 +1684,12 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
       fun bid => by simp [Heaplet.op, Heaplet.optOp, hmr1, hmr2],
       ?_, ?_, fun k => by simp [Heaplet.op, Heaplet.optOp, hmrob1, hmrob2],
       fun bid => by simp [Heaplet.op, Heaplet.optOp, hma1, hma2],
+      fun bid => by simp [Heaplet.op, Heaplet.optOp, hmi1, hmi2],
       fun k => by simp [Heaplet.op, Heaplet.optOp, hrb1, hrb2],
       fun bid => by simp [Heaplet.op, Heaplet.optOp, hrt1, hrt2],
       fun bid => by simp [Heaplet.op, Heaplet.optOp, hrr1, hrr2],
       fun bid => by simp [Heaplet.op, Heaplet.optOp, hra1, hra2],
+      fun bid => by simp [Heaplet.op, Heaplet.optOp, hri1, hri2],
       ?_, ?_, ?_, ?_⟩
     · intro bid i byte hget
       simp only [Heaplet.op, Heaplet.optOp] at hget
@@ -1775,8 +1792,8 @@ theorem c99InitialGlobals_withRo_of_globalInitOk {prog : Program} {globals : Glo
       Heaplet.Holds globals m
         (Heaplet.op (Heaplet.op (Heaplet.ofStackFuel fuel) (Heaplet.op hGlobs (Heaplet.ofStackSnapshot m))) hRo) := by
   rcases hglob with ⟨bs, hlen, hnodup, hobj⟩
-  obtain ⟨hGlobs, hRo, hGProp, hcMR, hmsf, hrsf, hmb, hmt, hmr, hmm, hmg, hmrob, hma,
-    hrb, hrt, hrr, hra, hrm, hrg, hrrob, hroHeld⟩ :=
+  obtain ⟨hGlobs, hRo, hGProp, hcMR, hmsf, hrsf, hmb, hmt, hmr, hmm, hmg, hmrob, hma, hmi,
+    hrb, hrt, hrr, hra, hri, hrm, hrg, hrrob, hroHeld⟩ :=
     build_ro_globals_list (Core.allInitGlobals prog) bs (fun i => decide (prog.globals.length ≤ i)) hlen hnodup hobj
   have hRoProp : RoGlobalsHeld prog hRo := by
     intro g hgMem hgc hgtc ubs hubs
@@ -1793,7 +1810,8 @@ theorem c99InitialGlobals_withRo_of_globalInitOk {prog : Program} {globals : Glo
       fun _ => .inr (.inl rfl), fun _ => .inr (.inl rfl), fun ⟨bid, i⟩ => ⟨.inl (hmrob _), ?_, .inl (hmrob _)⟩,
       ⟨fun bid => ⟨.inl (hma bid), .inl (hma bid), .inr rfl, .inl (hma bid), .inr rfl,
                    .inl (hma bid), .inr rfl⟩,
-       fun k => ⟨.inl (hma k.1), .inr rfl⟩⟩⟩
+       fun k => ⟨.inl (hma k.1), .inr rfl⟩,
+       fun bid => .inl (hmi bid)⟩⟩
     cases hb : hGlobs.bytes (bid, i) with
     | none => exact .inl rfl
     | some byte =>
@@ -1812,7 +1830,8 @@ theorem c99InitialGlobals_withRo_of_globalInitOk {prog : Program} {globals : Glo
                    .inr (hra bid), .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hma]),
                    .inr (hra bid)⟩,
        fun k => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hma]),
-                 .inr (hra k.1)⟩⟩⟩
+                 .inr (hra k.1)⟩,
+       fun bid => .inr (.inl (hri bid))⟩⟩
     · have := hcMR.2.2.2.1 bid
       simpa [Heaplet.op, optOp_none_left, optOp_none_right, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty] using this
     · have := hcMR.2.2.2.2.1 sym
@@ -1827,7 +1846,7 @@ theorem c99InitialGlobals_withRo_of_globalInitOk {prog : Program} {globals : Glo
     · have := (hcMR.2.2.2.2.2.1 (bid, i)).2.1
       simpa [Heaplet.op, optOp_none_left, optOp_none_right, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty] using this
     · exact .inr (hrb (bid, i))
-  refine ⟨hGlobs, hRo, hGProp, hRoProp, hcGS, hcF, hcH0Ro, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hGlobs, hRo, hGProp, hRoProp, hcGS, hcF, hcH0Ro, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [Heaplet.op, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hmsf, hrsf]; omega
   · intro bid i byte hget
     simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty] at hget
@@ -1881,6 +1900,8 @@ theorem c99InitialGlobals_withRo_of_globalInitOk {prog : Program} {globals : Glo
       exact ⟨blk, hblk, hiLt, hbeq⟩
   · intro bid dom bm hget
     simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hma, hra] at hget
+  · intro bid bm hget
+    simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, Heaplet.empty, hmi, hri] at hget
 
 /-! ## 7. General Byte-Slice, Exclusive Block, Shared Block & Rich Expression Soundness -/
 
@@ -2030,7 +2051,8 @@ theorem c99SharedBlock_dup (b : Nat) (sz : Nat) (w : Bool) :
     ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
      fun _ => .inr (.inr rfl), fun _ => .inl rfl, fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
      ⟨fun _ => ⟨.inl rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl⟩,
-      fun _ => ⟨.inl rfl, .inr rfl⟩⟩⟩
+      fun _ => ⟨.inl rfl, .inr rfl⟩,
+      fun _ => .inl rfl⟩⟩
   exact ⟨Heaplet.ofBlkMeta b bm, Heaplet.ofBlkMeta b bm, hc, (Heaplet.op_ofBlkMeta_self b bm).symm,
     ⟨bm, hsz, hw, rfl⟩, ⟨bm, hsz, hw, rfl⟩⟩
 
@@ -2125,7 +2147,7 @@ theorem holds_of_c99ReadableBlock {globals : GlobalAddrEnv} {m : Mem} {h F : Hea
   rcases blkMeta_or_allocBlk_op_left (h2 := F) hbm with hm | ⟨dom, ha⟩
   · obtain ⟨blk, hblk, hsz, _⟩ := hholds.2.2.2.2.1 b bm hm
     exact ⟨blk, hblk, hsz⟩
-  · obtain ⟨_, blk, hblk, _, hsz, _⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
+  · obtain ⟨_, blk, hblk, _, hsz, _⟩ := hholds.2.2.2.2.2.2.2.1 b dom bm ha
     exact ⟨blk, hblk, hsz⟩
 
 /-- Extract concrete `m.blocks b = some blk ∧ blk.perm = .rw ∧ blk.roRanges = []` from `c99WritableBlock`. -/
@@ -2137,7 +2159,7 @@ theorem holds_of_c99WritableBlock {globals : GlobalAddrEnv} {m : Mem} {h F : Hea
   rcases blkMeta_or_allocBlk_op_left (h2 := F) hbm with hm | ⟨dom, ha⟩
   · obtain ⟨blk, hblk, hsz, _, hperm, _, hblkRo⟩ := hholds.2.2.2.2.1 b bm hm
     exact ⟨blk, hblk, hsz, hperm.trans hrw, hblkRo.trans hro⟩
-  · obtain ⟨_, blk, hblk, _, hsz, _, hperm, _, hblkRo⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
+  · obtain ⟨_, blk, hblk, _, hsz, _, hperm, _, hblkRo⟩ := hholds.2.2.2.2.2.2.2.1 b dom bm ha
     exact ⟨blk, hblk, hsz, hperm.trans hrw, hblkRo⟩
 
 /-- Extract concrete `m.blocks b = some blk ∧ hi ≤ blk.size` from `c99LivePtr` under `Heaplet.Holds`. -/
@@ -2150,7 +2172,7 @@ theorem holds_of_c99LivePtr {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet} 
   rcases blkMeta_or_allocBlk_op_left (h2 := F) hbm with hm | ⟨dom, ha⟩
   · obtain ⟨blk, hblk, hbSz, _⟩ := hholds.2.2.2.2.1 b bm hm
     exact ⟨blk, hblk, by omega⟩
-  · obtain ⟨_, blk, hblk, _, hbSz, _⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
+  · obtain ⟨_, blk, hblk, _, hbSz, _⟩ := hholds.2.2.2.2.2.2.2.1 b dom bm ha
     exact ⟨blk, hblk, by omega⟩
 
 theorem evalPtrAdd_sound {tags : TypeEnv} {m : Mem}
@@ -2450,5 +2472,587 @@ private theorem selectSwitchCase_go_eq (iv : Int) :
 theorem selectSwitchCase_eq (iv : Int) (cases : Stmt) :
     PureEval.selectSwitchCase iv cases = Eval.selectSwitchCase iv cases :=
   selectSwitchCase_go_eq iv none cases
+
+/-! ## 8. Wave 2 Soundness Bridges: `errno`, Unified `PointsTo`↔`ByteSlice`, and Stack Allocation -/
+
+/-- Mint `(hGlobs, hErrno, hRo)` from `GlobalInitOk` + `ErrnoInitOk`:
+`hErrno` backs `c99PointsTo prog.tags os.errnoBlk 0 (.int .i32) (some (.int .i32 0))` and is
+disjoint from `hGlobs`, `ofStackSnapshot m`, `ofStackFuel fuel`, and `hRo`. -/
+theorem c99InitialGlobals_withRo_errno_of_initOk {prog : Program} {globals : GlobalAddrEnv}
+    {m : Mem} {os : OSState} {fuel : Nat}
+    (hstack : m.stackDepth + fuel ≤ m.maxStackDepth)
+    (hglob : Eval.GlobalInitOk prog globals m)
+    (herrno : Eval.ErrnoInitOk globals m os) :
+    ∃ hGlobs hErrno hRo,
+      c99InitialGlobals prog hGlobs ∧
+      c99PointsTo prog.tags os.errnoBlk 0 (.int .i32) (some (.int .i32 0)) hErrno ∧
+      RoGlobalsHeld prog hRo ∧
+      Heaplet.compat hGlobs hErrno ∧
+      Heaplet.compat (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m) ∧
+      Heaplet.compat (Heaplet.ofStackFuel fuel)
+        (Heaplet.op (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m)) ∧
+      Heaplet.compat
+        (Heaplet.op (Heaplet.ofStackFuel fuel)
+          (Heaplet.op (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m))) hRo ∧
+      Heaplet.Holds globals m
+        (Heaplet.op
+          (Heaplet.op (Heaplet.ofStackFuel fuel)
+            (Heaplet.op (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m))) hRo) := by
+  rcases hglob with ⟨bs, hlen, hnodup, hobj⟩
+  rcases herrno with ⟨hdisj, eblk, heblk, hedom, heperm, hero, hesz, heal, hebase, hebytes⟩
+  have hErrnoNotInBs : os.errnoBlk ∉ bs := by
+    intro hmem
+    obtain ⟨i, hi, hiEq⟩ := List.getElem_of_mem hmem
+    exact hdisj _ _ _ (hobj i hi).1 hiEq
+  have hebLt : os.errnoBlk < m.blockArr.size := Nat.lt_of_not_ge fun hge => by
+    have hnone := m.fresh os.errnoBlk hge
+    rw [heblk] at hnone; cases hnone
+  obtain ⟨hGlobs, hRo, hGProp, hcMR, hmsf, hrsf, hmb, hmt, hmr, hmm, hmg, hmrob, hma, hmi,
+    hrb, hrt, hrr, hra, hri, hrm, hrg, hrrob, hroHeld⟩ :=
+    build_ro_globals_list (Core.allInitGlobals prog) bs
+      (fun i => decide (prog.globals.length ≤ i)) hlen hnodup hobj
+  have hRoProp : RoGlobalsHeld prog hRo := by
+    intro g hgMem hgc hgtc ubs hubs
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hgMem
+    have hiAll : i < (Core.allInitGlobals prog).length := by simp [Core.allInitGlobals]; omega
+    have hget : (Core.allInitGlobals prog)[i]'hiAll = prog.globals[i]'hi := by
+      simp [Core.allInitGlobals, List.getElem_append_left hi]
+    have hns : decide (prog.globals.length ≤ i) = false := by simp; omega
+    simpa [hget] using hroHeld i hiAll hns (by rwa [hget]) (by rwa [hget]) ubs (by rwa [hget])
+  let ebm : BlockMeta := ⟨4, 4, .rw, eblk.baseAddr, []⟩
+  let ebs : List MemByte := [.byte 0, .byte 0, .byte 0, .byte 0]
+  let hErrno : Heaplet := Heaplet.ofBytes os.errnoBlk 0 ebs ebm
+  have hEProp : c99PointsTo prog.tags os.errnoBlk 0 (.int .i32) (some (.int .i32 0)) hErrno := by
+    refine ⟨by omega, by simp [CTy.unqual, sizeofTy, IntKind.bytes, IntKind.bits], ebm, ebs, rfl,
+      by simp [ebm, CTy.unqual, sizeofTy, IntKind.bytes, IntKind.bits], ?_, fun _ => ⟨rfl, rfl⟩,
+      ⟨.int .i32 0, by decide, rfl⟩, rfl⟩
+    simpa [ebm, CTy.unqual, alignofTy, IntKind.bytes, IntKind.bits] using hebase
+  have hcGE : Heaplet.compat hGlobs hErrno := by
+    refine ⟨fun ⟨bid, i⟩ => ?_, fun bid => .inl (hmt bid), fun bid => .inl (hmr bid),
+      fun _ => .inr (.inl rfl), fun _ => .inr (.inl rfl),
+      fun _ => ⟨.inl (hmrob _), .inr rfl, .inl (hmrob _)⟩,
+      ⟨fun bid => ⟨.inl (hma bid), .inl (hma bid), .inr rfl, .inl (hma bid), .inr rfl,
+                   .inl (hma bid), .inr rfl⟩,
+       fun k => ⟨.inl (hma k.1), .inr rfl⟩,
+       fun bid => .inl (hmi bid)⟩⟩
+    cases hb : hGlobs.bytes (bid, i) with
+    | none => exact .inl rfl
+    | some v =>
+      right
+      have hne : bid ≠ os.errnoBlk := fun heq => hErrnoNotInBs (heq ▸ (hmb bid i v hb).1)
+      simp [hErrno, Heaplet.ofBytes, Heaplet.empty, hne]
+  have hcGES : Heaplet.compat (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m) := by
+    refine ⟨fun _ => .inr rfl, fun _ => .inr rfl, fun _ => .inr (.inl rfl),
+      fun _ => .inr (.inl rfl), fun _ => .inr (.inl rfl),
+      fun ⟨bid, i⟩ => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hmrob]),
+        ?_, .inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hmrob])⟩,
+      ⟨fun bid => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr rfl,
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr rfl,
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr rfl⟩,
+       fun k => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, hErrno, Heaplet.ofBytes, Heaplet.empty, hma]), .inr rfl⟩,
+       fun _ => .inr (.inl rfl)⟩⟩
+    cases hb1 : hGlobs.bytes (bid, i) with
+    | some v =>
+      right
+      obtain ⟨_, blk, hblk, hdom, _, _⟩ := hmb bid i v hb1
+      have hne : (AllocDomain.global == AllocDomain.stack) = false := rfl
+      simp [Heaplet.ofStackSnapshot, Heaplet.empty, hblk, hdom, hne]
+    | none =>
+      by_cases hbe : bid = os.errnoBlk
+      · subst hbe; right
+        have hne : (AllocDomain.global == AllocDomain.stack) = false := rfl
+        simp [Heaplet.ofStackSnapshot, Heaplet.empty, heblk, hedom, hne]
+      · left; simp [Heaplet.op, Heaplet.optOp, hb1, hErrno, Heaplet.ofBytes, Heaplet.empty, hbe]
+  have hcF : Heaplet.compat (Heaplet.ofStackFuel fuel)
+      (Heaplet.op (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m)) :=
+    compat_ofStackFuel_left fuel _
+  have hcH0Ro : Heaplet.compat
+      (Heaplet.op (Heaplet.ofStackFuel fuel)
+        (Heaplet.op (Heaplet.op hGlobs hErrno) (Heaplet.ofStackSnapshot m))) hRo := by
+    refine ⟨fun k => .inr (hrb k), fun bid => .inr (hrt bid), fun bid => .inr (.inl (hrr bid)),
+      fun bid => ?_, fun sym => ?_, fun ⟨bid, i⟩ => ⟨?_, ?_, ?_⟩,
+      ⟨fun bid => ⟨.inr (hra bid),
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+                     hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr (hra bid),
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+                     hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr (hra bid),
+                   .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+                     hErrno, Heaplet.ofBytes, Heaplet.empty, hma]),
+                   .inr (hra bid)⟩,
+       fun k => ⟨.inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+                   hErrno, Heaplet.ofBytes, Heaplet.empty, hma]), .inr (hra k.1)⟩,
+       fun bid => .inr (.inl (hri bid))⟩⟩
+    · have := hcMR.2.2.2.1 bid
+      simpa [Heaplet.op, optOp_none_left, optOp_none_right, Heaplet.ofStackFuel,
+        Heaplet.ofStackSnapshot, hErrno, Heaplet.ofBytes, Heaplet.empty] using this
+    · have := hcMR.2.2.2.2.1 sym
+      simpa [Heaplet.op, optOp_none_left, optOp_none_right, Heaplet.ofStackFuel,
+        Heaplet.ofStackSnapshot, hErrno, Heaplet.ofBytes, Heaplet.empty] using this
+    · cases h1 : hRo.roBytes (bid, i) with
+      | none => exact .inr (.inl rfl)
+      | some byte =>
+        left
+        obtain ⟨_, blk, hblk, hdom, _, _⟩ := hrrob bid i byte h1
+        have hne : (AllocDomain.global == AllocDomain.stack) = false := rfl
+        simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+          hErrno, Heaplet.ofBytes, Heaplet.empty, hmrob, hblk, hdom, hne]
+    · cases h1 : hRo.roBytes (bid, i) with
+      | none => exact .inr rfl
+      | some byte =>
+        left
+        have hmem := (hrrob bid i byte h1).1
+        have hneE : bid ≠ os.errnoBlk := fun heq => hErrnoNotInBs (heq ▸ hmem)
+        have h1m := (hcMR.2.2.2.2.2.1 (bid, i)).2.1
+        rw [h1] at h1m
+        rcases h1m with hgm | hbot
+        · simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+            hErrno, Heaplet.ofBytes, Heaplet.empty, hgm, hneE]
+        · cases hbot
+    · exact .inr (hrb (bid, i))
+  refine ⟨hGlobs, hErrno, hRo, hGProp, hEProp, hRoProp, hcGE, hcGES, hcF, hcH0Ro,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Heaplet.op, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot, hErrno, Heaplet.ofBytes,
+      Heaplet.empty, hmsf, hrsf]; omega
+  · intro bid i byte hget
+    simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      Heaplet.empty] at hget
+    cases hb : hGlobs.bytes (bid, i) with
+    | some b1 =>
+      simp only [hb, Option.some.injEq] at hget; subst hget
+      obtain ⟨_, blk, hblk, _, hiLt, hbeq⟩ := hmb bid i b1 hb
+      exact ⟨blk, hblk, hiLt, hbeq⟩
+    | none =>
+      simp only [hb] at hget
+      cases hbe : hErrno.bytes (bid, i) with
+      | some b2 =>
+        simp only [hbe, Option.some.injEq] at hget; subst hget
+        simp only [hErrno, Heaplet.ofBytes, Heaplet.empty] at hbe
+        split at hbe
+        · rename_i hc
+          rcases hc with ⟨hbeq, _, hilt⟩
+          have hbid : bid = os.errnoBlk := eq_of_beq hbeq
+          subst hbid
+          have hilt4 : i < 4 := by simpa [ebs] using hilt
+          have hbyte0 : b2 = .byte 0 := by
+            have : ebs[i]? = some (.byte 0) := by
+              rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> rfl
+            simpa [this] using hbe.symm
+          subst hbyte0
+          exact ⟨eblk, heblk, by omega, hebytes i hilt4⟩
+        · cases hbe
+      | none => simp [hbe, hrb] at hget
+  · intro bid dom hget
+    simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty, hmt, hrt] at hget
+  · intro bid rbs hget
+    simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty, hmr, hrr] at hget
+  · intro bid bm hget
+    simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty] at hget
+    cases hm : hGlobs.blkMeta bid with
+    | some bm1 =>
+      simp only [hm, Option.some.injEq] at hget; subst hget
+      exact (hmm bid bm1 hm).2
+    | none =>
+      simp only [hm] at hget
+      obtain ⟨_, blk, hblk, _, hrest⟩ := hrm bid bm hget
+      exact ⟨blk, hblk, hrest⟩
+  · intro sym bid hget
+    simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty] at hget
+    cases hg : hGlobs.globAddrs sym with
+    | some bid1 =>
+      simp only [hg, Option.some.injEq] at hget; subst hget
+      exact (hmg sym bid1 hg).2
+    | none =>
+      simp only [hg] at hget
+      exact (hrg sym bid hget).2
+  · intro bid i byte hget
+    cases hst : (Heaplet.ofStackSnapshot m).roBytes (bid, i) with
+    | some b1 =>
+      simp only [Heaplet.op, Heaplet.ofStackFuel, hErrno, Heaplet.ofBytes, Heaplet.empty, hmrob, hst,
+        Heaplet.optOp, Option.some.injEq] at hget
+      subst hget
+      simp only [Heaplet.ofStackSnapshot] at hst
+      cases hblk : m.blocks bid with
+      | none => simp [hblk] at hst
+      | some blk =>
+        simp only [hblk] at hst
+        split at hst
+        · rename_i hc; simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; cases hst
+          exact ⟨blk, rfl, hc.2, rfl⟩
+        · cases hst
+    | none =>
+      simp only [Heaplet.op, optOp_none_left, Heaplet.ofStackFuel, hErrno, Heaplet.ofBytes,
+        Heaplet.empty, hmrob, hst] at hget
+      obtain ⟨_, blk, hblk, _, hiLt, hbeq⟩ := hrrob bid i byte hget
+      exact ⟨blk, hblk, hiLt, hbeq⟩
+  · intro bid dom bm hget
+    simp [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty, hma, hra] at hget
+  · intro bid bm hget
+    simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofStackFuel, Heaplet.ofStackSnapshot,
+      hErrno, Heaplet.ofBytes, Heaplet.empty, hmi, hri] at hget
+    by_cases hbe : bid = os.errnoBlk
+    · subst hbe
+      simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq] at hget
+      subst hget
+      refine ⟨hebLt, fun blk hblk => ?_⟩
+      rw [heblk] at hblk; cases hblk
+      exact ⟨hesz, heal, heperm, rfl, hero⟩
+    · simp [hbe] at hget
+
+/-- Duplicable alignment/permission certificate from `blkInfo` (`bm.baseAddr % al = 0`). -/
+def c99BlockAligned (b : Nat) (al : Nat) : IProp Heaplet :=
+  fun h => ∃ bm : BlockMeta, bm.baseAddr % al = 0 ∧ bm.perm = .rw ∧ bm.roRanges = [] ∧
+    h = Heaplet.ofBlkInfo b bm
+
+/-- Convert an uninitialized byte slice of an exclusively-owned block (heap or aligned stack)
+into a typed `c99PointsTo`, keeping `c99BlockOwned` untouched. -/
+theorem c99ByteSlice_to_pointsTo_of_owned_aligned {tags : TypeEnv} {b : Nat} {dom : AllocDomain}
+    {sz al : Nat} {off : Int} {ty : CTy}
+    (hoff : 0 ≤ off) (hszPos : 0 < sizeofTy tags ty.unqual)
+    (hhi : off.toNat + sizeofTy tags ty.unqual ≤ sz)
+    (halDiv : alignofTy tags ty.unqual ∣ al)
+    (hoffAl : off.toNat % alignofTy tags ty.unqual = 0) :
+    IProp.entails
+      (@IProp.sep Heaplet _
+        (@IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+        (c99ByteSlice b off (List.replicate (sizeofTy tags ty.unqual) none)))
+      (@IProp.sep Heaplet _
+        (@IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+        (c99PointsTo tags b off ty none)) := by
+  intro h hIn
+  rcases hIn with ⟨hOA, hBS, hc1, rfl, ⟨hO, hA, hcOA, rfl, ⟨bm, hbmSz, hbmRw, hbmRo, halP, hheap, rfl⟩,
+    ⟨bmA, hbaseAl, _, _, rfl⟩⟩, ⟨_, raw, ⟨hrawLen, _⟩, rfl⟩⟩
+  have hbmEq : bm = bmA := by
+    have hbi := hcOA.2.2.2.2.2.2.2.2 b
+    simp [Heaplet.ofAllocBlk, Heaplet.ofBlkInfo] at hbi
+    exact hbi
+  subst hbmEq
+  have hbaseMod : (bm.baseAddr + off.toNat) % alignofTy tags ty.unqual = 0 := by
+    obtain ⟨k, hk⟩ := halDiv
+    have h1 : bm.baseAddr % alignofTy tags ty.unqual = 0 := by
+      have : bm.baseAddr % (alignofTy tags ty.unqual * k) = 0 := by rwa [← hk]
+      exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_mul_right _ k) (Nat.dvd_of_mod_eq_zero this))
+    rw [Nat.add_mod, h1, hoffAl, Nat.zero_add, Nat.zero_mod]
+  have hc2 : Heaplet.compat (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytes b off.toNat raw bm) := by
+    rw [Heaplet.ofBytes_eq_op]
+    refine ⟨fun _ => .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.empty]),
+      fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
+      fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
+      ⟨fun bid => ⟨.inr rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl⟩,
+       fun k => ⟨.inr rfl, .inl rfl⟩,
+       fun bid => ?_⟩⟩
+    by_cases hbe : bid = b
+    · subst hbe; exact .inr (.inr (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytesOnly, Heaplet.empty]))
+    · exact .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.empty, hbe])
+  refine ⟨Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm),
+    Heaplet.ofBytes b off.toNat raw bm, hc2, ?_,
+    ⟨Heaplet.ofAllocBlk b dom bm, Heaplet.ofBlkInfo b bm, hcOA, rfl,
+      ⟨bm, hbmSz, hbmRw, hbmRo, halP, hheap, rfl⟩, ⟨bm, hbaseAl, hbmRw, hbmRo, rfl⟩⟩,
+    ⟨hoff, hszPos, bm, raw, by simpa using hrawLen, by omega, hbaseMod, fun _ => ⟨hbmRw, hbmRo⟩, trivial, rfl⟩⟩
+  change Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytesOnly b off.toNat raw) =
+    Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytes b off.toNat raw bm)
+  apply Heaplet.ext
+  · simp [Heaplet.op, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty]
+  · intro _; simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty]
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro bid
+    by_cases hbe : bid = b <;> simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty, hbe]
+  · intro bid
+    by_cases hbe : bid = b <;> simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty, hbe]
+
+/-- For `.libcHeap` blocks, `c99BlockOwned b .libcHeap sz` already yields `c99BlockAligned b 16`. -/
+theorem c99BlockOwned_heap_dup_aligned (b sz : Nat) :
+    IProp.entails (c99BlockOwned b .libcHeap sz)
+      (@IProp.sep Heaplet _ (c99BlockOwned b .libcHeap sz) (c99BlockAligned b 16)) := by
+  intro h hh
+  rcases hh with ⟨bm, hsz, hrw, hro, hal, hheap, rfl⟩
+  exact ⟨Heaplet.ofAllocBlk b .libcHeap bm, Heaplet.ofBlkInfo b bm,
+    Heaplet.compat_ofBlkInfo_ofAllocBlk b .libcHeap bm,
+    (Heaplet.op_ofAllocBlk_ofBlkInfo b .libcHeap bm).symm,
+    ⟨bm, hsz, hrw, hro, hal, hheap, rfl⟩,
+    ⟨bm, (hheap rfl).2, hrw, hro, rfl⟩⟩
+
+/-- Convert any `c99PointsTo` back into an uninitialized `c99ByteSlice` plus `blkInfo` (which
+Iris drops affinely), enabling deallocation (`free` / `freeStack`). -/
+theorem c99PointsTo_to_byteSlice_sep (tags : TypeEnv) (b : Nat) (off : Int) (ty : CTy) (v? : Option AbsVal) :
+    IProp.entails (c99PointsTo tags b off ty v?)
+      (@IProp.sep Heaplet _ (c99ByteSlice b off (List.replicate (sizeofTy tags ty.unqual) none)) (fun _ => True)) := by
+  intro h hh
+  rcases hh with ⟨hoff, _, bm, bs, hlen, _, _, _, _, rfl⟩
+  refine ⟨Heaplet.ofBytesOnly b off.toNat bs, Heaplet.ofBlkInfo b bm,
+    Heaplet.compat_ofBytesOnly_ofBlkInfo b off.toNat bs bm,
+    Heaplet.ofBytes_eq_op b off.toNat bs bm,
+    ⟨hoff, bs, ⟨by simp [hlen], fun i hi => by simp⟩, rfl⟩, trivial⟩
+
+/-- Concrete 8-byte extraction from an initialized `i64` `c99PointsTo` (e.g. `struct timeval` fields
+for `select`/`nanosleep`). -/
+theorem c99PointsTo_i64_concrete {tags : TypeEnv} {b : Nat} {off : Int} {v : Int} {h : Heaplet}
+    (hp : c99PointsTo tags b off (.int .i64) (some (.int .i64 v)) h) :
+    ∃ bs : List UInt8, bs.length = 8 ∧
+      (@IProp.sep Heaplet _ (c99ByteSlice b off (bs.map some)) (fun _ => True)) h := by
+  rcases hp with ⟨hoff, _, bm, raw, hlen, _, _, _, ⟨sv, hdec, hto⟩, rfl⟩
+  have hlen8 : raw.length = 8 := by simpa [CTy.unqual, sizeofTy, IntKind.bytes, IntKind.bits] using hlen
+  unfold decodeVal at hdec
+  simp only [CTy.unqual, Option.map_eq_some_iff] at hdec
+  obtain ⟨bv, hdi, _⟩ := hdec
+  -- `Mem.decodeInt .i64 raw = some bv` guarantees every byte in `raw` is `.byte u`
+  have hconcr : ∀ (acc shift : Nat) (l : List MemByte) (res : Nat),
+      Mem.decodeInt.go acc shift l = some res → ∃ us : List UInt8, l = us.map MemByte.byte := by
+    intro acc shift l
+    induction l generalizing acc shift with
+    | nil => intro _ _; exact ⟨[], rfl⟩
+    | cons mb rest ih =>
+      intro res hgo
+      cases mb with
+      | byte u =>
+        obtain ⟨us, rfl⟩ := ih (acc ||| (u.toNat <<< shift)) (shift + 8) res hgo
+        exact ⟨u :: us, rfl⟩
+      | undef | ptrFrag _ _ _ _ | fnFrag _ _ _ | bits _ => simp [Mem.decodeInt.go] at hgo
+  unfold Mem.decodeInt at hdi
+  simp only [IntKind.bytes, IntKind.bits, hlen8, beq_self_eq_true, guard, pure, Pure.pure,
+    ↓reduceIte, bind, Option.bind] at hdi
+  cases hgo : Mem.decodeInt.go 0 0 raw with
+  | none => simp [hgo] at hdi
+  | some res =>
+    obtain ⟨us, rfl⟩ := hconcr 0 0 raw res hgo
+    have husLen : us.length = 8 := by simpa using hlen8
+    refine ⟨us, husLen, Heaplet.ofBytesOnly b off.toNat (us.map MemByte.byte), Heaplet.ofBlkInfo b bm,
+      Heaplet.compat_ofBytesOnly_ofBlkInfo b off.toNat _ bm, Heaplet.ofBytes_eq_op b off.toNat _ bm,
+      ⟨hoff, us.map MemByte.byte, ⟨by simp, fun i hi => by
+        have hi' : i < us.length := by simpa using hi
+        simp [hi']⟩, rfl⟩, trivial⟩
+
+/-- Extract `c99LivePtr` directly from `c99PointsTo` when `hi ≤ off.toNat + sizeofTy`. -/
+theorem holds_liveAt_of_c99PointsTo {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
+    {tags : TypeEnv} {b : Nat} {off : Int} {hi : Nat} {ty : CTy} {v? : Option AbsVal}
+    (hholds : Heaplet.Holds globals m (Heaplet.op h F))
+    (hp : c99PointsTo tags b off ty v? h)
+    (hhi : hi ≤ off.toNat + sizeofTy tags ty.unqual) :
+    ∃ blk, m.blocks b = some blk ∧ hi ≤ blk.size := by
+  rcases hp with ⟨_, hszPos, bm, bs, hlen, hhiBm, _, _, _, rfl⟩
+  obtain ⟨blk, hblk, hbSz, _⟩ := Heaplet.ofBytes_blk hholds (by omega)
+  exact ⟨blk, hblk, by omega⟩
+
+/-- Extract `c99LivePtr` from `c99PointsTo` + `c99BlkBound` (or directly `bm.size`). -/
+def c99BlkSizeGe (b hi : Nat) : IProp Heaplet :=
+  fun h => ∃ bm : BlockMeta, hi ≤ bm.size ∧ h = Heaplet.ofBlkInfo b bm
+
+theorem c99BlockOwned_dup_blkSizeGe (b : Nat) (dom : AllocDomain) (sz hi : Nat) (hle : hi ≤ sz) :
+    IProp.entails (c99BlockOwned b dom sz)
+      (@IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlkSizeGe b hi)) := by
+  intro h hh
+  rcases hh with ⟨bm, hsz, hrw, hro, hal, hheap, rfl⟩
+  exact ⟨Heaplet.ofAllocBlk b dom bm, Heaplet.ofBlkInfo b bm,
+    Heaplet.compat_ofBlkInfo_ofAllocBlk b dom bm,
+    (Heaplet.op_ofAllocBlk_ofBlkInfo b dom bm).symm,
+    ⟨bm, hsz, hrw, hro, hal, hheap, rfl⟩,
+    ⟨bm, by omega, rfl⟩⟩
+
+theorem holds_liveAt_of_c99PointsTo_blkSizeGe {globals : GlobalAddrEnv} {m : Mem}
+    {h1 h2 F : Heaplet} {tags : TypeEnv} {b : Nat} {off : Int} {hi : Nat} {ty : CTy} {v? : Option AbsVal}
+    (hholds : Heaplet.Holds globals m (Heaplet.op (Heaplet.op h1 h2) F))
+    (hc : Heaplet.compat h1 h2) (hcf : Heaplet.compat (Heaplet.op h1 h2) F)
+    (hp : c99PointsTo tags b off ty v? h1)
+    (hge : c99BlkSizeGe b hi h2) :
+    ∃ blk, m.blocks b = some blk ∧ hi ≤ blk.size := by
+  rcases hp with ⟨_, hszPos, bm, bs, hlen, _, _, _, _, rfl⟩
+  rcases hge with ⟨bm2, hhiBm2, rfl⟩
+  have hbmEq : bm = bm2 := by
+    have := hc.2.2.2.2.2.2.2.2 b
+    simp [Heaplet.ofBytes, Heaplet.ofBlkInfo] at this
+    exact this
+  subst hbmEq
+  have ⟨hc2F, hc1_2F⟩ := Heaplet.compat_assoc _ _ _ hc hcf
+  rw [Heaplet.op_assoc _ _ _ hc hcf] at hholds
+  obtain ⟨blk, hblk, hbSz, _⟩ := Heaplet.ofBytes_blk hholds (by omega)
+  exact ⟨blk, hblk, by omega⟩
+
+/-- Resources minted for a list of address-taken stack local declarations and their allocated blocks
+(in reverse order of `decls`, matching `allocStackLocals` prepending each `bid`). -/
+def stackLocalsHeap (tags : TypeEnv) : List LocalDecl → List BlockId → IProp Heaplet
+  | [], [] => fun h => h = Heaplet.empty
+  | d :: rest, blks =>
+    if !d.isAddressTaken then stackLocalsHeap tags rest blks
+    else match blks with
+      | [] => fun _ => False
+      | bid :: restBlks =>
+        let sz := max 1 (sizeofTy tags d.ty)
+        let al := max 1 (alignofTy tags d.ty)
+        @IProp.sep Heaplet _
+          (@IProp.sep Heaplet _
+            (@IProp.sep Heaplet _ (c99BlockOwned bid .stack sz) (c99BlockAligned bid al))
+            (c99ByteSlice bid 0 (List.replicate sz none)))
+          (stackLocalsHeap tags rest restBlks)
+  | [], _ :: _ => fun _ => False
+
+/-- Update `AbsEnv.addrs` for a list of declarations and their allocated block IDs (in the same
+declaration order as `stackLocalsHeap`, i.e., `blks` aligned with taken decls head-to-head). -/
+def updateAddrs (tags : TypeEnv) : List LocalDecl → List BlockId → AbsEnv → AbsEnv
+  | [], _, env => env
+  | d :: rest, blks, env =>
+    if !d.isAddressTaken then updateAddrs tags rest blks env
+    else match blks with
+      | [] => env
+      | bid :: restBlks =>
+        updateAddrs tags rest restBlks (env.updateAddr d.name bid (max 1 (sizeofTy tags d.ty)))
+
+/-- Soundness of `allocStackLocals` for any declaration list whose taken locals fit in `ptrDiffLimit`. -/
+theorem holds_allocStackLocals {globals : GlobalAddrEnv} {tags : TypeEnv} {base : Nat → UInt64}
+    {decls : List LocalDecl}
+    (hszOk : decls.all (fun d => !d.isAddressTaken || decide (max 1 (sizeofTy tags d.ty) < ptrDiffLimit)) = true) :
+    ∀ {idx : Nat} {m : Mem} {addr : LocalAddrEnv} {blks : List BlockId} {env : AbsEnv} {H : Heaplet},
+      AddrEnvAgree env addr →
+      Heaplet.Holds globals m H →
+      ∃ (addr' : LocalAddrEnv) (newBlks : List BlockId) (m' : Mem) (hNew : Heaplet),
+        allocStackLocals tags m base idx decls addr blks = some (addr', newBlks.reverse ++ blks, m') ∧
+        newBlks.length = (decls.filter (·.isAddressTaken)).length ∧
+        AddrEnvAgree (updateAddrs tags decls newBlks env) addr' ∧
+        stackLocalsHeap tags decls newBlks hNew ∧
+        Heaplet.compat hNew H ∧
+        Heaplet.Holds globals m' (Heaplet.op hNew H) ∧
+        m'.stackDepth = m.stackDepth ∧
+        (∀ b rbs, m.hasRoCStr b rbs → m'.hasRoCStr b rbs) := by
+  induction decls with
+  | nil =>
+    intro idx m addr blks env H haddr hholds
+    exact ⟨addr, [], m, Heaplet.empty, rfl, rfl, haddr, rfl,
+      Heaplet.compat_emp_left H, by rwa [Heaplet.op_emp_left], rfl, fun _ _ h => h⟩
+  | cons d rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at hszOk
+    rcases hszOk with ⟨hdOk, hrestOk⟩
+    intro idx m addr blks env H haddr hholds
+    cases htk : d.isAddressTaken with
+    | false =>
+      obtain ⟨addr', newBlks, m', hNew, hal, hlen, haddr', hsh, hc, hh, hsd, hro⟩ :=
+        ih hrestOk (idx := idx) (m := m) (addr := addr) (blks := blks) (env := env) (H := H) haddr hholds
+      refine ⟨addr', newBlks, m', hNew, ?_, ?_, ?_, ?_, hc, hh, hsd, hro⟩
+      · simpa [allocStackLocals, htk] using hal
+      · simpa [List.filter_cons, htk] using hlen
+      · simpa [updateAddrs, htk] using haddr'
+      · simpa [stackLocalsHeap, htk] using hsh
+    | true =>
+      have hszLt : max 1 (sizeofTy tags d.ty) < ptrDiffLimit := by
+        simpa [htk] using hdOk
+      have halPos : 0 < max 1 (alignofTy tags d.ty) := by omega
+      let sz := max 1 (sizeofTy tags d.ty)
+      let al := max 1 (alignofTy tags d.ty)
+      let pb := m.pickBase (base idx) sz al halPos
+      let bid := m.nextBlock
+      let m1 := (m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszLt halPos pb.2.1 pb.2.2.1 pb.2.2.2).2
+      let bm : BlockMeta := ⟨sz, al, .rw, pb.1, []⟩
+      let initBs : List MemByte := (List.range sz).map (fun _ => .undef)
+      let hOne := Heaplet.op (Heaplet.ofAllocBlk bid .stack bm) (Heaplet.ofBytesOnly bid 0 initBs)
+      have hallocEq : m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszLt halPos pb.2.1 pb.2.2.1 pb.2.2.2 = (bid, m1) := rfl
+      obtain ⟨hcAB, hcOneH, hh1, hsd1, hro1⟩ := Heaplet.holds_alloc_block hholds hallocEq
+      have haddr1 : AddrEnvAgree (env.updateAddr d.name bid sz) (addr.insert d.name (bid, d.ty)) :=
+        addrEnvAgree_updateAddr haddr
+      obtain ⟨addr', restBlks, m', hRest, halRest, hlenRest, haddr', hshRest, hcRest, hh', hsd', hro'⟩ :=
+        ih hrestOk (idx := idx + 1) (m := m1) (addr := addr.insert d.name (bid, d.ty))
+          (blks := bid :: blks) (env := env.updateAddr d.name bid sz) (H := Heaplet.op hOne H) haddr1 hh1
+      have h1 := Heaplet.compat_assoc hOne H hRest hcOneH (Heaplet.compat_symm _ _ hcRest)
+      have h2 := Heaplet.compat_assoc H hRest hOne h1.1 (Heaplet.compat_symm _ _ h1.2)
+      have hcRestOne : Heaplet.compat hRest hOne := h2.1
+      have hcOneRest : Heaplet.compat hOne hRest := Heaplet.compat_symm _ _ hcRestOne
+      have hcNewH : Heaplet.compat (Heaplet.op hOne hRest) H := by
+        rw [Heaplet.op_comm hOne hRest hcOneRest]
+        exact Heaplet.compat_symm _ _ h2.2
+      have hholdsComb : Heaplet.Holds globals m' (Heaplet.op (Heaplet.op hOne hRest) H) := by
+        have hEq : Heaplet.op hRest (Heaplet.op hOne H) = Heaplet.op (Heaplet.op hOne hRest) H := by
+          rw [← Heaplet.op_assoc hRest hOne H hcRestOne (Heaplet.compat_symm _ _ h2.2),
+              Heaplet.op_comm hRest hOne hcRestOne]
+        rwa [← hEq]
+      have hOnePred : (@IProp.sep Heaplet _
+          (@IProp.sep Heaplet _ (c99BlockOwned bid .stack sz) (c99BlockAligned bid al))
+          (c99ByteSlice bid 0 (List.replicate sz none))) hOne := by
+        refine ⟨Heaplet.ofAllocBlk bid .stack bm, Heaplet.ofBytesOnly bid 0 initBs, hcAB, rfl,
+          ⟨Heaplet.ofAllocBlk bid .stack bm, Heaplet.ofBlkInfo bid bm,
+            Heaplet.compat_ofBlkInfo_ofAllocBlk bid .stack bm,
+            (Heaplet.op_ofAllocBlk_ofBlkInfo bid .stack bm).symm,
+            ⟨bm, rfl, rfl, rfl, halPos, (fun h => by cases h), rfl⟩,
+            ⟨bm, pb.2.2.1, rfl, rfl, rfl⟩⟩,
+          ⟨by omega, initBs, ⟨by simp [initBs], fun i hi => by simp⟩, rfl⟩⟩
+      have harr : Array.replicate sz MemByte.undef = Array.ofFn (n := sz) (fun _ => MemByte.undef) := by
+        apply Array.ext <;> simp
+      refine ⟨addr', bid :: restBlks, m', Heaplet.op hOne hRest, ?_, ?_, ?_, ?_, hcNewH, hholdsComb,
+        hsd'.trans hsd1, fun b rbs hr => hro' b rbs (hro1 b rbs hr)⟩
+      · simp only [allocStackLocals, htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        have hallocArrEq : ∀ (h1 : max 1 (sizeofTy tags d.ty) < ptrDiffLimit)
+            (h2 : 0 < max 1 (alignofTy tags d.ty)),
+            m.allocArr (max 1 (sizeofTy tags d.ty)) (max 1 (alignofTy tags d.ty)) .rw .stack
+              (m.pickBase (base idx) (max 1 (sizeofTy tags d.ty)) (max 1 (alignofTy tags d.ty)) h2).val
+              (Array.replicate (max 1 (sizeofTy tags d.ty)) .undef) Array.size_replicate h1 h2
+              (m.pickBase (base idx) (max 1 (sizeofTy tags d.ty)) (max 1 (alignofTy tags d.ty)) h2).2.1
+              (m.pickBase (base idx) (max 1 (sizeofTy tags d.ty)) (max 1 (alignofTy tags d.ty)) h2).2.2.1
+              (m.pickBase (base idx) (max 1 (sizeofTy tags d.ty)) (max 1 (alignofTy tags d.ty)) h2).2.2.2 =
+              (bid, m1) := by
+          intro h1 h2
+          simp only [m1, Mem.alloc, Mem.allocArr, bid, Mem.nextBlock, pb, sz, al, harr]
+        split
+        · rw [hallocArrEq]
+          simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using halRest
+        · contradiction
+      · simpa [List.filter_cons, htk] using hlenRest
+      · simpa [updateAddrs, htk, sz] using haddr'
+      · simp only [stackLocalsHeap, htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨hOne, hRest, hcOneRest, rfl, hOnePred, hshRest⟩
+
+theorem filter_taken_of_none {decls : List LocalDecl}
+    (hna : decls.all (fun d => !d.isAddressTaken) = true) :
+    decls.filter (·.isAddressTaken) = [] := by
+  induction decls with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at hna
+    simp [hna.1, ih hna.2]
+
+theorem updateAddrs_none_taken {tags : TypeEnv} {decls : List LocalDecl} {env : AbsEnv}
+    (hna : decls.all (fun d => !d.isAddressTaken) = true) :
+    updateAddrs tags decls [] env = env := by
+  induction decls with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at hna
+    simp [updateAddrs, hna.1, ih hna.2]
+
+theorem stackLocalsHeap_none_taken {tags : TypeEnv} {decls : List LocalDecl}
+    (hna : decls.all (fun d => !d.isAddressTaken) = true) :
+    stackLocalsHeap tags decls [] = (fun h => h = Heaplet.empty) := by
+  induction decls with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at hna
+    funext h
+    simp [stackLocalsHeap, hna.1, ih hna.2]
+
+/-- Every address-taken local in `decls` has `max 1 (sizeofTy tags d.ty) < ptrDiffLimit`. -/
+def localsFit (tags : TypeEnv) (decls : List LocalDecl) : Prop :=
+  decls.all (fun d => !d.isAddressTaken || decide (max 1 (sizeofTy tags d.ty) < ptrDiffLimit)) = true
+
+theorem localsFit_of_none_taken {tags : TypeEnv} {decls : List LocalDecl}
+    (hna : decls.all (fun d => !d.isAddressTaken) = true) :
+    localsFit tags decls := by
+  unfold localsFit
+  induction decls with
+  | nil => rfl
+  | cons d rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at hna ⊢
+    exact ⟨by simp [hna.1], ih hna.2⟩
 
 end Logic.Soundness

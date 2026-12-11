@@ -17,6 +17,7 @@ def ContractCallSafe (prog : Program) (ext : ExtFn)
       m.stackDepth + stackBudget ≤ m.maxStackDepth →
       Eval.StaticInitOk prog m →
       Eval.GlobalInitOk prog globals m →
+      Eval.ErrnoInitOk globals m os →
       args.length = c.paramTys.length →
       (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy prog.tags ty v) →
       interpSpecProp m args none c.pre →

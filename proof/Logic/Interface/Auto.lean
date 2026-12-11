@@ -530,6 +530,51 @@ theorem evalIntBin_u32_bitAnd_mask {m : Nat} (hm : m ≤ 32) (a : Int) :
   change some (AbsVal.int .u32 ((BitVec.ofInt 32 a &&& BitVec.ofInt 32 (((2 ^ m - 1 : Nat) : Int))).toNat : Int)) = _
   rw [bitVec_ofInt_and_mask_toNat hm a]
 
+theorem evalIntBin_i32_bitAnd_mask {m : Nat} (hm : m < 32) (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 ((2 ^ m - 1 : Nat) : Int)) =
+      some (.int .i32 (a % ((2 ^ m : Nat) : Int))) := by
+  change some (AbsVal.int .i32 (BitVec.ofInt 32 a &&& BitVec.ofInt 32 (((2 ^ m - 1 : Nat) : Int))).toInt) = _
+  have hNat := bitVec_ofInt_and_mask_toNat (w := 32) (Nat.le_of_lt hm) a
+  have hltM : a % ((2 ^ m : Nat) : Int) < ((2 ^ m : Nat) : Int) :=
+    Int.emod_lt_of_pos a (Int.ofNat_lt.mpr (Nat.two_pow_pos m))
+  have hle31 : 2 ^ m ≤ 2 ^ 31 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hcond : 2 * (BitVec.ofInt 32 a &&& BitVec.ofInt 32 (((2 ^ m - 1 : Nat) : Int))).toNat < 2 ^ 32 := by
+    omega
+  rw [BitVec.toInt_eq_toNat_cond]
+  simp only [hcond, ↓reduceIte, hNat]
+
+@[c_vc high] theorem evalIntBin_i32_bitAnd_3 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 3) = some (.int .i32 (a % 4)) :=
+  evalIntBin_i32_bitAnd_mask (m := 2) (by decide) a
+
+@[c_vc high] theorem evalIntBin_i32_bitAnd_15 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 15) = some (.int .i32 (a % 16)) :=
+  evalIntBin_i32_bitAnd_mask (m := 4) (by decide) a
+
+@[c_vc high] theorem evalIntBin_i32_bitAnd_63 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 63) = some (.int .i32 (a % 64)) :=
+  evalIntBin_i32_bitAnd_mask (m := 6) (by decide) a
+
+@[c_vc high] theorem evalIntBin_i32_bitAnd_255 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 255) = some (.int .i32 (a % 256)) :=
+  evalIntBin_i32_bitAnd_mask (m := 8) (by decide) a
+
+@[c_vc high] theorem evalIntBin_i32_bitAnd_65535 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 65535) = some (.int .i32 (a % 65536)) :=
+  evalIntBin_i32_bitAnd_mask (m := 16) (by decide) a
+
+@[c_vc] theorem evalIntBin_u32_bitAnd_15 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 15) = some (.int .u32 (a % 16)) :=
+  evalIntBin_u32_bitAnd_mask (m := 4) (by decide) a
+
+@[c_vc] theorem evalIntBin_u32_bitAnd_63 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 63) = some (.int .u32 (a % 64)) :=
+  evalIntBin_u32_bitAnd_mask (m := 6) (by decide) a
+
+@[c_vc] theorem evalIntBin_u32_bitAnd_255 (a : Int) :
+    PureEval.evalIntBin .bitAnd (.int .u32 a) (.int .u32 255) = some (.int .u32 (a % 256)) :=
+  evalIntBin_u32_bitAnd_mask (m := 8) (by decide) a
+
 @[c_vc] theorem evalIntBin_u64_bitAnd_255 (a : Int) :
     PureEval.evalIntBin .bitAnd (.int .u64 a) (.int .u64 255) = some (.int .u64 (a % 256)) :=
   evalIntBin_u64_bitAnd_mask (m := 8) (by decide) a
@@ -599,7 +644,7 @@ theorem evalIntBin_u32_bitAnd_mask {m : Nat} (hm : m ≤ 32) (a : Int) :
     PureEval.evalIntBin .bitXor (.int .i32 a) (.int .i32 b) =
       some (.int .i32 (BitVec.ofInt 32 a ^^^ BitVec.ofInt 32 b).toInt) := rfl
 
-@[c_vc] theorem evalIntBin_i32_bitAnd (a b : Int) :
+@[c_vc low] theorem evalIntBin_i32_bitAnd (a b : Int) :
     PureEval.evalIntBin .bitAnd (.int .i32 a) (.int .i32 b) =
       some (.int .i32 (BitVec.ofInt 32 a &&& BitVec.ofInt 32 b).toInt) := rfl
 

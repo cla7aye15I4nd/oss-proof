@@ -282,12 +282,14 @@ theorem wpA_read {s : Stmt} (φ : CState prog → Prop) (Post : Stmt → List Co
 /-- **A step that changes memory**: the owned assertion `P` is replaced by `P'`; the local state
 is unchanged. -/
 theorem wpA_frag {s s' : Stmt} {k' : List ContItem} (φ : CState prog → Prop) (P P' : Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h →
+      Opened (CGS.errnoBlk (GF := GF)) σ h F →
       ∀ loc addr tys sblks, LocalsAre tysL env blks loc addr tys sblks →
       ∀ (K : List ContItem) (rest : List Frame), ∃ m' h',
         stepStmt prog ext o s { mkFrame c loc addr tys sblks with rest := k ++ K } rest σ.g σ.m σ.os =
           .running s' ({ mkFrame c loc addr tys sblks with rest := k' ++ K } :: rest) σ.g m' σ.os ∧
-        P' h' ∧ Opened (prog := prog) ⟨σ.g, m', σ.os⟩ h' F ∧ σ.m.stackDepth ≤ m'.stackDepth) :
+        P' h' ∧ Opened (CGS.errnoBlk (GF := GF)) (prog := prog) ⟨σ.g, m', σ.os⟩ h' F ∧
+        σ.m.stackDepth ≤ m'.stackDepth) :
     iprop(Reads φ ∧ (lift P ∗ ▷ (lift P' -∗ wpA prog ext K c s' k' tysL env blks Q)))
     ⊢ wpA prog ext K c s k tysL env blks Q := by
   unfold wpA wpC
@@ -340,6 +342,21 @@ def LiveAt {prog : Program} (b hi : Nat) (σ : CState prog) : Prop :=
 theorem reads_live {b : Nat} {off : Int} {lo hi : Nat} :
     lift (GF := GF) (c99LivePtr (.ptr b off lo hi)) ⊢ Reads (prog := prog) (LiveAt b hi) :=
   reads_lift fun _ _ _ hl hop => holds_of_c99LivePtr hop.2.1 hl
+
+/-- A typed points-to directly establishes `LiveAt b hi` whenever `hi ≤ off.toNat + sizeofTy`. -/
+theorem reads_live_of_pointsTo {tags : TypeEnv} {b : Nat} {off : Int} {hi : Nat}
+    {ty : CTy} {v? : Option AbsVal} (hhi : hi ≤ off.toNat + sizeofTy tags ty.unqual) :
+    lift (GF := GF) (c99PointsTo tags b off ty v?) ⊢ Reads (prog := prog) (LiveAt b hi) :=
+  reads_lift fun _ _ _ hp hop => holds_liveAt_of_c99PointsTo hop.2.1 hp hhi
+
+/-- A typed points-to paired with a duplicable `c99BlkSizeGe b hi` establishes `LiveAt b hi`. -/
+theorem reads_live_of_pointsTo_blkSizeGe {tags : TypeEnv} {b : Nat} {off : Int} {hi : Nat}
+    {ty : CTy} {v? : Option AbsVal} :
+    iprop(lift (GF := GF) (c99PointsTo tags b off ty v?) ∗ lift (c99BlkSizeGe b hi)) ⊢
+      Reads (prog := prog) (LiveAt b hi) := by
+  refine (lift_sep _ _).mpr.trans (reads_lift fun _ _ _ hsep hop => ?_)
+  obtain ⟨h1, h2, hc, rfl, hp, hge⟩ := hsep
+  exact holds_liveAt_of_c99PointsTo_blkSizeGe hop.2.1 hc hop.1 hp hge
 
 /-- `addr` evaluates to a pointer into block `b` at offset `off` whose subobject covers `sz` bytes
 from there and lies inside the allocated block. (The subobject of a field address is not a
@@ -395,12 +412,12 @@ theorem reads_pointsTo {tags : TypeEnv} {b : Nat} {off : Int} {ty : CTy} {v : Ab
   subst hso
   rcases hPT with ⟨hoff, hszPos, bm, bs, hlenBs, hhiBm, halMod, _, ⟨sv, hdec, htoSv⟩, rfl⟩
   have hholds := hop.2.1
+  have hposBs : 0 < bs.length := by omega
   have hhiBmSub : sub.hi ≤ bm.size := by
-    obtain ⟨blkP, hblkP, hbSzP, _⟩ := hholds.2.2.2.2.1 b bm
-      (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+    obtain ⟨blkP, hblkP, hbSzP, _⟩ := Heaplet.ofBytes_blk hholds hposBs
     rw [hblkL] at hblkP; cases hblkP; omega
   obtain ⟨blk, hblk, hbSz, _, _, hbBase, hrdBytes⟩ :=
-    Heaplet.readBytes_ofBytes hholds (sub := sub) hlo (by rw [hlenBs]; exact hhi) hhiBmSub
+    Heaplet.readBytes_ofBytes hholds hposBs (sub := sub) hlo (by rw [hlenBs]; exact hhi) hhiBmSub
   have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
   have hoffLt : so.toInt.toNat < 2 ^ 63 := by
     have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
@@ -508,18 +525,18 @@ theorem wpA_store {addr val : Expr} {ty : CTy} {b : Nat} {off : Int}
   subst hso
   obtain ⟨sv, hevV, htoV⟩ := hφv loc addr' hl.vals hl.addrs
   rcases hPT with ⟨hoff, hszPos, bm, oldBs, hlenOld, hhiBm, halMod, hpermRw, _, rfl⟩
-  obtain ⟨hcF, hholds, hns, hstat⟩ := hop
+  obtain ⟨hcF, hholds, hns, hstat, herrno⟩ := hop
   obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoV hcast
   obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoV hcastSv
+  have hposOld : 0 < oldBs.length := by omega
   have hlenNew : newBs.length = oldBs.length :=
     (encodeVal_length prog.tags henc).trans hlenOld.symm
   have hdecNew : decodeVal ty newBs = some sv' :=
     decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnf)
-  have ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := hholds.2.2.2.2.1 b bm
-    (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+  obtain ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := Heaplet.ofBytes_blk hholds hposOld
   have hhiBmSub : sub.hi ≤ bm.size := by rw [hblkL] at hblk; cases hblk; omega
   obtain ⟨m', hwrBytes, hcNew, hholdsNew, hsdEq, hroPres⟩ :=
-    Heaplet.writeBytes_ofBytes hcF hholds (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := sub)
+    Heaplet.writeBytes_ofBytes hcF hholds hposOld (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := sub)
       hlo (by rw [hlenNew, hlenOld]; exact hhi) hhiBmSub
   have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
   have hoffLt : so.toInt.toNat < 2 ^ 63 := by
@@ -531,8 +548,8 @@ theorem wpA_store {addr val : Expr} {ty : CTy} {b : Nat} {off : Int}
   exact ⟨m', _, stepStmt_store_ok hev hevV hcastSv hwrTyped,
     ⟨hoff, hszPos, bm, newBs, encodeVal_length prog.tags henc, hhiBm, halMod, hpermRw,
       ⟨sv', hdecNew, htoSv'⟩, rfl⟩,
-    ⟨hcNew, hholdsNew, hns, fun bs hbs =>
-      let ⟨b', hro⟩ := hstat bs hbs; ⟨b', hroPres b' bs hro⟩⟩, Nat.le_of_eq hsdEq.symm⟩
+    ⟨hcNew, hholdsNew, hns, (fun bs hbs =>
+      let ⟨b', hro⟩ := hstat bs hbs; ⟨b', hroPres b' bs hro⟩), herrno⟩, Nat.le_of_eq hsdEq.symm⟩
 
 end
 

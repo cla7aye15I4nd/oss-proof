@@ -93,7 +93,7 @@ theorem wpA_call_ext {dst? : Option String} {callee : Expr} {args : List Expr} {
         (by rw [hlenSA]; exact hlen) hmapA hcast
       obtain ⟨hnva, hsigTbl, hbody⟩ := hext
       obtain ⟨_, hall⟩ := hbody σ.g coerced argVals h F σ.m σ.os hmapC hP hop.1 hop.2.1
-      obtain ⟨rv, av, h', m', os', hout, hto, hpost, hc', hh', hsd, _, hroPres⟩ :=
+      obtain ⟨rv, av, h', m', os', hout, hto, hpost, hc', hh', hsd, _, hroPres, herrnoEq⟩ :=
         hall (ext o sym.name coerced σ.m σ.os) ⟨o, rfl⟩
       obtain ⟨env', hb⟩ := hdst av h' hpost
       obtain ⟨loc', hl', hbindEq⟩ := bindRet_sound hl hto hb
@@ -101,7 +101,8 @@ theorem wpA_call_ext {dst? : Option String} {callee : Expr} {args : List Expr} {
         ⟨hc', hh',
           noSig_sealSig hop.2.2.1 fun hs =>
             hsigTbl hs coerced argVals h σ.m σ.os rv m' os' hmapC hP ⟨o, hout⟩ hop.2.2.1.1,
-          fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hroPres b' bs hro⟩⟩,
+          (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hroPres b' bs hro⟩),
+          herrnoEq.trans hop.2.2.2.2⟩,
         Nat.le_of_eq hsd.symm, av, env', loc', hb, hpost, rfl, hl'⟩
       rw [(stepStmt_call_ext_ok hevC hevA hnfn hco hnva hout).trans
         (hbindEq c (k ++ K) rest σ.g m' _)]
@@ -117,6 +118,424 @@ theorem wpA_call_ext {dst? : Option String} {callee : Expr} {args : List Expr} {
     iapply H $$ %av %env' %hb [Hf] %loc' %addr %tys %sblks %hl' %rest %Φ Hk
     unfold lift
     iexists h'; iframe; ipureintro; exact hpost
+
+/-! ## Direct Iris external-call rules (`DirectExtValid`)
+
+Allows external functions (especially `errno`-touching POSIX syscalls and read-only string
+primitives) to be specified directly in terms of `os.errnoBlk`, `Reads` state facts `φ`, and
+heaplet predicates `P` / `Post`, without threading them through `Logic.Interface.LibcAxioms`. -/
+
+/-- Direct step soundness for an external function `name` in `ext`. -/
+def DirectExtValid (ext : ExtFn) (name : String)
+    (argVals : List AbsVal) (φ : Mem → OSState → Prop)
+    (P : BlockId → Heaplet → Prop) (Post : BlockId → AbsVal → Heaplet → Prop) : Prop :=
+  isVaBuiltin name = false ∧
+  ∀ (o : Oracle) (g : GlobalAddrEnv) (m : Mem) (os : OSState) (coerced : List Val)
+    (h F : Heaplet),
+    coerced.mapM toAbsVal = some argVals →
+    φ m os →
+    P os.errnoBlk h →
+    Heaplet.compat h F →
+    Heaplet.Holds g m (Heaplet.op h F) →
+    NoSig os →
+    ∃ (rv : Val) (av : AbsVal) (h' : Heaplet) (m' : Mem) (os' : OSState),
+      ext o name coerced m os = .ok rv m' os' ∧
+      toAbsVal rv = some av ∧
+      Post os.errnoBlk av h' ∧
+      Heaplet.compat h' F ∧
+      Heaplet.Holds g m' (Heaplet.op h' F) ∧
+      m'.stackDepth = m.stackDepth ∧
+      os'.errnoBlk = os.errnoBlk ∧
+      NoSig (os.sealSig (isSigExt name) os') ∧
+      (∀ b bs, m.hasRoCStr b bs → m'.hasRoCStr b bs)
+
+/-- **Direct call of an external function** justified by `DirectExtValid`, exposing both a
+non-consuming `Reads` premise `φ` and `CGS.errnoBlk`. -/
+theorem wpA_call_ext_direct {dst? : Option String} {callee : Expr} {args : List Expr}
+    {sym : SymRef} {rty : CTy} {ptys : List CTy} {va : Bool} {argVals : List AbsVal}
+    (φ : Mem → OSState → Prop) (P : BlockId → Heaplet → Prop) (Post : BlockId → AbsVal → Heaplet → Prop)
+    (hnfn : prog.findFn? sym = none)
+    (hext : DirectExtValid ext sym.name argVals φ P Post)
+    (hlen : if va then ptys.length ≤ argVals.length else argVals.length = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hdst : ∀ rv h', Post (CGS.errnoBlk (GF := GF)) rv h' →
+      ∃ env', bindRet tysL env dst? rv = some env') :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args argVals) ∧
+        Reads (prog := prog) (fun σ => φ σ.m σ.os)) ∧
+      (lift (P (CGS.errnoBlk (GF := GF))) ∗
+        ▷ (∀ rv env', ⌜bindRet tysL env dst? rv = some env'⌝ -∗
+          lift (Post (CGS.errnoBlk (GF := GF)) rv) -∗
+          wpA prog ext K c .skip k tysL env' blks Q)))
+    ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
+  unfold wpA wpC evalA evalListA
+  iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+  iapply wp_step_frag
+    (fun σ =>
+      ((∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+        ∃ sv, Eval.evalExpr prog loc addr σ.g σ.m callee = some sv ∧
+          toAbsVal sv = some (.fnPtr sym (.fnPtr rty ptys va))) ∧
+       (∀ loc addr, EnvAgree env loc → AddrEnvAgree env addr →
+        ∃ svs, Eval.evalExprList prog loc addr σ.g σ.m args = some svs ∧
+          svs.mapM toAbsVal = some argVals)) ∧
+      φ σ.m σ.os)
+    (P (CGS.errnoBlk (GF := GF)))
+    (fun e' h' => ∃ (av : AbsVal) (env' : AbsEnv) (loc' : LocalEnv),
+      bindRet tysL env dst? av = some env' ∧ Post (CGS.errnoBlk (GF := GF)) av h' ∧
+      e' = .run .skip ({ mkFrame c loc' addr tys sblks with rest := k ++ K } :: rest) ∧
+      LocalsAre tysL env' blks loc' addr tys sblks)
+    (by
+      intro o σ h F ⟨⟨hcal, hargsE⟩, hφ⟩ hP hop
+      obtain ⟨svC, hevC, htoC⟩ := hcal loc addr hl.vals hl.addrs
+      obtain ⟨sargs, hevA, hmapA⟩ := hargsE loc addr hl.vals hl.addrs
+      cases toAbsVal_fnPtr htoC
+      have hlenSA : sargs.length = argVals.length := mapM_length hmapA
+      obtain ⟨coerced, hco, hmapC⟩ := coerceArgs_gen_sound (ptys := ptys) (va := va)
+        (by rw [hlenSA]; exact hlen) hmapA hcast
+      obtain ⟨hnva, hbody⟩ := hext
+      have hP' : P σ.os.errnoBlk h := by rwa [hop.2.2.2.2]
+      obtain ⟨rv, av, h', m', os', hout, hto, hpost, hc', hh', hsd, herrnoEq, hns', hroPres⟩ :=
+        hbody o σ.g σ.m σ.os coerced h F hmapC hφ hP' hop.1 hop.2.1 hop.2.2.1
+      have hpost' : Post (CGS.errnoBlk (GF := GF)) av h' := by rwa [← hop.2.2.2.2]
+      obtain ⟨env', hb⟩ := hdst av h' hpost'
+      obtain ⟨loc', hl', hbindEq⟩ := bindRet_sound hl hto hb
+      refine ⟨_, ⟨σ.g, m', σ.os.sealSig (isSigExt sym.name) os'⟩, h', ?_,
+        ⟨hc', hh', hns',
+          (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hroPres b' bs hro⟩),
+          herrnoEq.trans hop.2.2.2.2⟩,
+        Nat.le_of_eq hsd.symm, av, env', loc', hb, hpost', rfl, hl'⟩
+      rw [(stepStmt_call_ext_ok hevC hevA hnfn hco hnva hout).trans
+        (hbindEq c (k ++ K) rest σ.g m' _)]
+      rfl)
+  isplit
+  · icases H with ⟨H, -⟩
+    iapply reads_and
+    isplit
+    · icases H with ⟨H, -⟩; iapply reads_and $$ H
+    · icases H with ⟨-, H⟩; iexact H
+  · icases H with ⟨-, ⟨Hpre, H⟩⟩
+    isplitl [Hpre]
+    · iexact Hpre
+    iintro !> %e' %h' %hp Hf
+    obtain ⟨av, env', loc', hb, hpost, rfl, hl'⟩ := hp
+    iapply H $$ %av %env' %hb [Hf] %loc' %addr %tys %sblks %hl' %rest %Φ Hk
+    unfold lift
+    iexists h'; iframe; ipureintro; exact hpost
+
+/-! ## Abstract external validity predicates for POSIX / string syscalls (0 `Libc` imports) -/
+
+/-- Read-only state predicate for `strncmp`: starting at `(b, off)` within `[lo, hi)`, either all
+`n` bytes are concrete or a concrete NUL terminator appears strictly before index `n`. -/
+def StrnReadable (m : Mem) (b : BlockId) (off : Int) (lo hi n : Nat) : Prop :=
+  ∃ blk, m.blocks b = some blk ∧ 0 ≤ off ∧ lo ≤ off.toNat ∧ hi ≤ blk.size ∧
+    ((off.toNat + n ≤ hi ∧ ∀ i < n, ∃ u : UInt8, blk.bytes (off.toNat + i) = .byte u) ∨
+     (∃ k < n, off.toNat + k + 1 ≤ hi ∧ blk.bytes (off.toNat + k) = .byte 0 ∧
+       ∀ i < k, ∃ u : UInt8, blk.bytes (off.toNat + i) = .byte u))
+
+/-- Read-only state predicate for NUL-terminated C strings (used by `strcspn`, etc.). -/
+def CstrReadable (m : Mem) (b : BlockId) (off : Int) (lo hi : Nat) (str : List UInt8) : Prop :=
+  ∃ blk, m.blocks b = some blk ∧ 0 ≤ off ∧ lo ≤ off.toNat ∧
+    off.toNat + str.length + 1 ≤ hi ∧ hi ≤ blk.size ∧
+    (∀ i (hi' : i < str.length), str[i]'hi' ≠ 0 ∧ blk.bytes (off.toNat + i) = .byte (str[i]'hi')) ∧
+    blk.bytes (off.toNat + str.length) = .byte 0
+
+/-- `__errno_location()` validity in `ext`. -/
+def ErrnoLocValid (ext : ExtFn) : Prop :=
+  DirectExtValid ext "__errno_location" [] (fun _ _ => True) (fun _ h => h = Heaplet.empty)
+    (fun eb av h' => av = .ptr eb 0 0 4 ∧ h' = Heaplet.empty)
+
+/-- `fcntl(fd, F_GETFL/F_SETFL, arg)` (`cmd = 3 ∨ cmd = 4`) validity in `ext`. -/
+def FcntlFlValid (ext : ExtFn) (tags : TypeEnv) : Prop :=
+  ∀ (fd cmd arg oldErr : Int), (cmd = 3 ∨ cmd = 4) →
+    DirectExtValid ext "fcntl" [.int .i32 fd, .int .i32 cmd, .int .i32 arg]
+      (fun _ _ => True)
+      (fun eb h => c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 oldErr)) h)
+      (fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧
+        IntKind.i32.inRange r ∧ IntKind.i32.inRange e' ∧
+        c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 e')) h')
+
+/-- `select(0, NULL, NULL, NULL, timeout)` validity in `ext`. -/
+def SelectSleepValid (ext : ExtFn) (tags : TypeEnv) : Prop :=
+  ∀ (bt : BlockId) (ot : Int) (lt ht : Nat) (oldErr : Int),
+    0 ≤ ot → lt ≤ ot.toNat → ot.toNat + 16 ≤ ht →
+    DirectExtValid ext "select" [.int .i32 0, .null, .null, .null, .ptr bt ot lt ht]
+      (fun m _ => ∃ blk, m.blocks bt = some blk ∧ ht ≤ blk.size)
+      (fun eb h => c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 oldErr)) h)
+      (fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧ (r = 0 ∨ r = -1) ∧
+        IntKind.i32.inRange e' ∧
+        c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 e')) h')
+
+/-- `strncmp(s1, s2, n)` validity in `ext`. -/
+def StrncmpValid (ext : ExtFn) : Prop :=
+  ∀ (b1 b2 : BlockId) (o1 o2 : Int) (l1 h1 l2 h2 n : Nat),
+    n ≤ IntKind.u64.maxVal →
+    DirectExtValid ext "strncmp" [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n]
+      (fun m _ => StrnReadable m b1 o1 l1 h1 n ∧ StrnReadable m b2 o2 l2 h2 n)
+      (fun _ h => h = Heaplet.empty)
+      (fun _ av h' => ∃ r : Int, av = .int .i32 r ∧ IntKind.i32.inRange r ∧ h' = Heaplet.empty)
+
+/-- `strcspn(s1, s2)` validity in `ext`. -/
+def StrcspnValid (ext : ExtFn) : Prop :=
+  ∀ (b1 b2 : BlockId) (o1 o2 : Int) (l1 h1 l2 h2 : Nat) (s1 s2 : List UInt8),
+    s1.length ≤ IntKind.u64.maxVal →
+    DirectExtValid ext "strcspn" [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2]
+      (fun m _ => CstrReadable m b1 o1 l1 h1 s1 ∧ CstrReadable m b2 o2 l2 h2 s2)
+      (fun _ h => h = Heaplet.empty)
+      (fun _ av h' => ∃ idx : Nat, idx = (s1.findIdx? (fun c => s2.contains c)).getD s1.length ∧
+        idx ≤ s1.length ∧ av = .int .u64 idx ∧ h' = Heaplet.empty)
+
+/-! ## Iris-level WP rules for `__errno_location`, `fcntl`, `select`, `strncmp`, `strcspn` -/
+
+/-- `dst = __errno_location()`: returns `.ptr CGS.errnoBlk 0 0 4` with zero heap footprint. -/
+theorem wpA_errno_location {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    (hExt : ErrnoLocValid ext) (hname : sym.name = "__errno_location")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 0 else 0 = ptys.length)
+    (hdst : castLocal tysL dst (.ptr (CGS.errnoBlk (GF := GF)) 0 0 4) =
+      some (.ptr (CGS.errnoBlk (GF := GF)) 0 0 4)) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args []) ∧
+      ▷ wpA prog ext K c .skip k tysL
+          (env.update dst (.ptr (CGS.errnoBlk (GF := GF)) 0 0 4)) blks Q)
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_bupd_ext
+  imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+    iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+  imodintro
+  iapply wpA_call_ext_direct (φ := fun _ _ => True) (P := fun _ h => h = Heaplet.empty)
+    (Post := fun eb av h' => av = .ptr eb 0 0 4 ∧ h' = Heaplet.empty)
+    hnfn (by rw [hname]; exact hExt) hlen (fun _ _ hm => by simp at hm)
+    (fun rv _ ⟨hrv, _⟩ => ⟨env.update dst (.ptr (CGS.errnoBlk (GF := GF)) 0 0 4), by
+      subst hrv; simp [bindRet, hdst]⟩)
+  isplit
+  · isplit
+    · icases H with ⟨H, -⟩; iexact H
+    · iapply reads_pure (fun _ => trivial)
+  · isplitl [Hemp]
+    · unfold lift; iexists Heaplet.empty; iframe; ipureintro; rfl
+    · icases H with ⟨-, Hk⟩
+      iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%_, ⟨%hrv, -⟩, -⟩
+      subst hrv
+      simp only [bindRet, hdst, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iexact Hk
+where
+  wpA_bupd_ext {s : Stmt} :
+      iprop(|==> wpA prog ext K c s k tysL env blks Q) ⊢ wpA prog ext K c s k tysL env blks Q := by
+    unfold wpA wpC
+    iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+    iapply fupd_wp; imod H; imodintro
+    iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
+
+/-- `dst = fcntl(fd, cmd, arg)` for `cmd = 3` (`F_GETFL`) or `cmd = 4` (`F_SETFL`). -/
+theorem wpA_fcntl_fl {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {fd cmd arg : Int}
+    (hExt : FcntlFlValid ext prog.tags) (hname : sym.name = "fcntl")
+    (hnfn : prog.findFn? sym = none) (hcmd : cmd = 3 ∨ cmd = 4)
+    (hlen : if va then ptys.length ≤ 3 else 3 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.int .i32 fd, .int .i32 cmd, .int .i32 arg].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hdst : ∀ r : Int, IntKind.i32.inRange r → castLocal tysL dst (.int .i32 r) = some (.int .i32 r)) :
+    iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.int .i32 fd, .int .i32 cmd, .int .i32 arg]) ∧
+      (errnoAny prog.tags ∗
+        ▷ (∀ r : Int, ⌜IntKind.i32.inRange r⌝ -∗ errnoAny prog.tags -∗
+          wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q)))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  unfold errnoAny errnoPt
+  ihave Hsep : iprop((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+        evalListA prog env args [.int .i32 fd, .int .i32 cmd, .int .i32 arg]) ∧
+      (∃ oldErr : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 oldErr))) ∗
+        ▷ (∀ r : Int, ⌜IntKind.i32.inRange r⌝ -∗
+          (∃ v : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 v)))) -∗
+          wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q))) $$ [H]
+  · isplit
+    · icases H with ⟨H, -⟩; iexact H
+    · icases H with ⟨-, ⟨⟨%oldErr, Herr⟩, Hk⟩⟩
+      iexists oldErr; iframe
+  icases and_exists_left.mp $$ Hsep with ⟨%oldErr, H⟩
+  iapply wpA_call_ext_direct (rty := rty) (φ := fun _ _ => True)
+    (P := fun eb h => c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 oldErr)) h)
+    (Post := fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧
+      IntKind.i32.inRange r ∧ IntKind.i32.inRange e' ∧
+      c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 e')) h')
+    hnfn (by rw [hname]; exact hExt fd cmd arg oldErr hcmd) hlen hcast
+    (fun rv _ ⟨r, _, hrv, hr, _, _⟩ => ⟨env.update dst (.int .i32 r), by
+      subst hrv; simp [bindRet, hdst r hr]⟩)
+  isplit
+  · isplit
+    · icases H with ⟨H, -⟩; iexact H
+    · iapply reads_pure (fun _ => trivial)
+  · icases H with ⟨-, ⟨Herr, Hk⟩⟩
+    isplitl [Herr]
+    · iexact Herr
+    · iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%h', ⟨%r, %e', %hrv, %hr, _, %hpt⟩, Hf⟩
+      subst hrv
+      simp only [bindRet, hdst r hr, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iapply Hk $$ %r %hr [Hf]
+      iexists e', h'; iframe; ipureintro; exact hpt
+
+/-- `dst = select(0, NULL, NULL, NULL, timeout)` (sleep form). -/
+theorem wpA_select_sleep {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool} {bt : BlockId} {ot : Int} {lt ht : Nat}
+    (hExt : SelectSleepValid ext prog.tags) (hname : sym.name = "select")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 5 else 5 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.int .i32 0, .null, .null, .null, .ptr bt ot lt ht].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hot : 0 ≤ ot) (hlt : lt ≤ ot.toNat) (hht : ot.toNat + 16 ≤ ht)
+    (hdst0 : castLocal tysL dst (.int .i32 0) = some (.int .i32 0))
+    (hdstM1 : castLocal tysL dst (.int .i32 (-1)) = some (.int .i32 (-1))) :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.int .i32 0, .null, .null, .null, .ptr bt ot lt ht]) ∧
+        Reads (LiveAt (prog := prog) bt ht)) ∧
+      (errnoAny prog.tags ∗
+        ▷ (∀ r : Int, ⌜r = 0 ∨ r = -1⌝ -∗ errnoAny prog.tags -∗
+          wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q)))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  unfold errnoAny errnoPt LiveAt
+  ihave Hsep : iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.int .i32 0, .null, .null, .null, .ptr bt ot lt ht]) ∧
+        Reads (prog := prog) (fun σ => ∃ blk, σ.m.blocks bt = some blk ∧ ht ≤ blk.size)) ∧
+      (∃ oldErr : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 oldErr))) ∗
+        ▷ (∀ r : Int, ⌜r = 0 ∨ r = -1⌝ -∗
+          (∃ v : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 v)))) -∗
+          wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q))) $$ [H]
+  · isplit
+    · icases H with ⟨H, -⟩; iexact H
+    · icases H with ⟨-, ⟨⟨%oldErr, Herr⟩, Hk⟩⟩
+      iexists oldErr; iframe
+  icases and_exists_left.mp $$ Hsep with ⟨%oldErr, H⟩
+  iapply wpA_call_ext_direct (rty := rty) (φ := fun m _ => ∃ blk, m.blocks bt = some blk ∧ ht ≤ blk.size)
+    (P := fun eb h => c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 oldErr)) h)
+    (Post := fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧ (r = 0 ∨ r = -1) ∧
+      IntKind.i32.inRange e' ∧
+      c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 e')) h')
+    hnfn (by rw [hname]; exact hExt bt ot lt ht oldErr hot hlt hht) hlen hcast
+    (fun rv _ ⟨r, _, hrv, hr, _, _⟩ => by
+      subst hrv
+      rcases hr with rfl | rfl
+      · exact ⟨env.update dst (.int .i32 0), by simp [bindRet, hdst0]⟩
+      · exact ⟨env.update dst (.int .i32 (-1)), by simp [bindRet, hdstM1]⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Herr, Hk⟩⟩
+    isplitl [Herr]
+    · iexact Herr
+    · iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%h', ⟨%r, %e', %hrv, %hr, _, %hpt⟩, Hf⟩
+      subst hrv
+      have hcastR : castLocal tysL dst (.int .i32 r) = some (.int .i32 r) := by
+        rcases hr with rfl | rfl; exact hdst0; exact hdstM1
+      simp only [bindRet, hcastR, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iapply Hk $$ %r %hr [Hf]
+      iexists e', h'; iframe; ipureintro; exact hpt
+
+/-- `dst = strncmp(s1, s2, n)` with zero heap consumption (`Reads (StrnReadable ...)`). -/
+theorem wpA_strncmp {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {b1 b2 : BlockId} {o1 o2 : Int} {l1 h1 l2 h2 n : Nat}
+    (hExt : StrncmpValid ext) (hname : sym.name = "strncmp")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 3 else 3 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hnMax : n ≤ IntKind.u64.maxVal)
+    (hdst : ∀ r : Int, IntKind.i32.inRange r → castLocal tysL dst (.int .i32 r) = some (.int .i32 r)) :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n]) ∧
+        Reads (prog := prog) (fun σ => StrnReadable σ.m b1 o1 l1 h1 n ∧ StrnReadable σ.m b2 o2 l2 h2 n)) ∧
+      ▷ (∀ r : Int, ⌜IntKind.i32.inRange r⌝ -∗
+        wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_bupd_ext
+  imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+    iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+  imodintro
+  iapply wpA_call_ext_direct
+    (φ := fun m _ => StrnReadable m b1 o1 l1 h1 n ∧ StrnReadable m b2 o2 l2 h2 n)
+    (P := fun _ h => h = Heaplet.empty)
+    (Post := fun _ av h' => ∃ r : Int, av = .int .i32 r ∧ IntKind.i32.inRange r ∧ h' = Heaplet.empty)
+    hnfn (by rw [hname]; exact hExt b1 b2 o1 o2 l1 h1 l2 h2 n hnMax) hlen hcast
+    (fun rv _ ⟨r, hrv, hr, _⟩ => ⟨env.update dst (.int .i32 r), by
+      subst hrv; simp [bindRet, hdst r hr]⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · isplitl [Hemp]
+    · unfold lift; iexists Heaplet.empty; iframe; ipureintro; rfl
+    · icases H with ⟨-, Hk⟩
+      iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%_, ⟨%r, %hrv, %hr, -⟩, -⟩
+      subst hrv
+      simp only [bindRet, hdst r hr, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iapply Hk $$ %r %hr
+where
+  wpA_bupd_ext {s : Stmt} :
+      iprop(|==> wpA prog ext K c s k tysL env blks Q) ⊢ wpA prog ext K c s k tysL env blks Q := by
+    unfold wpA wpC
+    iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+    iapply fupd_wp; imod H; imodintro
+    iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
+
+/-- `dst = strcspn(s1, s2)` with zero heap consumption (`Reads (CstrReadable ...)`). -/
+theorem wpA_strcspn {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {b1 b2 : BlockId} {o1 o2 : Int} {l1 h1 l2 h2 : Nat} {s1 s2 : List UInt8}
+    (hExt : StrcspnValid ext) (hname : sym.name = "strcspn")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 2 else 2 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hs1Max : s1.length ≤ IntKind.u64.maxVal)
+    (hdst : ∀ idx : Nat, idx ≤ s1.length → castLocal tysL dst (.int .u64 idx) = some (.int .u64 idx)) :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2]) ∧
+        Reads (prog := prog) (fun σ => CstrReadable σ.m b1 o1 l1 h1 s1 ∧ CstrReadable σ.m b2 o2 l2 h2 s2)) ∧
+      ▷ (∀ idx : Nat, ⌜idx = (s1.findIdx? (fun c => s2.contains c)).getD s1.length ∧ idx ≤ s1.length⌝ -∗
+        wpA prog ext K c .skip k tysL (env.update dst (.int .u64 idx)) blks Q))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_bupd_ext
+  imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+    iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+  imodintro
+  iapply wpA_call_ext_direct
+    (φ := fun m _ => CstrReadable m b1 o1 l1 h1 s1 ∧ CstrReadable m b2 o2 l2 h2 s2)
+    (P := fun _ h => h = Heaplet.empty)
+    (Post := fun _ av h' => ∃ idx : Nat, idx = (s1.findIdx? (fun c => s2.contains c)).getD s1.length ∧
+      idx ≤ s1.length ∧ av = .int .u64 idx ∧ h' = Heaplet.empty)
+    hnfn (by rw [hname]; exact hExt b1 b2 o1 o2 l1 h1 l2 h2 s1 s2 hs1Max) hlen hcast
+    (fun rv _ ⟨idx, _, hle, hrv, _⟩ => ⟨env.update dst (.int .u64 idx), by
+      subst hrv; simp [bindRet, hdst idx hle]⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · isplitl [Hemp]
+    · unfold lift; iexists Heaplet.empty; iframe; ipureintro; rfl
+    · icases H with ⟨-, Hk⟩
+      iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%_, ⟨%idx, %heq, %hle, %hrv, -⟩, -⟩
+      subst hrv
+      simp only [bindRet, hdst idx hle, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iapply Hk $$ %idx %⟨heq, hle⟩
+where
+  wpA_bupd_ext {s : Stmt} :
+      iprop(|==> wpA prog ext K c s k tysL env blks Q) ⊢ wpA prog ext K c s k tysL env blks Q := by
+    unfold wpA wpC
+    iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+    iapply fupd_wp; imod H; imodintro
+    iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
 
 end
 

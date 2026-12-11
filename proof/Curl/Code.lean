@@ -10,6 +10,11 @@ import Curl.Code.All.Lib__curlx__strdup
 import Curl.Code.All.Lib__bufref
 import Curl.Code.All.Lib__strcase
 import Curl.Code.All.Lib__llist
+import Curl.Code.All.Lib__curlx__nonblock
+import Curl.Code.All.Lib__curlx__wait
+import Curl.Code.All.Lib__strequal
+import Curl.Code.All.Lib__slist
+import Curl.Code.All.Lib__curlx__strparse
 
 /-!
 # `Curl` Mechanically Translated Code & Public Contract (`Curl.Code`)
@@ -39,7 +44,12 @@ noncomputable def tus : List TranslationUnit :=
   , Curl.Code.All.Lib__curlx__strdup.tu
   , Curl.Code.All.Lib__bufref.tu
   , Curl.Code.All.Lib__strcase.tu
-  , Curl.Code.All.Lib__llist.tu ]
+  , Curl.Code.All.Lib__llist.tu
+  , Curl.Code.All.Lib__curlx__nonblock.tu
+  , Curl.Code.All.Lib__curlx__wait.tu
+  , Curl.Code.All.Lib__strequal.tu
+  , Curl.Code.All.Lib__slist.tu
+  , Curl.Code.All.Lib__curlx__strparse.tu ]
 
 /-- Public entry contract for `src/tool_main.c:main(int argc, char **argv)`. -/
 def mainContract : FnContract :=

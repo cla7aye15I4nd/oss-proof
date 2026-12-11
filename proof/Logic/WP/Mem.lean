@@ -415,13 +415,58 @@ theorem wpA_store_global {sym : SymRef} {gty ty : CTy} {val : Expr}
       exact ⟨m', _, stepStmt_store_ok haddr hevV hcastSv hwrTyped,
         ⟨hszPos, b, bm, newBs, encodeVal_length prog.tags henc, hhiBm, halMod, hpermRw,
           ⟨sv', hdecNew, htoSv'⟩, rfl⟩,
-        ⟨hcNew, hholdsNew, hop.2.2.1, fun bs hbs =>
-          let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hroPres b' bs hro⟩⟩, Nat.le_of_eq hsdEq.symm⟩)
+        ⟨hcNew, hholdsNew, hop.2.2.1, (fun bs hbs =>
+          let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hroPres b' bs hro⟩), hop.2.2.2.2⟩,
+        Nat.le_of_eq hsdEq.symm⟩)
   isplit
   · iapply reads_pure (fun _ => trivial)
   · iexact H
 
 /-! ## Plain typed pointer loads and stores -/
+
+/-- `dst = *addr` for a pure pointer expression `addr` and any `Reads (LiveAt b hi)`. -/
+theorem wpA_load_ptr_live {dst : String} {addr : Expr} {ty pty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hty : ty.unqual = pty.unqual) (hlo : lo ≤ off.toNat)
+    (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hc : castLocal tysL dst v = some v') :
+    iprop((Reads (LiveAt (prog := prog) b hi) ∧
+        lift (c99PointsTo prog.tags b off pty (some v))) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
+  iintro H
+  iapply wpA_load hc (b := b) (off := off) (v := v)
+  isplit
+  · isplit
+    · iapply addrA_ptr hlo hhi
+      isplit
+      · iapply evalA_pure haddr
+      · icases H with ⟨⟨Hl, -⟩, -⟩; iexact Hl
+    · icases H with ⟨⟨-, Hp⟩, -⟩
+      iapply reads_mono (fun σ => readsTyped_unqual hty)
+      iapply reads_pointsTo $$ Hp
+  · icases H with ⟨-, H⟩; iexact H
+
+/-- `dst = *addr` for a pure pointer expression `addr` whose subobject fits inside the points-to
+slot itself (`hi ≤ off.toNat + sizeofTy`), requiring no separate `c99LivePtr`. -/
+theorem wpA_load_ptr_self {dst : String} {addr : Expr} {ty pty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hty : ty.unqual = pty.unqual) (hlo : lo ≤ off.toNat)
+    (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hhiSelf : hi ≤ off.toNat + sizeofTy prog.tags pty.unqual)
+    (hc : castLocal tysL dst v = some v') :
+    iprop(lift (c99PointsTo prog.tags b off pty (some v)) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
+  iintro H
+  iapply wpA_load_ptr_live haddr hty hlo hhi hc
+  isplit
+  · isplit
+    · icases H with ⟨Hp, -⟩; iapply reads_live_of_pointsTo hhiSelf $$ Hp
+    · icases H with ⟨Hp, -⟩; iexact Hp
+  · icases H with ⟨-, H⟩; iexact H
 
 /-- `dst = *addr` for a pure pointer expression `addr`. Non-consuming. -/
 theorem wpA_load_ptr {dst : String} {addr : Expr} {ty pty : CTy}
@@ -435,19 +480,56 @@ theorem wpA_load_ptr {dst : String} {addr : Expr} {ty pty : CTy}
       ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
     ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
   iintro H
-  iapply wpA_load hc (b := b) (off := off) (v := v)
+  iapply wpA_load_ptr_live haddr hty hlo hhi hc
+  isplit
+  · isplit
+    · icases H with ⟨⟨Hl, -⟩, -⟩; iapply reads_live $$ Hl
+    · icases H with ⟨⟨-, Hp⟩, -⟩; iexact Hp
+  · icases H with ⟨-, H⟩; iexact H
+
+/-- `*addr = val` for pure pointer and value expressions and any `Reads (LiveAt b hi)`. -/
+theorem wpA_store_ptr_live {addr val : Expr} {ty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true)
+    (hlo : lo ≤ off.toNat) (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi) :
+    iprop(Reads (LiveAt (prog := prog) b hi) ∧
+      (lift (c99PointsTo prog.tags b off ty old?) ∗
+        ▷ (lift (c99PointsTo prog.tags b off ty (some v')) -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
+  iintro H
+  iapply wpA_store hcast hnf hnc (b := b) (off := off) (old? := old?) (v := v)
   isplit
   · isplit
     · iapply addrA_ptr hlo hhi
       isplit
       · iapply evalA_pure haddr
-      · icases H with ⟨⟨Hl, -⟩, -⟩
-        iapply reads_live $$ Hl
-    · icases H with ⟨⟨-, Hp⟩, -⟩
-      iapply reads_mono (fun σ => readsTyped_unqual hty)
-      iapply reads_pointsTo $$ Hp
-  · icases H with ⟨-, H⟩
-    iexact H
+      · icases H with ⟨Hl, -⟩; iexact Hl
+    · iapply evalA_pure hval
+  · icases H with ⟨-, H⟩; iexact H
+
+/-- `*addr = val` for pure pointer and value expressions whose subobject fits inside the points-to
+slot itself (`hi ≤ off.toNat + sizeofTy`), requiring no separate `c99LivePtr`. -/
+theorem wpA_store_ptr_self {addr val : Expr} {ty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true)
+    (hlo : lo ≤ off.toNat) (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hhiSelf : hi ≤ off.toNat + sizeofTy prog.tags ty.unqual) :
+    iprop(lift (c99PointsTo prog.tags b off ty old?) ∗
+      ▷ (lift (c99PointsTo prog.tags b off ty (some v')) -∗
+        wpA prog ext K c .skip k tysL env blks Q))
+    ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
+  iintro ⟨Hp, Hk⟩
+  iapply wpA_store_ptr_live haddr hval hcast hnf hnc hlo hhi
+  isplit
+  · iapply reads_live_of_pointsTo hhiSelf $$ Hp
+  · iframe
 
 /-- `*addr = val` for pure pointer and value expressions. -/
 theorem wpA_store_ptr {addr val : Expr} {ty : CTy}
@@ -463,17 +545,10 @@ theorem wpA_store_ptr {addr val : Expr} {ty : CTy}
           wpA prog ext K c .skip k tysL env blks Q)))
     ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
   iintro H
-  iapply wpA_store hcast hnf hnc (b := b) (off := off) (old? := old?) (v := v)
+  iapply wpA_store_ptr_live haddr hval hcast hnf hnc hlo hhi
   isplit
-  · isplit
-    · iapply addrA_ptr hlo hhi
-      isplit
-      · iapply evalA_pure haddr
-      · icases H with ⟨Hl, -⟩
-        iapply reads_live $$ Hl
-    · iapply evalA_pure hval
-  · icases H with ⟨-, H⟩
-    iexact H
+  · icases H with ⟨Hl, -⟩; iapply reads_live $$ Hl
+  · icases H with ⟨-, H⟩; iexact H
 
 /-! ## Byte-slice stores -/
 
@@ -520,8 +595,9 @@ theorem wpA_store_byte {addr val : Expr} {ik : IntKind}
       ⟨hoff, [.byte newByte], ⟨rfl, fun i hi => by
         have hi0 : i = 0 := by simp at hi; omega
         subst hi0; rfl⟩, rfl⟩,
-      ⟨hcNew, hholdsNew, hop.2.2.1, fun bs hbs =>
-        let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hroPres b' bs hro⟩⟩, Nat.le_of_eq hsdEq.symm⟩
+      ⟨hcNew, hholdsNew, hop.2.2.1, (fun bs hbs =>
+        let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hroPres b' bs hro⟩), hop.2.2.2.2⟩,
+      Nat.le_of_eq hsdEq.symm⟩
   | void | bool _ | flt _ | ptr _ _ _ | fnPtr _ _ | null | undef | agg _ =>
     simp [toAbsVal] at htoSv'
 
@@ -2154,6 +2230,299 @@ def c99OptCStr (p : AbsVal) (s? : Option (List UInt8)) : IProp GF :=
       ⌜p = .ptr b off lo hi ∧ s.all (· != 0) = true ∧ s.length < 2 ^ 63 ∧
         0 ≤ off ∧ lo ≤ off.toNat ∧ off.toNat + s.length + 1 ≤ hi ∧ hi ≤ sz ∧ hi < 2 ^ 63⌝ ∗
       lift (c99SharedBlock b sz w) ∗ lift (c99ByteSlice b off (s.map some ++ [some 0])))
+
+/-! ## Address-of-local, heap/stack struct lifting & `StrnReadable`/`CstrReadable` -/
+
+/-- Evaluating `&local` for an address-taken local bound in `env.addrs` with size `sz`. -/
+theorem evalA_addrOfLocal {name : String} {ty : CTy} {b sz : Nat}
+    (haddr : env.addrs name = some (b, sz)) :
+    Reads (GF := GF) (ReadableAt (prog := prog) b sz) ⊢
+      evalA prog env (.addrOfLocal name ty) (.ptr b 0 0 sz) := by
+  refine reads_mono fun σ ⟨blk, hblk, hbsz⟩ _ addr _ haddrA => ?_
+  obtain ⟨lty, hlty⟩ := haddrA name b sz haddr
+  refine ⟨.ptr b 0 (Mem.fullSubObj blk), ?_, ?_⟩
+  · simp [Eval.evalExpr, hlty, hblk]
+  · simp [toAbsVal, Mem.fullSubObj, hbsz]
+
+/-- Duplicate `c99BlockAligned b 16` from `.libcHeap` block ownership (`malloc`/`calloc`/`realloc`). -/
+theorem lift_blockOwned_heap_dup_aligned (b sz : Nat) :
+    lift (GF := GF) (c99BlockOwned b .libcHeap sz) ⊢
+      iprop(lift (c99BlockOwned b .libcHeap sz) ∗ lift (c99BlockAligned b 16)) :=
+  (lift_mono (c99BlockOwned_heap_dup_aligned b sz)).trans (lift_sep _ _).mp
+
+/-- Duplicate `c99BlkSizeGe b hi` from `c99BlockOwned b dom sz` when `hi ≤ sz`. -/
+theorem lift_blockOwned_dup_blkSizeGe (b : Nat) (dom : AllocDomain) (sz hi : Nat) (hle : hi ≤ sz) :
+    lift (GF := GF) (c99BlockOwned b dom sz) ⊢
+      iprop(lift (c99BlockOwned b dom sz) ∗ lift (c99BlkSizeGe b hi)) :=
+  (lift_mono (c99BlockOwned_dup_blkSizeGe b dom sz hi hle)).trans (lift_sep _ _).mp
+
+/-- Convert an uninitialized byte slice of an owned aligned block into `c99PointsTo`, keeping
+`c99BlockOwned` and `c99BlockAligned` intact. -/
+theorem lift_byteSlice_to_pointsTo_owned_aligned {tags : TypeEnv} {b : Nat} {dom : AllocDomain}
+    {sz al : Nat} {off : Int} {ty : CTy}
+    (hoff : 0 ≤ off) (hszPos : 0 < sizeofTy tags ty.unqual)
+    (hhi : off.toNat + sizeofTy tags ty.unqual ≤ sz)
+    (halDiv : alignofTy tags ty.unqual ∣ al)
+    (hoffAl : off.toNat % alignofTy tags ty.unqual = 0) :
+    iprop(lift (GF := GF) (c99BlockOwned b dom sz) ∗ lift (c99BlockAligned b al) ∗
+        lift (c99ByteSlice b off (List.replicate (sizeofTy tags ty.unqual) none)))
+    ⊢ iprop(lift (c99BlockOwned b dom sz) ∗ lift (c99BlockAligned b al) ∗
+        lift (c99PointsTo tags b off ty none)) := by
+  iintro ⟨Ho, Ha, Hbs⟩
+  ihave Hcomb : lift (@Logic.Interface.IProp.sep Heaplet _
+      (@Logic.Interface.IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+      (c99ByteSlice b off (List.replicate (sizeofTy tags ty.unqual) none))) $$ [Ho Ha Hbs]
+  · iapply (lift_sep _ _).mpr
+    isplitr [Hbs]
+    · iapply (lift_sep _ _).mpr; iframe
+    · iexact Hbs
+  ihave Hout := lift_mono (c99ByteSlice_to_pointsTo_of_owned_aligned (tags := tags)
+    hoff hszPos hhi halDiv hoffAl) $$ Hcomb
+  icases (lift_sep _ _).mp $$ Hout with ⟨Hoa, Hpt⟩
+  icases (lift_sep _ _).mp $$ Hoa with ⟨Ho, Ha⟩
+  iframe
+
+/-- Convert any `c99PointsTo` back into an uninitialized `c99ByteSlice` (for `free`/`freeStack`). -/
+theorem lift_pointsTo_to_byteSlice {tags : TypeEnv} {b : Nat} {off : Int} {ty : CTy}
+    {v? : Option AbsVal} :
+    lift (GF := GF) (c99PointsTo tags b off ty v?) ⊢
+      lift (c99ByteSlice b off (List.replicate (sizeofTy tags ty.unqual) none)) := by
+  iintro Hp
+  ihave Hsep := lift_mono (c99PointsTo_to_byteSlice_sep tags b off ty v?) $$ Hp
+  icases (lift_sep _ _).mp $$ Hsep with ⟨Hbs, -⟩
+  iexact Hbs
+
+/-- A concrete byte slice covering `[off, off + n)` inside `[lo, hi)` establishes `StrnReadable`. -/
+theorem reads_strnReadable_of_slice {b : BlockId} {baseOff off : Int} {lo hi n : Nat}
+    {bs : List UInt8}
+    (h0 : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat + n ≤ hi)
+    (_hbase : 0 ≤ baseOff) (hle : baseOff.toNat ≤ off.toNat)
+    (hlen : off.toNat - baseOff.toNat + n ≤ bs.length) :
+    iprop(Reads (LiveAt (prog := prog) b hi) ∧
+        lift (c99ByteSlice b baseOff (bs.map some)))
+    ⊢ Reads (prog := prog) (fun σ => StrnReadable σ.m b off lo hi n) := by
+  have hbytes : lift (GF := GF) (c99ByteSlice b baseOff (bs.map some)) ⊢
+      Reads (prog := prog) (fun σ => ∀ blk, σ.m.blocks b = some blk →
+        ∀ i (hi' : i < bs.length), blk.bytes (baseOff.toNat + i) = .byte (bs[i]'hi')) := by
+    refine reads_lift fun σ h F hSl hop blk hblk i hi' => ?_
+    rcases hSl with ⟨_, raw, ⟨hrLen, hrMatch⟩, rfl⟩
+    have hiMap : i < (bs.map some).length := by rw [List.length_map]; exact hi'
+    have hiR : i < raw.length := by omega
+    have hbyte := hrMatch i hiMap
+    simp only [List.getElem_map] at hbyte
+    have hget : (Heaplet.op (Heaplet.ofBytesOnly b baseOff.toNat raw) F).bytes
+        (b, baseOff.toNat + i) = some (.byte (bs[i]'hi')) := by
+      have hsub : baseOff.toNat + i - baseOff.toNat = i := Nat.add_sub_cancel_left _ _
+      have hlt : baseOff.toNat + i < baseOff.toNat + raw.length := by omega
+      simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofBytesOnly, beq_self_eq_true,
+        Nat.le_add_right, hlt, and_self, ↓reduceIte, hsub, hbyte]
+    obtain ⟨blk2, hblk2, _, hbeq⟩ := hop.2.1.2.1 b (baseOff.toNat + i) (.byte (bs[i]'hi')) hget
+    rw [hblk] at hblk2; cases hblk2
+    exact hbeq
+  refine (and_mono_right hbytes).trans (reads_and.trans (reads_mono fun σ ⟨⟨blk, hblk, hsz⟩, hby⟩ => ?_))
+  refine ⟨blk, hblk, h0, hlo, hsz, .inl ⟨hhi, fun i hiN => ?_⟩⟩
+  have hidx : off.toNat - baseOff.toNat + i < bs.length := by omega
+  have heq : baseOff.toNat + (off.toNat - baseOff.toNat + i) = off.toNat + i := by omega
+  exact ⟨bs[off.toNat - baseOff.toNat + i]'hidx, heq ▸ hby blk hblk _ hidx⟩
+
+/-- A NUL-terminated concrete byte slice establishes `CstrReadable`. -/
+theorem reads_cstrReadable_of_slice {b : BlockId} {baseOff off : Int} {lo hi : Nat}
+    {bs : List UInt8} {str : List UInt8}
+    (h0 : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat + str.length + 1 ≤ hi)
+    (_hbase : 0 ≤ baseOff) (hle : baseOff.toNat ≤ off.toNat)
+    (hsub : bs.drop (off.toNat - baseOff.toNat) = str ++ [0] ++ bs.drop (off.toNat - baseOff.toNat + str.length + 1))
+    (hnz : str.all (· != 0) = true) :
+    iprop(Reads (LiveAt (prog := prog) b hi) ∧
+        lift (c99ByteSlice b baseOff (bs.map some)))
+    ⊢ Reads (prog := prog) (fun σ => CstrReadable σ.m b off lo hi str) := by
+  have hbytes : lift (GF := GF) (c99ByteSlice b baseOff (bs.map some)) ⊢
+      Reads (prog := prog) (fun σ => ∀ blk, σ.m.blocks b = some blk →
+        ∀ i (hi' : i < bs.length), blk.bytes (baseOff.toNat + i) = .byte (bs[i]'hi')) := by
+    refine reads_lift fun σ h F hSl hop blk hblk i hi' => ?_
+    rcases hSl with ⟨_, raw, ⟨hrLen, hrMatch⟩, rfl⟩
+    have hiMap : i < (bs.map some).length := by rw [List.length_map]; exact hi'
+    have hiR : i < raw.length := by omega
+    have hbyte := hrMatch i hiMap
+    simp only [List.getElem_map] at hbyte
+    have hget : (Heaplet.op (Heaplet.ofBytesOnly b baseOff.toNat raw) F).bytes
+        (b, baseOff.toNat + i) = some (.byte (bs[i]'hi')) := by
+      have hsub' : baseOff.toNat + i - baseOff.toNat = i := Nat.add_sub_cancel_left _ _
+      have hlt : baseOff.toNat + i < baseOff.toNat + raw.length := by omega
+      simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofBytesOnly, beq_self_eq_true,
+        Nat.le_add_right, hlt, and_self, ↓reduceIte, hsub', hbyte]
+    obtain ⟨blk2, hblk2, _, hbeq⟩ := hop.2.1.2.1 b (baseOff.toNat + i) (.byte (bs[i]'hi')) hget
+    rw [hblk] at hblk2; cases hblk2
+    exact hbeq
+  have hlenBs : off.toNat - baseOff.toNat + str.length + 1 ≤ bs.length := by
+    have := congrArg List.length hsub
+    simp only [List.length_drop, List.length_append, List.length_singleton] at this
+    omega
+  refine (and_mono_right hbytes).trans (reads_and.trans (reads_mono fun σ ⟨⟨blk, hblk, hsz⟩, hby⟩ => ?_))
+  refine ⟨blk, hblk, h0, hlo, hhi, hsz, fun i hi' => ?_, ?_⟩
+  · have hnzI : str[i]'hi' ≠ 0 := by
+      have := List.all_eq_true.mp hnz (str[i]'hi') (List.getElem_mem hi')
+      simpa using this
+    have hidx : off.toNat - baseOff.toNat + i < bs.length := by omega
+    have hgetDrop : bs[off.toNat - baseOff.toNat + i]'hidx = str[i]'hi' := by
+      have h1 : bs[off.toNat - baseOff.toNat + i]'hidx =
+          (bs.drop (off.toNat - baseOff.toNat))[i]'(by simp; omega) :=
+        (List.getElem_drop (i := off.toNat - baseOff.toNat) (j := i) (xs := bs) (h := by simp; omega)).symm
+      rw [h1]
+      have h2 : (bs.drop (off.toNat - baseOff.toNat))[i]? = some (str[i]'hi') := by
+        rw [hsub, List.getElem?_append_left (by simp; omega),
+            List.getElem?_append_left hi', List.getElem?_eq_getElem hi']
+      rw [List.getElem?_eq_getElem (by simp; omega)] at h2
+      exact Option.some.inj h2
+    have hoffEq : baseOff.toNat + (off.toNat - baseOff.toNat + i) = off.toNat + i := by omega
+    exact ⟨hnzI, by rw [← hoffEq, hby blk hblk _ hidx, hgetDrop]⟩
+  · have hidx : off.toNat - baseOff.toNat + str.length < bs.length := by omega
+    have hgetNul : bs[off.toNat - baseOff.toNat + str.length]'hidx = 0 := by
+      have h1 : bs[off.toNat - baseOff.toNat + str.length]'hidx =
+          (bs.drop (off.toNat - baseOff.toNat))[str.length]'(by simp; omega) :=
+        (List.getElem_drop (i := off.toNat - baseOff.toNat) (j := str.length) (xs := bs)
+          (h := by simp; omega)).symm
+      rw [h1]
+      have h2 : (bs.drop (off.toNat - baseOff.toNat))[str.length]? = some (0 : UInt8) := by
+        rw [hsub, List.getElem?_append_left (by simp),
+            List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+        rfl
+      rw [List.getElem?_eq_getElem (by simp; omega)] at h2
+      exact Option.some.inj h2
+    have hoffEq : baseOff.toNat + (off.toNat - baseOff.toNat + str.length) = off.toNat + str.length := by omega
+    rw [← hoffEq, hby blk hblk _ hidx, hgetNul]
+
+/-- An exact NUL-terminated byte slice `str.map some ++ [some 0]` establishes `CstrReadable`. -/
+theorem reads_cstrReadable_of_cstr {b : BlockId} {off : Int} {lo hi : Nat} {str : List UInt8}
+    (h0 : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat + str.length + 1 ≤ hi)
+    (hnz : str.all (· != 0) = true) :
+    iprop(Reads (LiveAt (prog := prog) b hi) ∧
+        lift (c99ByteSlice b off (str.map some ++ [some 0])))
+    ⊢ Reads (prog := prog) (fun σ => CstrReadable σ.m b off lo hi str) := by
+  have hmap : str.map some ++ [some (0 : UInt8)] = (str ++ [0]).map some := by simp
+  rw [hmap]
+  exact reads_cstrReadable_of_slice (bs := str ++ [0]) h0 hlo hhi h0 (Nat.le_refl _)
+    (by simp) hnz
+
+/-- `CstrReadable` implies `StrnReadable` for every length `n` (stops at NUL if `str.length < n`). -/
+theorem reads_strnReadable_of_cstrReadable {b : BlockId} {off : Int} {lo hi n : Nat}
+    {str : List UInt8} :
+    Reads (GF := GF) (prog := prog) (fun σ => CstrReadable σ.m b off lo hi str) ⊢
+      Reads (prog := prog) (fun σ => StrnReadable σ.m b off lo hi n) := by
+  refine reads_mono fun σ ⟨blk, hblk, h0, hlo, hhi, hsz, hby, hnul⟩ => ?_
+  refine ⟨blk, hblk, h0, hlo, hsz, ?_⟩
+  by_cases hlt : str.length < n
+  · right
+    exact ⟨str.length, hlt, hhi, hnul, fun i hi' => ⟨str[i]'hi', (hby i hi').2⟩⟩
+  · left
+    exact ⟨by omega, fun i hiN => ⟨str[i]'(by omega), (hby i (by omega)).2⟩⟩
+
+/-- A read-only `.rodata` string literal `c99IsRoCStr (.ptr b 0 0 (s.length + 1)) s` establishes
+`CstrReadable` when `s` contains no embedded NUL. -/
+theorem reads_cstrReadable_of_roCStr {b : BlockId} {s : List UInt8}
+    (hnz : s.all (· != 0) = true) :
+    lift (GF := GF) (c99IsRoCStr (.ptr b 0 0 (s.length + 1)) s) ⊢
+      Reads (prog := prog) (fun σ => CstrReadable σ.m b 0 0 (s.length + 1) s) := by
+  refine reads_lift fun σ h F hro hop => ?_
+  rcases hro with ⟨b', hptr, rfl⟩
+  cases hptr
+  have hhas := hop.2.1.2.2.2.1 b s (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofRoStr])
+  rcases hhas with ⟨_, blk, hblk, _, _, hsz, hby, hnul⟩
+  refine ⟨blk, hblk, by omega, by omega, by omega, by omega, fun i hi => ?_, by simpa using hnul⟩
+  have hnzI : s[i]'hi ≠ 0 := by
+    have := List.all_eq_true.mp hnz (s[i]'hi) (List.getElem_mem hi)
+    simpa using this
+  exact ⟨hnzI, by simpa using hby i hi⟩
+
+/-- Logical negation `!e` of an expression evaluated through `evalA`. -/
+theorem evalA_logNot {e : Expr} {ty : CTy} {v : AbsVal} {b : Bool}
+    (ht : Interface.PureEval.isTruthy v = some b) :
+    evalA (GF := GF) prog env e v ⊢
+      evalA prog env (.unary .logNot e ty) (.int .i32 (if b then 0 else 1)) := by
+  refine reads_mono fun σ h loc addr hag haddr => ?_
+  obtain ⟨sv, hev, hto⟩ := h loc addr hag haddr
+  have hst := isTruthy_sound hto ht
+  exact ⟨.int .i32 (if b then 0 else 1), by simp [Eval.evalExpr, hev, hst], by cases b <;> rfl⟩
+
+/-- Split an allocated 16-byte block into `c99BlkSizeGe b 16` plus two 8-byte `fieldPt`s at
+offsets `0` and `8` (`timeval`, `curl_slist`, `Curl_str`, …). -/
+theorem struct2_of_alloc {tags : TypeEnv} {b al : Nat} {dom : AllocDomain}
+    {tag f0 f1 : String} {ty0 ty1 : CTy}
+    (hfl0 : FieldOk tags 0 0 16 tag f0 ty0 { name := f0, offset := 0, ty := ty0 })
+    (hfl1 : FieldOk tags 0 0 16 tag f1 ty1 { name := f1, offset := 8, ty := ty1 })
+    (hsz0 : sizeofTy tags ty0.unqual = 8) (hsz1 : sizeofTy tags ty1.unqual = 8)
+    (hal0 : alignofTy tags ty0.unqual ∣ al) (hal1 : alignofTy tags ty1.unqual ∣ al)
+    (ho1 : alignofTy tags ty1.unqual ∣ 8) :
+    iprop(lift (GF := GF) (c99BlockOwned b dom 16) ∗ lift (c99BlockAligned b al) ∗
+        lift (c99ByteSlice b 0 (List.replicate 16 none)))
+    ⊢ iprop(lift (c99BlockOwned b dom 16) ∗ lift (c99BlkSizeGe b 16) ∗
+        fieldPt tags b 0 0 16 tag f0 ty0 none ∗ fieldPt tags b 0 0 16 tag f1 ty1 none) := by
+  iintro ⟨Hown, Hal, Hbs⟩
+  icases (lift_blockOwned_dup_blkSizeGe b dom 16 16 (Nat.le_refl _)) $$ Hown with ⟨Hown, Hsz⟩
+  rw [show (List.replicate 16 (none : Option UInt8)) = List.replicate 8 none ++ List.replicate 8 none by decide]
+  icases (lift_byteSlice_split b 0 (List.replicate 8 none) (List.replicate 8 none)).mp $$ Hbs with ⟨Hbs0, Hbs8⟩
+  simp only [List.length_replicate, Int.zero_add]
+  have hTo0 := fieldPt_of_byteSlice_owned_aligned (GF := GF) (tags := tags) (b := b) (dom := dom) (sz := 16) (al := al)
+    hfl0 (by omega) (Nat.le_refl _) hal0 (by simp)
+  have hTo1 := fieldPt_of_byteSlice_owned_aligned (GF := GF) (tags := tags) (b := b) (dom := dom) (sz := 16) (al := al)
+    hfl1 (by omega) (Nat.le_refl _) hal1 (by simpa using Nat.mod_eq_zero_of_dvd ho1)
+  simp only [hsz0, hsz1, Int.toNat_zero, Nat.zero_add, Int.ofNat_zero] at hTo0 hTo1
+  icases hTo0 $$ [$Hown $Hal $Hbs0] with ⟨Hown, Hal, Hf0⟩
+  icases hTo1 $$ [$Hown $Hal $Hbs8] with ⟨Hown, _, Hf1⟩
+  iframe
+
+/-- Heap-allocated (`malloc(16)`) corollary of `struct2_of_alloc`. -/
+theorem struct2_of_malloc {tags : TypeEnv} {b : Nat} {tag f0 f1 : String} {ty0 ty1 : CTy}
+    (hfl0 : FieldOk tags 0 0 16 tag f0 ty0 { name := f0, offset := 0, ty := ty0 })
+    (hfl1 : FieldOk tags 0 0 16 tag f1 ty1 { name := f1, offset := 8, ty := ty1 })
+    (hsz0 : sizeofTy tags ty0.unqual = 8) (hsz1 : sizeofTy tags ty1.unqual = 8)
+    (hal0 : alignofTy tags ty0.unqual ∣ 16) (hal1 : alignofTy tags ty1.unqual ∣ 16)
+    (ho1 : alignofTy tags ty1.unqual ∣ 8) :
+    iprop(lift (GF := GF) (c99BlockOwned b .libcHeap 16) ∗ lift (c99ByteSlice b 0 (List.replicate 16 none)))
+    ⊢ iprop(lift (c99BlockOwned b .libcHeap 16) ∗ lift (c99BlkSizeGe b 16) ∗
+        fieldPt tags b 0 0 16 tag f0 ty0 none ∗ fieldPt tags b 0 0 16 tag f1 ty1 none) := by
+  iintro ⟨Hown, Hbs⟩
+  icases lift_blockOwned_heap_dup_aligned b 16 $$ Hown with ⟨Hown, Hal⟩
+  iapply struct2_of_alloc hfl0 hfl1 hsz0 hsz1 hal0 hal1 ho1
+  iframe
+
+/-- Reassemble two 8-byte `fieldPt`s at offsets `0` and `8` into an uninitialized 16-byte slice. -/
+theorem struct2_to_byteSlice {tags : TypeEnv} {b : Nat} {tag f0 f1 : String} {ty0 ty1 : CTy}
+    {v0? v1? : Option AbsVal}
+    (hfl0 : FieldOk tags 0 0 16 tag f0 ty0 { name := f0, offset := 0, ty := ty0 })
+    (hfl1 : FieldOk tags 0 0 16 tag f1 ty1 { name := f1, offset := 8, ty := ty1 })
+    (hsz0 : sizeofTy tags ty0.unqual = 8) (hsz1 : sizeofTy tags ty1.unqual = 8) :
+    iprop(fieldPt (GF := GF) tags b 0 0 16 tag f0 ty0 v0? ∗ fieldPt tags b 0 0 16 tag f1 ty1 v1?)
+    ⊢ lift (c99ByteSlice b 0 (List.replicate 16 none)) := by
+  iintro ⟨Hf0, Hf1⟩
+  ihave H0 := fieldPt_to_byteSlice hfl0 $$ Hf0
+  ihave H8 := fieldPt_to_byteSlice hfl1 $$ Hf1
+  rw [show (List.replicate 16 (none : Option UInt8)) = List.replicate 8 none ++ List.replicate 8 none by decide]
+  iapply (lift_byteSlice_split b 0 (List.replicate 8 none) (List.replicate 8 none)).mpr
+  simp only [hsz0, hsz1, List.length_replicate, Int.toNat_zero, Nat.zero_add, Int.ofNat_zero, Int.zero_add]
+  iframe
+
+/-- Convert an allocated single-variable stack slot into a typed `c99PointsTo`. -/
+theorem stackSlot_of_alloc {tags : TypeEnv} {b sz al : Nat} {ty : CTy}
+    (hsz : sizeofTy tags ty.unqual = sz) (hszPos : 0 < sz) (hal : alignofTy tags ty.unqual ∣ al) :
+    iprop(lift (GF := GF) (c99BlockOwned b .stack sz) ∗ lift (c99BlockAligned b al) ∗
+        lift (c99ByteSlice b 0 (List.replicate sz none)))
+    ⊢ iprop(lift (c99BlockOwned b .stack sz) ∗ lift (c99PointsTo tags b 0 ty none)) := by
+  iintro ⟨Ho, Ha, Hbs⟩
+  have h := lift_byteSlice_to_pointsTo_owned_aligned (GF := GF) (tags := tags) (b := b) (off := 0)
+    (dom := .stack) (sz := sz) (al := al) (ty := ty) (by omega) (by omega) (by omega) hal (by simp)
+  rw [hsz] at h
+  icases h $$ [$Ho $Ha $Hbs] with ⟨Ho, _, Hpt⟩
+  iframe
+
+/-- Convert an owned stack slot `c99BlockOwned ∗ c99PointsTo` back into `stackRes [b]`. -/
+theorem stackSlot_to_stackRes {tags : TypeEnv} {b sz : Nat} {ty : CTy} {v? : Option AbsVal}
+    (hsz : sizeofTy tags ty.unqual = sz) :
+    iprop(lift (GF := GF) (c99BlockOwned b .stack sz) ∗ lift (c99PointsTo tags b 0 ty v?))
+    ⊢ stackRes [b] := by
+  iintro ⟨Ho, Hpt⟩
+  ihave Hbs := lift_pointsTo_to_byteSlice $$ Hpt
+  iapply stackRes_singleton (sz := sz) (bs := List.replicate (sizeofTy tags ty.unqual) none) (by rw [List.length_replicate, hsz])
+  iframe
 
 end
 

@@ -142,7 +142,7 @@ theorem extValid_fcntl_getfd :
           exact Int.bmod_eq_of_le (by omega) (by omega)
         refine ⟨.int .i32 bv, .int .i32 bv.toInt,
           Heaplet.empty, m, os, rfl, rfl, ⟨⟨bv.toInt, rfl, ?_⟩, rfl⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
         rw [hbvToInt]
         rcases hres with rfl | hge
         · exact Or.inl (by decide)
@@ -215,7 +215,7 @@ theorem extValid_open_cstr :
           (if fd == -1 then os else { os with openFds := fd :: os.openFds }),
           rfl, rfl,
           ⟨⟨bv.toInt, rfl, hlo, hhi⟩, ⟨.ptr b 0 0 (bs.length + 1), flags, bs, rfl, b, rfl, rfl⟩⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro' => hro'⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro' => hro', by split <;> rfl⟩
 
 /-- Soundness of `signal(signum, SIG_IGN)`. -/
 theorem extValid_signal_ign :
@@ -263,10 +263,10 @@ theorem extValid_signal_ign :
       case signal_ign_ok _ sig' hsig' hret =>
         rcases hret with rfl | ⟨sym', rfl⟩
         · exact ⟨.null, .null, Heaplet.empty, m, _, rfl, rfl, ⟨Or.inl rfl, rfl⟩,
-            hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+            hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
         · exact ⟨.fnPtr sym' sig', .fnPtr sym' sig',
             Heaplet.empty, m, _, rfl, rfl, ⟨Or.inr ⟨sym', sig', rfl, hsig'⟩, rfl⟩,
-            hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+            hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
 
 /-- C23 §7.24.3.5p3: `realloc(non-null, 0)` violates `LibcRel.ExtPre` (is strictly UB).
 Kernel-checked guard preventing any `ExtOk` constructor (including `BitVec.ofNat` wraparound)
@@ -444,7 +444,7 @@ theorem extValid_malloc :
       cases ha <;> first | (simp at hfn; done) | skip
       case malloc_null =>
         exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
       case malloc_ok =>
         rename_i n' hsz' base hpos' hba bid hdisj' halloc
         injection hargs with hv _
@@ -462,7 +462,7 @@ theorem extValid_malloc :
         refine ⟨.ptr bid 0 ⟨0, n', Nat.zero_le _⟩, .ptr bid 0 0 n',
           Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range n').map fun _ => .undef)),
-          m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
+          m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo, rfl⟩
         refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩,
           Heaplet.ofBytesOnly bid 0 ((List.range n').map fun _ => .undef), hcAB, rfl,
           ⟨⟨n', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
@@ -500,7 +500,7 @@ theorem extValid_calloc :
       cases ha <;> first | (simp at hfn; done) | skip
       case calloc_null =>
         exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
       case calloc_ok =>
         rename_i k' n' hsz' base hpos' hba bid hdisj' halloc
         injection hargs with hv0' htl
@@ -535,7 +535,7 @@ theorem extValid_calloc :
         refine ⟨.ptr bid 0 ⟨0, k' * n', Nat.zero_le _⟩, .ptr bid 0 0 (k' * n'),
           Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base, []⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range (k' * n')).map fun _ => .byte 0)),
-          m', os, rfl, rfl, Or.inr ⟨bid, by simp [htotEq], ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
+          m', os, rfl, rfl, Or.inr ⟨bid, by simp [htotEq], ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo, rfl⟩
         dsimp only [c99Logic]
         rw [Int.toNat_natCast, Int.toNat_natCast, ← htotEq]
         refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base, []⟩,
@@ -572,7 +572,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
       | alloc ha =>
         cases ha <;> first | (simp at hfn; done) | (simp at hargs; done) | skip
         exact ⟨.void, .void, Heaplet.empty, m, os, rfl, rfl, ⟨rfl, rfl⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
   · obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
     obtain ⟨o, sub, rfl, ho0, _, _⟩ := toAbsVal_ptr_inv hv0
     have hoEq : o = 0 := int64_eq_zero_of_toInt ho0
@@ -604,7 +604,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
           subst hbEq
           rw [hfree] at hfree'; cases hfree'
           exact ⟨.void, .void, Heaplet.empty, m.dropBlock b, os, rfl, rfl, ⟨rfl, rfl⟩,
-            Heaplet.compat_emp_left F, by rwa [Heaplet.op_emp_left], hsdDrop, by simp [Mem.dropBlock, Mem.nextBlock], hpresRo⟩
+            Heaplet.compat_emp_left F, by rwa [Heaplet.op_emp_left], hsdDrop, by simp [Mem.dropBlock, Mem.nextBlock], hpresRo, rfl⟩
 
 /-- Soundness of C11/C23 `realloc(p, n)`. -/
 theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
@@ -645,7 +645,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
           cases hm <;> first | (simp at hfnM; done) | skip
           case malloc_null =>
             exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
-              hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+              hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
           case malloc_ok =>
             rename_i n'' hsz'' base hpos'' hba bid hdisj'' halloc
             injection hargsM with hvM _
@@ -663,7 +663,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
             refine ⟨.ptr bid 0 ⟨0, n'', Nat.zero_le _⟩, .ptr bid 0 0 n'',
               Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base, []⟩)
                 (Heaplet.ofBytesOnly bid 0 ((List.range n'').map fun _ => .undef)),
-              m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
+              m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo, rfl⟩
             refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base, []⟩,
               Heaplet.ofBytesOnly bid 0 ((List.range n'').map fun _ => .undef), hcAB, rfl,
               ⟨⟨n'', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
@@ -705,7 +705,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
         cases ha <;> first | (simp at hfn; done) | (simp at hargs; done) | skip
         case realloc_oom =>
           refine ⟨.null, .null, Heaplet.op (Heaplet.ofAllocBlk b .libcHeap bm) (Heaplet.ofBytesOnly b 0 raw),
-            m, os, rfl, rfl, Or.inl ⟨rfl, ?_⟩, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+            m, os, rfl, rfl, Or.inl ⟨rfl, ?_⟩, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
           exact ⟨Heaplet.ofAllocBlk b .libcHeap bm, Heaplet.ofBytesOnly b 0 raw, hc12, rfl,
             ⟨bm, hbmSz, hbmRw, hbmRo, hbmAl, hbmHeap, rfl⟩, ⟨by omega, raw, ⟨hrLen, hrMatch⟩, rfl⟩⟩
         case realloc_ok =>
@@ -737,7 +737,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
           refine ⟨.ptr bid 0 ⟨0, n', Nat.zero_le _⟩, .ptr bid 0 0 n',
             Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩) (Heaplet.ofBytesOnly bid 0 newRaw),
             m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew,
-            hsdAlloc.trans hsdDrop, hnextLe, fun b0 rbs hro => hpresRoAlloc b0 rbs (hpresRoDrop b0 rbs hro)⟩
+            hsdAlloc.trans hsdDrop, hnextLe, fun b0 rbs hro => hpresRoAlloc b0 rbs (hpresRoDrop b0 rbs hro), rfl⟩
           refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩, Heaplet.ofBytesOnly bid 0 newRaw, hcAB, rfl,
             ⟨⟨n', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
             ⟨by omega, newRaw, ⟨by simp [newRaw, holdLen]; omega, fun i hi => ?_⟩, rfl⟩⟩
@@ -881,7 +881,7 @@ theorem extValid_memcpy
         subst hsrNil hdrNil
         refine ⟨.ptr bd od sd, .ptr bd od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.op (Heaplet.ofBytesOnly bd od.toInt.toNat []) (Heaplet.ofBytesOnly bs os_.toInt.toNat [])),
-          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hcMS, rfl, hMetaP, Heaplet.ofBytesOnly bd od.toInt.toNat [], Heaplet.ofBytesOnly bs os_.toInt.toNat [], hcDS, rfl,
           ⟨hdoff, [], ⟨hsrLen, hsrMatch⟩, rfl⟩, ⟨hsoff, [], ⟨hsrLen, hsrMatch⟩, rfl⟩⟩
@@ -931,7 +931,7 @@ theorem extValid_memcpy
         have hnbEq : m'.nextBlock = m.nextBlock := Heaplet.writeBytes_nextBlock hwrDst
         refine ⟨.ptr bd od sd, .ptr bd od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.op (Heaplet.ofBytesOnly bd od.toInt.toNat srcRaw) (Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw)),
-          m', os, rfl, rfl, ?_, hc_MnewS_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo⟩
+          m', os, rfl, rfl, ?_, hc_MnewS_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hc_M_newS, rfl, hMetaP, Heaplet.ofBytesOnly bd od.toInt.toNat srcRaw, Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw, hc_newDS, rfl,
           ⟨hdoff, srcRaw, ⟨hsrLen, hsrMatch⟩, rfl⟩, ⟨hsoff, srcRaw, ⟨hsrLen, hsrMatch⟩, rfl⟩⟩
@@ -1181,7 +1181,7 @@ theorem extValid_memmove
           simp [spliceOptBytes]
         refine ⟨.ptr b od sd, .ptr b od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.ofBytesOnly b baseOff.toNat fullRaw),
-          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hcMS, rfl, hMetaP, hbase0, fullRaw, by rw [hsp]; exact ⟨hfLen, hfMatch⟩, rfl⟩
       case memmove_ok =>
@@ -1259,7 +1259,7 @@ theorem extValid_memmove
               exact hfMatch (dRel + n + (i - (dRel + n))) (by omega)
         refine ⟨.ptr b od sd, .ptr b od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.ofBytesOnly b baseOff.toNat updatedRaw),
-          m', os, rfl, rfl, ?_, hc_Mupd_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo⟩
+          m', os, rfl, rfl, ?_, hc_Mupd_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hc_M_upd, rfl, hMetaP, hbase0, updatedRaw, hMatchUpd, rfl⟩
 
@@ -1340,7 +1340,7 @@ theorem extValid_memset
         subst hdrNil
         refine ⟨.ptr bd od sd, .ptr bd od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.ofBytesOnly bd od.toInt.toNat []),
-          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          m, os, rfl, rfl, ?_, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hcMD, rfl, hMetaP, hdoff, [], ⟨by simp [hlen0], fun i hi => by simp [hlen0] at hi⟩, rfl⟩
       case memset_ok =>
@@ -1375,7 +1375,7 @@ theorem extValid_memset
         have hnbEq : m'.nextBlock = m.nextBlock := Heaplet.writeBytes_nextBlock hwr
         refine ⟨.ptr bd od sd, .ptr bd od.toInt sd.lo sd.hi,
           Heaplet.op hMeta (Heaplet.ofBytesOnly bd od.toInt.toNat newRaw),
-          m', os, rfl, rfl, ?_, hc_Mnew_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo⟩
+          m', os, rfl, rfl, ?_, hc_Mnew_F, hholdsOut, hsdEq, by rw [hnbEq]; exact Nat.le_refl _, hpresRo, rfl⟩
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hc_M_new, rfl, hMetaP, hdoff, newRaw, ?_, rfl⟩
         rw [hbvcEq]
@@ -1569,7 +1569,7 @@ theorem extValid_strlen
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : str.length < 2 ^ 64)]
         exact ⟨.int .u64 (BitVec.ofNat 64 str.length), .int .u64 str.length, h, m, os, rfl, htoU64,
           ⟨Heaplet.empty, h, Heaplet.compat_emp_left h, (Heaplet.op_emp_left h).symm, ⟨rfl, rfl⟩, hPBody⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
 
 /-- Soundness of C11 `strcmp(s1, s2)`. -/
 theorem extValid_strcmp
@@ -1651,7 +1651,7 @@ theorem extValid_strcmp
           ⟨Heaplet.empty, h, Heaplet.compat_emp_left h, (Heaplet.op_emp_left h).symm,
             ⟨⟨ret'.toInt, rfl, hloR, hhiR, by rw [← hcmp]; exact hsame'.1, by rw [← hcmp]; exact hsame'.2⟩, rfl⟩,
             hPBody⟩,
-          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
+          hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro, rfl⟩
 
 /-! ## Transfer to the Executable Model `Libc.call` -/
 

@@ -10,11 +10,16 @@ import Curl.IrisProof.Strdup
 import Curl.IrisProof.Bufref
 import Curl.IrisProof.Strcase
 import Curl.IrisProof.Llist
+import Curl.IrisProof.Nonblock
+import Curl.IrisProof.Wait
+import Curl.IrisProof.Strequal
+import Curl.IrisProof.Slist
+import Curl.IrisProof.Strparse
 
 /-!
 # Whole-program Iris proofs for `Curl` (`Curl.IrisProof`)
 
-Exports all 66 verified functions (65 `curl` / `libcurl` functions across 10 `curl-core` TUs +
+Exports all 100 verified functions (99 `curl` / `libcurl` functions across 15 `curl-core` TUs +
 1 musl function `explicit_bzero`) on the Iris-based logic (`Logic.Auto`) and assembles
 `Curl.IrisProof.safety : Spec.ContractSafety` directly through `Logic.contractSafety_of_proved`
 (with `Curl.IrisProof.safety_nonvacuous` witnessing that all hypotheses are inhabited on

@@ -349,6 +349,14 @@ def GlobalInitOk (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : Prop :=
     ∀ i (hi : i < bs.length),
       GlobalObjOk prog globals m (gs[i]'(hlen ▸ hi)) (bs[i]'hi) (decide (prog.globals.length ≤ i))
 
+/-- C17 §7.5p3: `errno` is a dedicated live 4-byte writable `int` object initialized to 0 at startup. -/
+def ErrnoInitOk (globals : GlobalAddrEnv) (m : Mem) (os : OSState) : Prop :=
+  (∀ (sym : SymRef) (b : BlockId) (ty : CTy), globals[sym]? = some (b, ty) → b ≠ os.errnoBlk) ∧
+  ∃ blk, m.blocks os.errnoBlk = some blk ∧
+    blk.domain = .global ∧ blk.perm = .rw ∧ blk.roRanges = [] ∧
+    blk.size = 4 ∧ blk.align = 4 ∧ blk.baseAddr % 4 = 0 ∧
+    ∀ i, i < 4 → blk.bytes i = .byte 0
+
 end Eval
 
 /-- Allocate address-taken stack locals at valid aligned disjoint base addresses. -/

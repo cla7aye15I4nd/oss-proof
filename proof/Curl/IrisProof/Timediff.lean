@@ -24,11 +24,13 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF]
 
 local bi (IProp GF)
 
-/-- Owned `struct timeval` at pointer `tvPtr` with fields `tv_sec` and `tv_usec`. -/
+/-- Owned `struct timeval` at pointer `tvPtr` with fields `tv_sec` and `tv_usec`.
+Uses `c99BlkSizeGe` so it works identically for stack-allocated, heap-allocated, and
+caller-borrowed `struct timeval` instances. -/
 def timevalStruct (tags : TypeEnv) (tvPtr : AbsVal) (sec? usec? : Option Int) : IProp GF :=
   iprop(∃ (b : Nat) (off : Int) (lo hi : Nat),
     ⌜tvPtr = .ptr b off lo hi ∧ 0 ≤ off ∧ lo ≤ off.toNat ∧ off.toNat + 16 ≤ hi⌝ ∗
-    lift (c99LivePtr (.ptr b off lo hi)) ∗
+    lift (c99BlkSizeGe b hi) ∗
     fieldPt tags b off lo hi "timeval" "tv_sec" (.int .i64)
       (match sec? with | none => none | some s => some (.int .i64 s)) ∗
     fieldPt tags b off lo hi "timeval" "tv_usec" (.int .i64)

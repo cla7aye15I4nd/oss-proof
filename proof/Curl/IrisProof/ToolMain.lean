@@ -213,7 +213,7 @@ theorem main_holds (prog : Program) (ext : ExtFn)
         (entrySpec prog Curl.Code.mainContract 63 (fun _ _ _ => True)) := by
   wp_start
   obtain ⟨a0, a1, rfl, ha0, ha1⟩ := argsOk_two hargs rfl rfl
-  iintro ⟨Hf, Hg, Hpre⟩
+  iintro ⟨Hf, Hg, _Herrno, Hpre⟩
   icases split_stderr_globals hStderrGlob hToolStderrGlob $$ Hg with ⟨⟨%fp, %hfp, Hstd, Htool⟩, -⟩
   wp_straight
   -- 1. `tool_init_stderr();`

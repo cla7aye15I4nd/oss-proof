@@ -93,6 +93,97 @@ theorem CallableFn.params_length {prog : Program} {sym : SymRef} {rty : CTy} {pt
     fn.params.length = ptys.length := by
   have := congrArg List.length h.2.2.2.2.1; simpa using this
 
+theorem CallableFn.localsFit {prog : Program} {sym : SymRef} {rty : CTy} {ptys : List CTy}
+    {va : Bool} {fn : FnDef} (h : CallableFn prog sym rty ptys va fn) :
+    Logic.Soundness.localsFit prog.tags fn.locals :=
+  Logic.Soundness.localsFit_of_none_taken h.2.2.1
+
+@[c_vc] theorem evalIntBin_i32_sub {a b : Int}
+    (ha1 : -2147483648 ≤ a) (ha2 : a ≤ 2147483647)
+    (hb1 : -2147483648 ≤ b) (hb2 : b ≤ 2147483647)
+    (hs1 : -2147483648 ≤ a - b) (hs2 : a - b ≤ 2147483647) :
+    Interface.PureEval.evalIntBin .sub (.int .i32 a) (.int .i32 b) = some (.int .i32 (a - b)) := by
+  have hua : IntKind.usualArith .i32 .i32 = .i32 := rfl
+  simp only [Interface.PureEval.evalIntBin, Interface.PureEval.asInt?, bind, Option.bind,
+    hua, Interface.normInt_i32_of_bounds ha1 ha2,
+    Interface.normInt_i32_of_bounds hb1 hb2]
+  exact Interface.ofIntExact_i32_of_bounds hs1 hs2
+
+@[c_vc] theorem evalIntBin_i64_sub {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807)
+    (hs1 : -9223372036854775808 ≤ a - b) (hs2 : a - b ≤ 9223372036854775807) :
+    Interface.PureEval.evalIntBin .sub (.int .i64 a) (.int .i64 b) = some (.int .i64 (a - b)) := by
+  have hua : IntKind.usualArith .i64 .i64 = .i64 := rfl
+  simp only [Interface.PureEval.evalIntBin, Interface.PureEval.asInt?, bind, Option.bind,
+    hua, Interface.normInt_i64_of_bounds ha1 ha2, Interface.normInt_i64_of_bounds hb1 hb2]
+  exact Interface.ofIntExact_i64_of_bounds hs1 hs2
+
+@[simp] theorem stackLocalsHeap_nil (tags : TypeEnv) :
+    Logic.Soundness.stackLocalsHeap tags [] [] = fun h => h = Heaplet.empty := rfl
+
+@[simp] theorem stackLocalsHeap_cons_false (tags : TypeEnv) (d : LocalDecl) (ds : List LocalDecl)
+    (bs : List BlockId) (h : d.isAddressTaken = false) :
+    Logic.Soundness.stackLocalsHeap tags (d :: ds) bs = Logic.Soundness.stackLocalsHeap tags ds bs := by
+  simp [Logic.Soundness.stackLocalsHeap, h]
+
+@[simp] theorem stackLocalsHeap_cons_true (tags : TypeEnv) (d : LocalDecl) (ds : List LocalDecl)
+    (b : BlockId) (bs : List BlockId) (h : d.isAddressTaken = true) :
+    Logic.Soundness.stackLocalsHeap tags (d :: ds) (b :: bs) =
+      @Logic.Interface.IProp.sep Heaplet _
+        (@Logic.Interface.IProp.sep Heaplet _
+          (@Logic.Interface.IProp.sep Heaplet _
+            (c99BlockOwned b .stack (max 1 (sizeofTy tags d.ty)))
+            (c99BlockAligned b (max 1 (alignofTy tags d.ty))))
+          (c99ByteSlice b 0 (List.replicate (max 1 (sizeofTy tags d.ty)) none)))
+        (Logic.Soundness.stackLocalsHeap tags ds bs) := by
+  simp [Logic.Soundness.stackLocalsHeap, h]
+
+@[simp] theorem updateAddrs_nil (tags : TypeEnv) (env : Interface.AbsEnv) :
+    Logic.Soundness.updateAddrs tags [] [] env = env := rfl
+
+@[simp] theorem updateAddrs_cons_false (tags : TypeEnv) (d : LocalDecl) (ds : List LocalDecl)
+    (bs : List BlockId) (env : Interface.AbsEnv) (h : d.isAddressTaken = false) :
+    Logic.Soundness.updateAddrs tags (d :: ds) bs env = Logic.Soundness.updateAddrs tags ds bs env := by
+  simp [Logic.Soundness.updateAddrs, h]
+
+@[simp] theorem updateAddrs_cons_true (tags : TypeEnv) (d : LocalDecl) (ds : List LocalDecl)
+    (b : BlockId) (bs : List BlockId) (env : Interface.AbsEnv) (h : d.isAddressTaken = true) :
+    Logic.Soundness.updateAddrs tags (d :: ds) (b :: bs) env =
+      Logic.Soundness.updateAddrs tags ds bs (env.updateAddr d.name b (max 1 (sizeofTy tags d.ty))) := by
+  simp [Logic.Soundness.updateAddrs, h]
+
+@[c_vc] theorem absEnv_updateAddr_addrs (env : Interface.AbsEnv) (x y : String) (b sz : Nat) :
+    (env.updateAddr x b sz).addrs y = if y == x then some (b, sz) else env.addrs y := rfl
+
+@[c_vc] theorem absEnv_updateAddr_vals (env : Interface.AbsEnv) (x y : String) (b sz : Nat) :
+    (env.updateAddr x b sz).vals y = env.vals y := rfl
+
+@[c_vc] theorem absEnv_update_addrs (env : Interface.AbsEnv) (x y : String) (v : AbsVal) :
+    (env.update x v).addrs y = env.addrs y := rfl
+
+@[c_vc] theorem absEnv_clearVals_addrs (env : Interface.AbsEnv) (ns : List String) (y : String) :
+    (env.clearVals ns).addrs y = env.addrs y := rfl
+
+@[c_vc] theorem absEnv_restoreScope_addrs (outer inner : Interface.AbsEnv) (ns : List String) (y : String) :
+    (outer.restoreScope inner ns).addrs y = outer.addrs y := rfl
+
+theorem lift_stackLocal_single {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF]
+    {b sz al : Nat} :
+    lift (GF := GF)
+      (@Logic.Interface.IProp.sep Heaplet _
+        (@Logic.Interface.IProp.sep Heaplet _
+          (@Logic.Interface.IProp.sep Heaplet _ (c99BlockOwned b .stack sz) (c99BlockAligned b al))
+          (c99ByteSlice b 0 (List.replicate sz none)))
+        (fun h => h = Heaplet.empty))
+    ⊢ lift (c99BlockOwned b .stack sz) ∗ lift (c99BlockAligned b al) ∗
+      lift (c99ByteSlice b 0 (List.replicate sz none)) := by
+  iintro H
+  icases (lift_sep _ _).mp $$ H with ⟨H1, _⟩
+  icases (lift_sep _ _).mp $$ H1 with ⟨H2, Hbs⟩
+  icases (lift_sep _ _).mp $$ H2 with ⟨Ho, Ha⟩
+  iframe
+
 @[c_vc] theorem asInt?_int (k : IntKind) (v : Int) :
     Interface.PureEval.asInt? (.int k v) = some (k, v) := rfl
 
@@ -141,6 +232,38 @@ theorem ite_of_pos {c : Prop} [Decidable c] {α : Sort u} {t e : α} (h : c) :
 
 theorem ite_of_neg {c : Prop} [Decidable c] {α : Sort u} {t e : α} (h : ¬c) :
     (if c then t else e) = e := by simp [h]
+
+theorem castLocal_of_lookup {tysL : List (String × CTy)} {name : String} {ty : CTy} {v : AbsVal}
+    (hl : tysL.lookup name = some ty) :
+    Interface.castLocal tysL name v = Interface.PureEval.evalCast ty v := by
+  simp [Interface.castLocal, hl]
+
+theorem absEnv_update_vals_eq (e : AbsEnv) (x : String) (v : AbsVal) :
+    (e.update x v).vals x = some v := by
+  simp [Logic.Interface.absEnv_update_vals]
+
+theorem absEnv_update_vals_ne (e : AbsEnv) (y x : String) (v : AbsVal) (h : (x == y) = false) :
+    (e.update y v).vals x = e.vals x := by
+  rw [Logic.Interface.absEnv_update_vals, ite_of_neg (beq_eq_false_iff_ne.mp h)]
+
+theorem absEnv_clearVals_vals_ne (e : AbsEnv) (names : List String) (x : String)
+    (h : names.contains x = false) :
+    (e.clearVals names).vals x = e.vals x := by
+  simp only [Logic.Interface.absEnv_clearVals_vals, h, Bool.false_eq_true, ↓reduceIte]
+
+theorem absEnv_restoreScope_vals_in (outer inner : AbsEnv) (names : List String) (x : String)
+    (h : names.contains x = true) :
+    (AbsEnv.restoreScope outer inner names).vals x = outer.vals x := by
+  simp only [Logic.Interface.absEnv_restoreScope_vals, h, ↓reduceIte]
+
+theorem absEnv_restoreScope_vals_out (outer inner : AbsEnv) (names : List String) (x : String)
+    (h : names.contains x = false) :
+    (AbsEnv.restoreScope outer inner names).vals x = inner.vals x := by
+  simp only [Logic.Interface.absEnv_restoreScope_vals, h, Bool.false_eq_true, ↓reduceIte]
+
+theorem envOfList_vals_of_lookup (ps : List (String × AbsVal)) (x : String) (v : AbsVal)
+    (hl : ps.lookup x = some v) :
+    (envOfList ps).vals x = some v := hl
 
 /-- Currying helper used by `wp_cut` / `return` frame unpacking. -/
 theorem sep_wand_curry {P Q R : IProp GF} :
@@ -630,6 +753,16 @@ theorem evalA_null_ne_null {l r : Expr} {ty : CTy} :
     ⊢ evalA prog env (.binary .ne l r ty) (.int .i32 0) :=
   evalA_ptrCmp_null_null (Or.inr rfl)
 
+theorem evalA_logNot_true {e : Expr} {ty : CTy} {v : AbsVal}
+    (ht : Interface.PureEval.isTruthy v = some true) :
+    evalA (GF := GF) prog env e v ⊢ evalA prog env (.unary .logNot e ty) (.int .i32 0) :=
+  evalA_logNot ht
+
+theorem evalA_logNot_false {e : Expr} {ty : CTy} {v : AbsVal}
+    (ht : Interface.PureEval.isTruthy v = some false) :
+    evalA (GF := GF) prog env e v ⊢ evalA prog env (.unary .logNot e ty) (.int .i32 1) :=
+  evalA_logNot ht
+
 theorem wpA_load_i8_slice_eq {dst : String} {addr : Expr} {ty : CTy}
     {b : Nat} {baseOff off : Int} {rel lo hi : Nat} {fullBs : List (Option UInt8)}
     {byte : UInt8} {v' : AbsVal}
@@ -662,6 +795,115 @@ theorem wpA_load_u8_slice_eq {dst : String} {addr : Expr} {ty : CTy}
   subst hrel
   exact wpA_load_u8_in_slice hty hbase hlo hhi hbyte hc
 
+theorem evalA_fieldAddr_eq {base : Expr} {tag fld : String} {fl : FieldLayout}
+    {b : Nat} {off : Int} {lo hi newOff newHi : Nat}
+    (hfl : Core.fieldLayout? prog.tags tag fld = some fl)
+    (hbf : fl.bitOffset? = none)
+    (hszPos : 0 < Core.sizeofTy prog.tags fl.ty)
+    (hnotFlex : Semantics.Eval.isFlexField prog.tags tag fld fl off.toNat hi = false)
+    (hnotUnion : (Core.lookupRecord? prog.tags tag).map (·.isUnion) ≠ some true)
+    (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat + fl.offset)
+    (hhi : off.toNat + fl.offset + Core.sizeofTy prog.tags fl.ty ≤ hi)
+    (hnewOff : newOff = off.toNat + fl.offset)
+    (hnewHi : newHi = off.toNat + fl.offset + Core.sizeofTy prog.tags fl.ty) :
+    iprop(evalA prog env base (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi))
+    ⊢ evalA prog env (.fieldAddr base tag fld) (.ptr b (newOff : Int) newOff newHi) := by
+  subst hnewOff; subst hnewHi
+  exact evalA_fieldAddr hfl hbf hszPos hnotFlex hnotUnion hoff hlo hhi
+
+theorem wpA_load_ptr_eval {dst : String} {addr : Expr} {ty pty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {v v' : AbsVal}
+    (hty : ty.unqual = pty.unqual) (hlo : lo ≤ off.toNat)
+    (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hc : castLocal tysL dst v = some v') :
+    iprop(((evalA prog env addr (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi)) ∧
+        lift (c99PointsTo prog.tags b off pty (some v))) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
+  iintro H
+  iapply wpA_load hc (b := b) (off := off) (v := v)
+  isplit
+  · isplit
+    · iapply addrA_ptr hlo hhi
+      isplit
+      · icases H with ⟨⟨⟨Ha, -⟩, -⟩, -⟩; iexact Ha
+      · icases H with ⟨⟨⟨-, Hl⟩, -⟩, -⟩; iexact Hl
+    · icases H with ⟨⟨-, Hp⟩, -⟩
+      iapply reads_mono (fun _ => readsTyped_unqual hty)
+      iapply reads_pointsTo $$ Hp
+  · icases H with ⟨-, Hk⟩; iexact Hk
+
+theorem wpA_store_ptr_eval {addr val : Expr} {ty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true)
+    (hlo : lo ≤ off.toNat) (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi) :
+    iprop((evalA prog env addr (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi)) ∧
+      (lift (c99PointsTo prog.tags b off ty old?) ∗
+        ▷ (lift (c99PointsTo prog.tags b off ty (some v')) -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
+  iintro H
+  iapply wpA_store hcast hnf hnc (b := b) (off := off) (old? := old?) (v := v)
+  isplit
+  · isplit
+    · iapply addrA_ptr hlo hhi
+      isplit
+      · icases H with ⟨⟨Ha, -⟩, -⟩; iexact Ha
+      · icases H with ⟨⟨-, Hl⟩, -⟩; iexact Hl
+    · iapply evalA_pure hval
+  · icases H with ⟨-, Hk⟩; iexact Hk
+
+/-- `dst = *addr` backed by `c99BlkSizeGe b sz` (with `hi ≤ sz`), compatible with `c99BlockOwned`. -/
+theorem wpA_load_ptr_blkSize {dst : String} {addr : Expr} {ty pty : CTy}
+    {b : Nat} {off : Int} {lo hi sz : Nat} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hty : ty.unqual = pty.unqual) (hlo : lo ≤ off.toNat)
+    (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi) (hhiSz : hi ≤ sz)
+    (hc : castLocal tysL dst v = some v') :
+    iprop((lift (c99BlkSizeGe b sz) ∗ lift (c99PointsTo prog.tags b off pty (some v))) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst addr ty) k tysL env blks Q := by
+  iintro H
+  iapply wpA_load_ptr_live haddr hty hlo hhi hc
+  isplit
+  · isplit
+    · icases H with ⟨⟨Hge, Hp⟩, -⟩
+      iapply reads_mono (φ := LiveAt (prog := prog) b sz)
+        (fun _ ⟨blk, hblk, h⟩ => ⟨blk, hblk, by omega⟩)
+      iapply reads_live_of_pointsTo_blkSizeGe
+      isplitr [Hge]; · iexact Hp
+      iexact Hge
+    · icases H with ⟨⟨-, Hp⟩, -⟩; iexact Hp
+  · icases H with ⟨-, H⟩; iexact H
+
+/-- `*addr = val` backed by `c99BlkSizeGe b sz` (with `hi ≤ sz`), compatible with `c99BlockOwned`. -/
+theorem wpA_store_ptr_blkSize {addr val : Expr} {ty : CTy}
+    {b : Nat} {off : Int} {lo hi sz : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (haddr : Interface.PureEval.evalExpr env addr = some (.ptr b off lo hi))
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hnc : !ty.isConst = true)
+    (hlo : lo ≤ off.toNat) (hhi : off.toNat + sizeofTy prog.tags ty.unqual ≤ hi)
+    (hhiSz : hi ≤ sz) :
+    iprop(lift (c99BlkSizeGe b sz) ∗
+      lift (c99PointsTo prog.tags b off ty old?) ∗
+      ▷ (lift (c99BlkSizeGe b sz) -∗ lift (c99PointsTo prog.tags b off ty (some v')) -∗
+        wpA prog ext K c .skip k tysL env blks Q))
+    ⊢ wpA prog ext K c (.store addr ty val) k tysL env blks Q := by
+  iintro ⟨Hge, Hp, Hk⟩
+  iapply wpA_store_ptr_live haddr hval hcast hnf hnc hlo hhi
+  isplit
+  · iapply reads_mono (φ := LiveAt (prog := prog) b sz)
+      (fun _ ⟨blk, hblk, h⟩ => ⟨blk, hblk, by omega⟩)
+    iapply reads_live_of_pointsTo_blkSizeGe
+    isplitr [Hge]; · iexact Hp
+    iexact Hge
+  · isplitl [Hp]; · iexact Hp
+    iintro !> Hp'
+    iapply Hk $$ Hge Hp'
+
 /-- A call whose callee and arguments do not read memory. -/
 theorem wpA_call_pure {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
     {rty : CTy} {ptys : List CTy} {va : Bool} {fn : FnDef} {argVals : List AbsVal}
@@ -669,7 +911,7 @@ theorem wpA_call_pure {dst? : Option String} {callee : Expr} {args : List Expr} 
     (hcal : Interface.PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
     (hargsE : Interface.PureEval.evalExprList env args = some argVals)
     (hfind : prog.findFn? sym = some fn)
-    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hfit : localsFit prog.tags fn.locals)
     (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
     (hargs : ArgsOk fn argVals)
     (hvoid : fn.retTy.isVoid = true → dst? = none) :
@@ -678,7 +920,7 @@ theorem wpA_call_pure {dst? : Option String} {callee : Expr} {args : List Expr} 
         (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q)))
     ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
   iintro H
-  iapply wpA_call S hfind hna hsig hargs hvoid
+  iapply wpA_call S hfind hfit hsig hargs hvoid
   isplit
   · isplit
     · iapply evalA_pure hcal
@@ -692,7 +934,7 @@ theorem wpA_call_spec {dst? : Option String} {callee : Expr} {args : List Expr} 
     (hcal : Interface.PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
     (hargsE : Interface.PureEval.evalExprList env args = some argVals)
     (hfind : prog.findFn? sym = some fn)
-    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hfit : localsFit prog.tags fn.locals)
     (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
     (hargs : ArgsOk fn argVals)
     (hvoid : fn.retTy.isVoid = true → dst? = none) :
@@ -701,7 +943,7 @@ theorem wpA_call_spec {dst? : Option String} {callee : Expr} {args : List Expr} 
         (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q)))
     ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
   iintro ⟨Hf, H⟩
-  iapply wpA_call_pure S hcal hargsE hfind hna hsig hargs hvoid
+  iapply wpA_call_pure S hcal hargsE hfind hfit hsig hargs hvoid
   isplitl [Hf]
   · iexact Hf
   · iintro !>
@@ -709,14 +951,14 @@ theorem wpA_call_spec {dst? : Option String} {callee : Expr} {args : List Expr} 
     · iapply Hfn
     · iexact H
 
-/-- Call of a proved function with arbitrary `evalListA` argument evaluation (e.g. string literals
-or byte-offset pointer arithmetic). -/
+/-- Call of a proved function with arbitrary `evalListA` argument evaluation (e.g. string literals,
+`&local`, or byte-offset pointer arithmetic). -/
 theorem wpA_call_spec_eval {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
     {rty : CTy} {ptys : List CTy} {va : Bool} {fn : FnDef} {argVals : List AbsVal}
     {S : FnSpec GF} (Hfn : ⊢ fnHolds prog ext fn S)
     (hcal : Interface.PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
     (hfind : prog.findFn? sym = some fn)
-    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hfit : localsFit prog.tags fn.locals)
     (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
     (hargs : ArgsOk fn argVals)
     (hvoid : fn.retTy.isVoid = true → dst? = none) :
@@ -726,7 +968,7 @@ theorem wpA_call_spec_eval {dst? : Option String} {callee : Expr} {args : List E
           (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q))))
     ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
   iintro H
-  iapply wpA_call S hfind hna hsig hargs hvoid
+  iapply wpA_call S hfind hfit hsig hargs hvoid
   isplit
   · isplit
     · iapply evalA_pure hcal
@@ -745,7 +987,7 @@ theorem wpA_call_hyp_eval {dst? : Option String} {callee : Expr} {args : List Ex
     {S : FnSpec GF}
     (hcal : Interface.PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)))
     (hfind : prog.findFn? sym = some fn)
-    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hfit : localsFit prog.tags fn.locals)
     (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
     (hargs : ArgsOk fn argVals)
     (hvoid : fn.retTy.isVoid = true → dst? = none) :
@@ -755,7 +997,7 @@ theorem wpA_call_hyp_eval {dst? : Option String} {callee : Expr} {args : List Ex
           (stackFuel 1 -∗ wpA prog ext K c .skip k tysL env' blks Q))))
     ⊢ wpA prog ext K c (.call dst? callee args) k tysL env blks Q := by
   iintro H
-  iapply wpA_call S hfind hna hsig hargs hvoid
+  iapply wpA_call S hfind hfit hsig hargs hvoid
   isplit
   · isplit
     · iapply evalA_pure hcal
@@ -767,6 +1009,11 @@ end
 /-- Lookup in an environment built from a list. -/
 theorem envOfList_vals (l : List (String × AbsVal)) (x : String) :
     (envOfList l).vals x = l.lookup x := rfl
+
+theorem bindRet_some_of_cast (tysL : List (String × CTy)) (env : AbsEnv) (x : String)
+    (v v' : AbsVal) (h : castLocal tysL x v = some v') :
+    bindRet tysL env (some x) v = some (env.update x v') := by
+  simp [bindRet, h]
 
 /-- Every value of the list is unchanged by the cast to the type it is paired with. -/
 def CastsOk : List (CTy × AbsVal) → Prop
@@ -826,6 +1073,16 @@ private def isArithProp (e : Expr) : Bool :=
   | some ``LT.lt | some ``LE.le | some ``GT.gt | some ``GE.ge => true
   | _ => false
 
+/-- Collect `u8ToI8 c` (`true`) and `UInt8.toNat c` (`false`) subexpressions in `e`. -/
+private partial def collectU8Bounds (e : Expr) (acc : Array (Bool × Expr)) : Array (Bool × Expr) :=
+  let acc :=
+    if e.isAppOfArity ``Logic.Interface.u8ToI8 1 then acc.push (true, e.appArg!)
+    else if e.isAppOfArity ``UInt8.toNat 1 then acc.push (false, e.appArg!)
+    else acc
+  match e with
+  | .app f a => collectU8Bounds a (collectU8Bounds f acc)
+  | _ => acc
+
 /-- Fast discharger for `evalTo` / `tryEvalAssert`: handles `Bool` and `String` goals directly,
 uses `assumption` on all propositions, and only invokes `omega` on `Int`/`Nat` arithmetic goals. -/
 private def evalDisch : TacticM Unit := withMainContext do
@@ -842,15 +1099,198 @@ private def evalDisch : TacticM Unit := withMainContext do
     if inner.isAppOfArity ``Eq 3 && (inner.getArg! 0).isConstOf ``String then
       evalTactic (← `(tactic| decide)); return
   if isArithProp ty then
-    evalTactic (← `(tactic| first | assumption | omega))
+    try evalTactic (← `(tactic| first | assumption | omega))
+    catch _ =>
+      let bnds := collectU8Bounds ty #[]
+      if bnds.isEmpty then throwError "wp_eval_disch: omega failed"
+      for (isI8, c) in bnds do
+        let cStx ← Lean.Elab.Term.exprToSyntax c
+        if isI8 then
+          evalTactic (← `(tactic| have _ := Logic.Interface.u8ToI8_bounds $cStx))
+        else
+          evalTactic (← `(tactic| have _ := UInt8.toBitVec $cStx |>.isLt))
+      evalTactic (← `(tactic| omega))
   else
     evalTactic (← `(tactic| assumption))
 
 elab "wp_eval_disch" : tactic => evalDisch
 
-/-- Build the `simp` context for `evalTo` / `tryEvalAssert`, adding `Logic.envFrameExcept_vals h`
-for every `h : Logic.envFrameExcept …` in the local context so unmodified variable lookups rewrite
-without free metavariables. -/
+/-- Extract a literal `String` from an expression, if it is one. -/
+private def extractStrLit? (e : Expr) : Option String :=
+  match e.consumeMData with
+  | .lit (.strVal s) => some s
+  | _ => none
+
+/-- Extract a concrete `List Expr` from a `List.cons`/`List.nil` expression (handling `List.take`). -/
+private partial def extractExprList? (e : Expr) : MetaM (Option (List Expr)) := do
+  let e ← whnfR e
+  if e.isAppOfArity ``List.nil 1 then return some []
+  if e.isAppOfArity ``List.cons 3 then
+    let some rest ← extractExprList? (e.getArg! 2) | return none
+    return some (e.getArg! 1 :: rest)
+  if e.isAppOfArity ``List.take 3 then
+    let some n := (← whnfR (e.getArg! 1)).nat? | return none
+    let some xs ← extractExprList? (e.getArg! 2) | return none
+    return some (xs.take n)
+  return none
+
+/-- Extract a concrete `List String` from an expression (unfolding reducible `abbrev`s and
+`List.map` over concrete lists such as `locs.map (·.name)` in `restoreScope` / `clearVals`). -/
+private partial def extractStrList? (e : Expr) : MetaM (Option (List String)) := do
+  let e ← whnfR e
+  if e.isAppOfArity ``List.nil 1 then return some []
+  if e.isAppOfArity ``List.cons 3 then
+    let some s := extractStrLit? (e.getArg! 1) | return none
+    let some rest ← extractStrList? (e.getArg! 2) | return none
+    return some (s :: rest)
+  if e.isAppOfArity ``List.map 4 then
+    let f := e.getArg! 2
+    let some xs ← extractExprList? (e.getArg! 3) | return none
+    let mut out : List String := []
+    for x in xs do
+      let v ← whnf (mkApp f x)
+      let some s := extractStrLit? v | return none
+      out := out ++ [s]
+    return some out
+  return none
+
+/-- Look up a literal string key `target` in a concrete association list `List (String × α)`
+(including `List.zipWith Prod.mk keys vals`) in pure MetaM; returns `some val` only when every
+preceding key is a concrete string literal `≠ target` (so `List.lookup target ps = some val` holds
+by `rfl`). -/
+private partial def lookupAssocInMeta? (ps : Expr) (target : String) : MetaM (Option Expr) := do
+  let ps ← whnfR ps
+  if ps.isAppOfArity ``List.nil 1 then return none
+  if ps.isAppOfArity ``List.cons 3 then
+    let pair ← whnfR (ps.getArg! 1)
+    if pair.isAppOfArity ``Prod.mk 4 then
+      let some k := extractStrLit? (pair.getArg! 2) | return none
+      if k == target then return some (pair.getArg! 3)
+      return ← lookupAssocInMeta? (ps.getArg! 2) target
+    return none
+  if ps.isAppOfArity ``List.zipWith 6 then
+    let f := (ps.getArg! 3).consumeMData
+    if f.isAppOf ``Prod.mk || f.isConstOf ``Prod.mk then
+      let some ks ← extractStrList? (ps.getArg! 4) | return none
+      let some vs ← extractExprList? (ps.getArg! 5) | return none
+      for (k, v) in ks.zip vs do
+        if k == target then return some v
+    return none
+  return none
+
+/-- Collect all literal variable names appearing in `Core.Expr.var` inside `e`. Returns `none` if
+any `Core.Expr.var` has a non-literal name. -/
+private partial def collectCoreExprVars? (e : Expr) (acc : Array String) : Option (Array String) :=
+  let e := e.consumeMData
+  if e.isAppOfArity ``Core.Expr.var 2 then
+    match extractStrLit? (e.getArg! 0) with
+    | some s => some (if acc.contains s then acc else acc.push s)
+    | none => none
+  else
+    match e with
+    | .app f a => (collectCoreExprVars? f acc).bind (collectCoreExprVars? a)
+    | _ => some acc
+
+/-- Resolve `env.vals xStr` directly in pure MetaM over `update`, `clearVals`, `restoreScope`,
+`envOfList`, local `e.vals x = rhs` hypotheses, and `envFrameExcept` hypotheses, producing a
+compact kernel proof `pf : env.vals xStr = rhs` without invoking `simp` on string comparisons or
+`List.contains`. -/
+private partial def resolveEnvVal? (env : Expr) (xStr : String) (visited : Array Expr) :
+    TacticM (Option Expr) := do
+  for v in visited do
+    if ← withTransparency .reducible (isDefEq v env) then return none
+  let xExpr := mkStrLit xStr
+  -- 1. Check local hypotheses `h : e'.vals x' = rhs` matching `env` and `xStr`.
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let dty ← instantiateMVars decl.type
+    if dty.isAppOfArity ``Eq 3 then
+      let lhs := (dty.getArg! 1).consumeMData
+      if lhs.isAppOfArity ``Logic.Interface.AbsEnv.vals 2 then
+        if extractStrLit? (lhs.getArg! 1) == some xStr then
+          if ← withTransparency .reducible (isDefEq (lhs.getArg! 0) env) then
+            return some decl.toExpr
+  let env' ← whnfR env
+  -- 2. `AbsEnv.update e y v`
+  if env'.isAppOfArity ``Logic.Interface.AbsEnv.update 3 then
+    let base := env'.getArg! 0
+    let yExpr := env'.getArg! 1
+    let vExpr := env'.getArg! 2
+    let some yStr := extractStrLit? yExpr | return none
+    if yStr == xStr then
+      return some (← mkAppM ``Logic.absEnv_update_vals_eq #[base, xExpr, vExpr])
+    else
+      let some pfBase ← resolveEnvVal? base xStr (visited.push env) | return none
+      let hne ← mkEqRefl (mkConst ``Bool.false)
+      let hstep ← mkAppOptM ``Logic.absEnv_update_vals_ne #[some base, some yExpr, some xExpr, some vExpr, some hne]
+      return some (← mkEqTrans hstep pfBase)
+  -- 3. `AbsEnv.clearVals e names`
+  if env'.isAppOfArity ``Logic.Interface.AbsEnv.clearVals 2 then
+    let base := env'.getArg! 0
+    let namesExpr := env'.getArg! 1
+    let some names ← extractStrList? namesExpr | return none
+    if names.contains xStr then return none
+    let some pfBase ← resolveEnvVal? base xStr (visited.push env) | return none
+    let hnot ← mkEqRefl (mkConst ``Bool.false)
+    let hstep ← mkAppOptM ``Logic.absEnv_clearVals_vals_ne #[some base, some namesExpr, some xExpr, some hnot]
+    return some (← mkEqTrans hstep pfBase)
+  -- 4. `AbsEnv.restoreScope outer inner names`
+  if env'.isAppOfArity ``Logic.Interface.AbsEnv.restoreScope 3 then
+    let outer := env'.getArg! 0
+    let inner := env'.getArg! 1
+    let namesExpr := env'.getArg! 2
+    let some names ← extractStrList? namesExpr | return none
+    if names.contains xStr then
+      let some pfOut ← resolveEnvVal? outer xStr (visited.push env) | return none
+      let hin ← mkEqRefl (mkConst ``Bool.true)
+      let hstep ← mkAppOptM ``Logic.absEnv_restoreScope_vals_in #[some outer, some inner, some namesExpr, some xExpr, some hin]
+      return some (← mkEqTrans hstep pfOut)
+    else
+      let some pfIn ← resolveEnvVal? inner xStr (visited.push env) | return none
+      let hout ← mkEqRefl (mkConst ``Bool.false)
+      let hstep ← mkAppOptM ``Logic.absEnv_restoreScope_vals_out #[some outer, some inner, some namesExpr, some xExpr, some hout]
+      return some (← mkEqTrans hstep pfIn)
+  -- 5. `envOfList ps`
+  if env'.isAppOfArity ``Logic.envOfList 1 then
+    let ps := env'.getArg! 0
+    let some vExpr ← lookupAssocInMeta? ps xStr | return none
+    let someV ← mkAppOptM ``Option.some #[some (mkConst ``Logic.Interface.AbsVal), some vExpr]
+    let hl ← mkEqRefl someV
+    return some (← mkAppOptM ``Logic.envOfList_vals_of_lookup #[some ps, some xExpr, some vExpr, some hl])
+  -- 6. Local `h : envFrameExcept mods e0 e1` where `e1 = env` and `xStr ∉ mods`
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let dty ← instantiateMVars decl.type
+    if dty.isAppOfArity ``Logic.envFrameExcept 3 then
+      if ← withTransparency .reducible (isDefEq (dty.getArg! 2) env) then
+        let modsExpr := dty.getArg! 0
+        if let some mods ← extractStrList? modsExpr then
+          if !mods.contains xStr then
+            if let some pf0 ← resolveEnvVal? (dty.getArg! 1) xStr (visited.push env) then
+              let hnot ← mkEqRefl (mkConst ``Bool.false)
+              let hstep ← mkAppOptM ``Logic.envFrameExcept_vals
+                #[some modsExpr, some (dty.getArg! 1), some (dty.getArg! 2), some decl.toExpr, some xExpr, some hnot]
+              return some (← mkEqTrans hstep pf0)
+  return none
+
+/-- Lean `simp` context for fast expression/cast evaluation when `env` has been abstracted to an
+opaque free variable `envTmp` with concrete `h_i : envTmp.vals x_i = rhs_i` hypotheses already in
+the local context. -/
+private def mkLeanEvalSimpCtx :
+    TacticM (Simp.Context × Simp.SimprocsArray × Simp.DischargeWrapper) := do
+  let stx ← `(tactic| simp (disch := wp_eval_disch) [
+    Logic.Interface.PureEval.evalExpr, Logic.Interface.PureEval.evalExprList,
+    Logic.beq_eq_true_of_eq, Logic.beq_eq_false_of_ne,
+    Logic.bne_eq_true_of_ne, Logic.bne_eq_false_of_eq,
+    decide_eq_true, decide_eq_false, Logic.ite_of_pos, Logic.ite_of_neg,
+    beq_iff_eq, bne_iff_ne, -BitVec.toInt_ofInt, -BitVec.toNat_ofInt,
+    -BitVec.toInt_or, -BitVec.toInt_xor, -BitVec.toInt_and,
+    -BitVec.toNat_or, -BitVec.toNat_xor, -BitVec.toNat_and, c_vc, *])
+  let r ← mkSimpContext stx (eraseLocal := false)
+  return (r.ctx, r.simprocs, r.dischargeWrapper)
+
+/-- Build the fallback `simp` context for `evalTo` / `tryEvalAssert`, adding
+`Logic.envFrameExcept_vals h` for every `h : Logic.envFrameExcept …` in the local context. -/
 private def mkEvalSimpCtx : TacticM (Simp.Context × Simp.SimprocsArray × Simp.DischargeWrapper) := do
   let stx ← `(tactic| simp (disch := wp_eval_disch) [
     Logic.Interface.PureEval.evalExpr, Logic.Interface.PureEval.evalExprList,
@@ -874,20 +1314,109 @@ private def mkEvalSimpCtx : TacticM (Simp.Context × Simp.SimprocsArray × Simp.
       thms := thms.set! 0 s
   return (r.ctx.setSimpTheorems thms, r.simprocs, r.dischargeWrapper)
 
-/-- Evaluate `t` with the side-condition simp set (the `@[c_vc]` lemmas, the definitions of the
-abstract evaluator and environment, `envFrameExcept` hypotheses in scope, decision/comparison
-simplifications, and the hypotheses in scope; side conditions by `assumption`, `rfl`, or `omega`)
-and add `h : t = value` to the goal. Returns the value. -/
-private def evalTo (h : Name) (t : Expr) : TacticM Expr := withMainContext do
+/-- Fast simplification of `t`, returning `(resExpr, pf : t = resExpr)`. Short-circuits
+`castLocal`, `bindRet`, `evalExpr`, `evalExprList`, `evalCast`, and `isTruthy` via direct MetaM
+lookup (with `env` abstracted to a fresh free variable so `simp` never traverses `AbsEnv` chains)
+before falling back to the full `mkEvalSimpCtx`. -/
+private partial def evalExprSimp (t : Expr) : TacticM (Expr × Expr) := do
+  -- Fast path 1: `castLocal tysL name v` → direct MetaM lookup + `rfl`, then `evalCast`.
+  if t.isAppOfArity ``Logic.Interface.castLocal 3 then
+    let tysL := t.getArg! 0
+    let nameExpr := t.getArg! 1
+    let v := t.getArg! 2
+    if let some nameStr := extractStrLit? nameExpr then
+      if let some tyExpr ← lookupAssocInMeta? tysL nameStr then
+        let someTy ← mkAppOptM ``Option.some #[some (mkConst ``Core.CTy), some tyExpr]
+        let hl ← mkEqRefl someTy
+        let hstep ← mkAppOptM ``Logic.castLocal_of_lookup #[some tysL, some nameExpr, some tyExpr, some v, some hl]
+        let castApp ← mkAppM ``Logic.Interface.PureEval.evalCast #[tyExpr, v]
+        let (resExpr, hcast) ← evalExprSimp castApp
+        return (resExpr, ← mkEqTrans hstep hcast)
+  -- Fast path 1b: `bindRet tysL env dst? v` → direct `castLocal` fast path.
+  if t.isAppOfArity ``Logic.bindRet 4 then
+    let tysL := t.getArg! 0
+    let env := t.getArg! 1
+    let dstOpt ← whnfR (t.getArg! 2)
+    let v := t.getArg! 3
+    if dstOpt.isAppOfArity ``Option.none 1 then
+      let res ← mkAppOptM ``Option.some #[some (mkConst ``Logic.Interface.AbsEnv), some env]
+      return (res, ← mkEqRefl res)
+    if dstOpt.isAppOfArity ``Option.some 2 then
+      let nameExpr := dstOpt.getArg! 1
+      let castApp ← mkAppM ``Logic.Interface.castLocal #[tysL, nameExpr, v]
+      let (castRes, hcast) ← evalExprSimp castApp
+      let castRes' ← whnfR castRes
+      if castRes'.isAppOfArity ``Option.some 2 then
+        let v' := castRes'.getArg! 1
+        let upd ← mkAppM ``Logic.Interface.AbsEnv.update #[env, nameExpr, v']
+        let res ← mkAppOptM ``Option.some #[some (mkConst ``Logic.Interface.AbsEnv), some upd]
+        let pf ← mkAppOptM ``Logic.bindRet_some_of_cast #[some tysL, some env, some nameExpr, some v, some v', some hcast]
+        return (res, pf)
+  -- Fast path 2: `PureEval.evalExpr env e` / `PureEval.evalExprList env es` with `env` abstracted.
+  if t.isAppOfArity ``Logic.Interface.PureEval.evalExpr 2 ||
+     t.isAppOfArity ``Logic.Interface.PureEval.evalExprList 2 then
+    let fnName := t.getAppFn.constName!
+    let env := t.getArg! 0
+    let body := t.getArg! 1
+    if let some vars := collectCoreExprVars? body #[] then
+      let mut resolved : Array (String × Expr × Expr) := #[]
+      let mut allOk := true
+      for xStr in vars do
+        if let some pf ← resolveEnvVal? env xStr #[] then
+          let pfTy ← instantiateMVars (← inferType pf)
+          if pfTy.isAppOfArity ``Eq 3 then
+            resolved := resolved.push (xStr, pfTy.getArg! 2, pf)
+          else
+            allOk := false; break
+        else
+          allOk := false; break
+      if allOk then
+        let fastRes? ← withLocalDeclD `wp_env_abs (mkConst ``Logic.Interface.AbsEnv) fun envTmp => do
+          let declInfos : Array (Name × (Array Expr → TacticM Expr)) :=
+            resolved.mapIdx fun i (xStr, rhs, _) =>
+              (Name.mkSimple s!"wp_ev_{i}", fun _ => do
+                let lhs ← mkAppM ``Logic.Interface.AbsEnv.vals #[envTmp, mkStrLit xStr]
+                mkEq lhs rhs)
+          withLocalDeclsD declInfos fun hFVars => do
+            let tAbs := mkApp2 (mkConst fnName) envTmp body
+            let (ctx, simprocs, disch) ← mkLeanEvalSimpCtx
+            let mut thms := ctx.simpTheorems
+            for hFVar in hFVars do
+              let s ← thms[0]!.add (.fvar hFVar.fvarId!) #[] hFVar
+              thms := thms.set! 0 s
+            let ctx := ctx.setSimpTheorems thms
+            let (res, _) ← disch.with fun discharge? =>
+              Lean.Meta.simp tAbs ctx simprocs discharge?
+            if res.expr.containsFVar envTmp.fvarId! then
+              return none
+            let pfAbs ← res.getProof
+            let lam ← mkLambdaFVars (#[envTmp] ++ hFVars) pfAbs
+            let pf := mkAppN lam (#[env] ++ resolved.map (·.2.2))
+            return some (res.expr, pf)
+        if let some r := fastRes? then
+          return r
+  -- Fast path 3: `PureEval.evalCast` / `PureEval.isTruthy` need no env/list rules.
+  if t.isAppOfArity ``Logic.Interface.PureEval.evalCast 2 ||
+     t.isAppOfArity ``Logic.Interface.PureEval.isTruthy 1 then
+    let (ctx, simprocs, disch) ← mkLeanEvalSimpCtx
+    let (res, _) ← disch.with fun discharge? =>
+      Lean.Meta.simp t ctx simprocs discharge?
+    return (res.expr, ← res.getProof)
+  -- Fallback: full `mkEvalSimpCtx`.
   let (ctx, simprocs, disch) ← mkEvalSimpCtx
   let (res, _) ← disch.with fun discharge? =>
     Lean.Meta.simp t ctx simprocs discharge?
-  let pf ← res.getProof
+  return (res.expr, ← res.getProof)
+
+/-- Evaluate `t` with the fast MetaM + `@[c_vc]` evaluator and add `h : t = value` to the goal.
+Returns the value. -/
+private def evalTo (h : Name) (t : Expr) : TacticM Expr := withMainContext do
+  let (resExpr, pf) ← evalExprSimp t
   let g ← getMainGoal
-  let g ← g.assert h (← mkEq t res.expr) pf
+  let g ← g.assert h (← mkEq t resExpr) pf
   let (_, g) ← g.intro1P
   replaceMainGoal [g]
-  return res.expr
+  return resExpr
 
 /-- The argument of `some`, or an error that shows what the evaluation got stuck on. -/
 private def expectSome (what : String) (e : Expr) : TacticM Expr := do
@@ -918,34 +1447,97 @@ private def unfoldSpec (S : Expr) : TacticM Unit := do
     let n := mkIdent n
     evalTactic (← `(tactic| try dsimp only [$n:ident]))
 
-/-- `wp_start`: begin the proof of `⊢ fnHolds prog ext fn S`. Introduces the arguments `args`,
-the return context `c` and the facts `hsym : c.fnSym = fn.sym`, `hrty : c.retTy = …`,
-`hargs : ArgsOk fn args`; unfolds `S`; puts the declared types and the entry environment in
-normal form, so that lookups in them compute. The goal left is `S.pre args ⊢ wpA …`. -/
+/-- `wp_start`: begin the proof of `⊢ fnHolds prog ext fn S`. Automatically handles both functions
+without address-taken locals (`fnHolds_intro`, leaving `S.pre args ⊢ wpA …`) and functions with
+address-taken locals (`fnHolds_intro_taken`, introducing `newBlks` and `hblksLen` and leaving
+`S.pre args ∗ lift (stackLocalsHeap …) ⊢ wpA …`). -/
 elab "wp_start" : tactic => do
   let ns := #[`args, `c, `hsym, `hrty, `hargs].map mkIdent
-  evalTactic (← `(tactic| refine Logic.fnHolds_intro fun $ns* => ?_))
+  let nsTaken := #[`args, `c, `newBlks, `hsym, `hrty, `hargs, `hblksLen].map mkIdent
+  let isTaken ← withMainContext do
+    let g ← getMainGoal
+    let mut ty := (← instantiateMVars (← g.getType)).consumeMData
+    if !ty.isApp then ty ← whnfR ty
+    let fnH0 := (if ty.isApp then ty.appArg! else ty).consumeMData
+    let fnH ← if fnH0.getAppFn.isConstOf ``Logic.fnHolds then pure fnH0 else whnfR fnH0
+    if fnH.getAppFn.isConstOf ``Logic.fnHolds && fnH.getAppNumArgs ≥ 2 then
+      let fn := fnH.getAppArgs[fnH.getAppNumArgs - 2]!
+      let noTaken ← reduce (← mkAppM ``List.all #[← mkAppM ``Core.FnDef.locals #[fn],
+        ← Lean.Meta.withLocalDeclD `d (mkConst ``Core.LocalDecl) fun d => do
+          Lean.Meta.mkLambdaFVars #[d] (← mkAppM ``Bool.not #[← mkAppM ``Core.LocalDecl.isAddressTaken #[d]])])
+      if noTaken.isConstOf ``Bool.true then
+        evalTactic (← `(tactic| refine Logic.fnHolds_intro (by decide) fun $ns* => ?_))
+        pure false
+      else
+        evalTactic (← `(tactic| refine Logic.fnHolds_intro_taken fun $nsTaken* => ?_))
+        pure true
+    else
+      evalTactic (← `(tactic| refine Logic.fnHolds_intro (by decide) fun $ns* => ?_))
+      pure false
   withMainContext do
     let g ← getMainGoal
-    let ty ← instantiateMVars (← g.getType)
-    let wp := ty.appArg!
+    let ty := (← instantiateMVars (← g.getType)).consumeMData
+    let wp := (if ty.isApp then ty.appArg! else ty).consumeMData
     unless wp.isAppOfArity ``Logic.wpA 13 do
       throwError "wp_start: the goal is not `⊢ fnHolds prog ext fn S`"
     let args := wp.getAppArgs
     let tysL ← reduce args[9]!
-    let some env ← unfoldDefinition? args[10]! | throwError "wp_start: cannot unfold `entryEnv`"
-    let env := mkApp env.appFn! (← reduce env.appArg!)
-    let g ← g.replaceTargetDefEq
-      (mkApp ty.appFn! (mkAppN wp.getAppFn ((args.set! 9 tysL).set! 10 env)))
+    let (env, preNorm) ← if !isTaken then
+        let some env ← unfoldDefinition? args[10]! | throwError "wp_start: cannot unfold `entryEnv`"
+        pure (mkApp env.appFn! (← reduce env.appArg!), ty.appFn!)
+      else
+        let ua := args[10]!
+        let (env', localsN?) ←
+          if ua.isAppOfArity ``Logic.Soundness.updateAddrs 4 then
+            let uaArgs := ua.getAppArgs
+            let localsN ← reduce uaArgs[1]!
+            let baseEnv ← match ← unfoldDefinition? uaArgs[3]! with
+              | some e => pure (mkApp e.appFn! (← reduce e.appArg!))
+              | none => pure uaArgs[3]!
+            pure (mkAppN ua.getAppFn ((uaArgs.set! 1 localsN).set! 3 baseEnv), some localsN)
+          else
+            pure (ua, none)
+        -- Also normalize `fn.locals` inside `lift (stackLocalsHeap prog.tags fn.locals newBlks)`.
+        let entFn := ty.appFn!
+        let pre0 := entFn.appArg!.consumeMData
+        let entFn' ← match localsN? with
+          | some localsN =>
+            if pre0.getAppFn.isConstOf ``Iris.BI.BIBase.sep then
+              let sepArgs := pre0.getAppArgs
+              let rhs := sepArgs[sepArgs.size - 1]!.consumeMData
+              if rhs.getAppFn.isConstOf ``Logic.lift then
+                let slh := rhs.appArg!.consumeMData
+                if slh.isAppOfArity ``Logic.Soundness.stackLocalsHeap 3 then
+                  let slh' := mkAppN slh.getAppFn (slh.getAppArgs.set! 1 localsN)
+                  let rhs' := mkApp rhs.appFn! slh'
+                  let pre' := mkAppN pre0.getAppFn (sepArgs.set! (sepArgs.size - 1) rhs')
+                  pure (mkApp entFn.appFn! pre')
+                else pure entFn
+              else pure entFn
+            else pure entFn
+          | none => pure entFn
+        pure (env', entFn')
+    let mut g ← g.replaceTargetDefEq
+      (mkApp preNorm (mkAppN wp.getAppFn ((args.set! 9 tysL).set! 10 env)))
     -- The return type, as a value.
     let hrty ← getLocalDeclFromUserName `hrty
-    let rty ← instantiateMVars hrty.type
-    let g ← g.replaceLocalDeclDefEq hrty.fvarId
+    let rty := (← instantiateMVars hrty.type).consumeMData
+    g ← g.replaceLocalDeclDefEq hrty.fvarId
       (mkApp rty.appFn! (← reduce rty.appArg!))
+    if isTaken then
+      let hlen ← getLocalDeclFromUserName `hblksLen
+      let lenTy := (← instantiateMVars hlen.type).consumeMData
+      if lenTy.isApp then
+        g ← g.replaceLocalDeclDefEq hlen.fvarId
+          (mkApp lenTy.appFn! (← reduce lenTy.appArg!))
     replaceMainGoal [g]
-    let pre := ty.appFn!.appArg!
+    let pre := ty.appFn!.appArg!.consumeMData
     if pre.isAppOfArity ``Logic.FnSpec.pre 3 then
       unfoldSpec (pre.getArg! 1)
+    else if pre.getAppFn.isConstOf ``Iris.BI.BIBase.sep then
+      let lhs := (pre.getAppArgs[pre.getAppNumArgs - 2]!).consumeMData
+      if lhs.isAppOfArity ``Logic.FnSpec.pre 3 then
+        unfoldSpec (lhs.getArg! 1)
 
 /-- The constructor at the head of a continuation, if it is not empty. -/
 private def contHead (k : Expr) : TacticM (Option Name) := do
@@ -984,15 +1576,35 @@ private def findField (ig : IrisGoal) (p tag fld : Expr) : TacticM (Name × Expr
         return (name, ty)
   throwError "wp_step: no hypothesis `fieldPt` for field {fld} of the struct at{indentExpr p}"
 
-/-- The hypothesis `lift (c99LivePtr p)`: its name. -/
-private def findLive (ig : IrisGoal) (p : Expr) : TacticM Name := do
+/-- Try finding `lift (c99LivePtr p)` in `ig`. -/
+private def tryFindLive (ig : IrisGoal) (p : Expr) : TacticM (Option Name) := do
   for (name, ty) in hypList ig.hyps do
     let ty ← instantiateMVars ty
     if ty.getAppFn.isConstOf ``Logic.lift then
       let P := ty.appArg!
       if P.isAppOfArity ``Logic.Soundness.c99LivePtr 1 then
-        if ← isDefEq P.appArg! p then return name
-  throwError "wp_step: no hypothesis `lift (c99LivePtr p)` for the pointer{indentExpr p}"
+        if ← isDefEq P.appArg! p then return some name
+  return none
+
+/-- Try finding `lift (c99BlkSizeGe b sz)` in `ig` for block `b`, returning `(hypName, sz)`. -/
+private def tryFindBlkSizeGeSz (ig : IrisGoal) (b : Expr) : TacticM (Option (Name × Expr)) := do
+  for (name, ty) in hypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.lift then
+      let P := ty.appArg!
+      if P.isAppOfArity ``Logic.Soundness.c99BlkSizeGe 2 then
+        if ← isDefEq (P.getArg! 0) b then return some (name, P.getArg! 1)
+  return none
+
+/-- Try finding `lift (c99BlkSizeGe b hi)` in `ig` for block `b`. -/
+private def tryFindBlkSizeGe (ig : IrisGoal) (b : Expr) : TacticM (Option Name) :=
+  return (← tryFindBlkSizeGeSz ig b).map (·.1)
+
+/-- The hypothesis `lift (c99LivePtr p)`: its name. -/
+private def findLive (ig : IrisGoal) (p : Expr) : TacticM Name := do
+  match ← tryFindLive ig p with
+  | some name => return name
+  | none => throwError "wp_step: no hypothesis `lift (c99LivePtr p)` for the pointer{indentExpr p}"
 
 /-- The hypothesis `lift (c99GlobalPointsTo tags sym gty v?)`: its name, type `gty`, and `v?`. -/
 private def findGlobal (ig : IrisGoal) (sym : Expr) : TacticM (Name × Expr × Expr) := do
@@ -1005,12 +1617,14 @@ private def findGlobal (ig : IrisGoal) (sym : Expr) : TacticM (Name × Expr × E
           return (name, P.getArg! 2, P.getArg! 3)
   throwError "wp_step: no hypothesis `lift (c99GlobalPointsTo …)` for global{indentExpr sym}"
 
-/-- The hypothesis `lift (c99PointsTo tags b off pty v?)`: its name, type `pty`, and `v?`. -/
+/-- The hypothesis `lift (c99PointsTo tags b off pty v?)` (including `errnoPt tags v`):
+its name, type `pty`, and `v?`. -/
 private def findPointsTo (ig : IrisGoal) (p : Expr) : TacticM (Name × Expr × Expr) := do
   unless p.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
     throwError "wp_step: the address is not a pointer:{indentExpr p}"
   for (name, ty) in hypList ig.hyps do
     let ty ← instantiateMVars ty
+    let ty ← if ty.getAppFn.isConstOf ``Logic.errnoPt then whnf ty else pure ty
     if ty.getAppFn.isConstOf ``Logic.lift then
       let P := ty.appArg!
       if P.isAppOfArity ``Logic.Soundness.c99PointsTo 5 then
@@ -1176,6 +1790,10 @@ private partial def pickNatExpr (iv : Expr) : MetaM Expr := do
     let a ← pickNatExpr (iv.getArg! 4)
     let b ← pickNatExpr (iv.getArg! 5)
     return ← mkAppM ``HAdd.hAdd #[a, b]
+  if iv.isAppOfArity ``HSub.hSub 6 then
+    let a ← pickNatExpr (iv.getArg! 4)
+    let b ← pickNatExpr (iv.getArg! 5)
+    return ← mkAppM ``HSub.hSub #[a, b]
   let iv' ← whnfR iv
   if iv'.isAppOfArity ``Int.ofNat 1 then
     return iv'.appArg!
@@ -1183,17 +1801,28 @@ private partial def pickNatExpr (iv : Expr) : MetaM Expr := do
     return iv'.appArg!
   mkAppM ``Int.toNat #[iv]
 
+/-- Strip a leading `baseOff` from a left-nested sum `baseOff + e₁ + … + eₖ`, returning the
+non-negative `Nat` offset `e₁ + … + eₖ` when `baseOff` matches. -/
+private partial def stripBaseOff (e baseOff : Expr) : MetaM (Option Expr) := do
+  if ← isDefEq e baseOff then
+    return some (mkNatLit 0)
+  if e.isAppOfArity ``HAdd.hAdd 6 then
+    if let some r ← stripBaseOff (e.getArg! 4) baseOff then
+      let b ← pickNatExpr (e.getArg! 5)
+      if ← isDefEq r (mkNatLit 0) then return some b
+      if ← isDefEq b (mkNatLit 0) then return some r
+      return some (← mkAppM ``HAdd.hAdd #[r, b])
+  return none
+
 /-- Choose a clean `Nat` index `rel` such that `off + iv = baseOff + rel`. -/
 private def pickRelIndex (off iv baseOff : Expr) : MetaM Expr := do
   let zeroInt := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
-  if ← isDefEq off baseOff then
-    return ← pickNatExpr iv
-  if off.isAppOfArity ``HAdd.hAdd 6 then
-    if ← isDefEq (off.getArg! 4) baseOff then
-      let a ← pickNatExpr (off.getArg! 5)
-      if ← isDefEq iv zeroInt then return a
-      let b ← pickNatExpr iv
-      return ← mkAppM ``HAdd.hAdd #[a, b]
+  if let some a ← stripBaseOff off baseOff then
+    if ← isDefEq iv zeroInt then return a
+    let b ← pickNatExpr iv
+    if ← isDefEq a (mkNatLit 0) then return b
+    if ← isDefEq b (mkNatLit 0) then return a
+    return ← mkAppM ``HAdd.hAdd #[a, b]
   if ← isDefEq baseOff zeroInt then
     if ← isDefEq iv zeroInt then
       return ← pickNatExpr off
@@ -1205,6 +1834,16 @@ private def pickRelIndex (off iv baseOff : Expr) : MetaM Expr := do
   let sum ← mkAppM ``HAdd.hAdd #[off, iv]
   let diff ← mkAppM ``HSub.hSub #[sum, baseOff]
   mkAppM ``Int.toNat #[diff]
+
+/-- Try finding a tactic closing `Reads (LiveAt b hi)` from an Iris hypothesis in `ig`. -/
+private def tryFindBlockLiveTac (ig : IrisGoal) (b : Expr) : TacticM (Option (TSyntax `tactic)) := do
+  try return some (← findBlockLiveTac ig b)
+  catch _ => return none
+
+/-- Whether `Q` is a `Logic.scopeTakenPost …` application. -/
+private def isScopeTakenPost (Q : Expr) : MetaM Bool := do
+  let Q ← whnfR Q
+  return Q.getAppFn.isConstOf ``Logic.scopeTakenPost
 
 /-- Whether `Q` is a `Logic.scopePost …` application. -/
 private def isScopePost (Q : Expr) : MetaM Bool := do
@@ -1387,7 +2026,8 @@ private partial def solveFrameExcept : TacticM Unit := withMainContext do
     if dty.isAppOfArity ``Logic.envFrameExcept 3 then
       if ← withTransparency .reducible (isDefEq (dty.getArg! 2) e1) then
         let h := mkIdent decl.userName
-        if ← withTransparency .reducible (isDefEq (dty.getArg! 1) e0) then
+        if (← withTransparency .reducible (isDefEq (dty.getArg! 1) e0)) ||
+           (← isDefEq (dty.getArg! 1) e0) then
           evalTactic (← `(tactic| exact Logic.envFrameExcept_mono $h rfl))
           return
         else
@@ -1455,9 +2095,36 @@ private partial def flattenSep (e : Expr) : MetaM (Option (List Expr × List Exp
     return none
   return some ([], [e])
 
+/-- `wp_merge_fuel`: if the spatial context contains two `stackFuel` hypotheses, merge them into
+one `stackFuel (a + b)` so `iframe`/`wp_post` matches a caller's combined `stackFuel` goal. -/
+private def mergeStackFuel : TacticM Unit := withMainContext do
+  let g ← getMainGoal
+  let some ig := parseIrisGoal? (← instantiateMVars (← g.getType)) | return
+  let mut fuels : Array (Name × Expr) := #[]
+  for (nm, ty) in spatialHypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.stackFuel then
+      fuels := fuels.push (nm, ty.appArg!)
+  if fuels.size < 2 then return
+  let (nm1, a) := fuels[0]!
+  let (nm2, b) := fuels[1]!
+  let aStx ← Lean.Elab.Term.exprToSyntax a
+  let bStx ← Lean.Elab.Term.exprToSyntax b
+  let id1 := mkIdent nm1
+  let id2 := mkIdent nm2
+  let sumN ← reduce (← mkAppM ``HAdd.hAdd #[a, b])
+  let sumStx ← Lean.Elab.Term.exprToSyntax sumN
+  let hNew := mkIdent (← mkFreshUserName `Hfuel)
+  evalTactic (← `(tactic| (
+    ihave $hNew:ident : Logic.stackFuel $sumStx $$ [$id1:ident $id2:ident]
+    · iapply (Logic.stackFuel_split $aStx $bStx).mpr; iframe)))
+
+elab "wp_merge_fuel" : tactic => mergeStackFuel
+
 /-- `wp_post`: discharge pure conjuncts (`⌜P⌝ ∗ Q` / `⌜P⌝`) and frame matching spatial hypotheses. -/
 macro "wp_post" : tactic => `(tactic| (
   try iframe
+  try wp_merge_fuel
   repeat (isplitr; · (ipureintro; first | rfl | assumption | omega |
     ((repeat apply And.intro) <;> first | rfl | assumption | omega | (simp [*]; try omega))))
   try iframe
@@ -1514,14 +2181,11 @@ private def findRoGlobalHyp (prog sym : Expr) :
 /-- Evaluate `t` and, if it simplifies to `some value`, assert `h : t = some value` in the goal
 and return `(value, h)`. -/
 private def tryEvalAssert (h : Name) (t : Expr) : TacticM (Option (Expr × Name)) := withMainContext do
-  let (ctx, simprocs, disch) ← mkEvalSimpCtx
-  let (res, _) ← disch.with fun discharge? =>
-    Lean.Meta.simp t ctx simprocs discharge?
-  let e ← whnfR res.expr
+  let (resExpr, pf) ← evalExprSimp t
+  let e ← whnfR resExpr
   if e.isAppOfArity ``Option.some 2 then
-    let pf ← res.getProof
     let g ← getMainGoal
-    let g ← g.assert h (← mkEq t res.expr) pf
+    let g ← g.assert h (← mkEq t resExpr) pf
     let (_, g) ← g.intro1P
     replaceMainGoal [g]
     return some (e.appArg!, h)
@@ -1543,6 +2207,78 @@ private partial def evalArgExpr (ig : IrisGoal) (env e : Expr) (tag : String) :
       let hro := mkIdent hroNm
       return (ptrV, ← `(tactic| (iapply Logic.evalA_strLit; iexact $hro)), [])
     throwError "wp_call: string literal not introduced in context:{indentExpr bs}"
+  if e'.isAppOfArity ``Core.Expr.addrOfLocal 2 then
+    let name := e'.getArg! 0
+    let addrApp ← mkAppM ``Logic.Interface.AbsEnv.addrs #[env, name]
+    let hAddrNm := Name.mkSimple s!"wp_al_{tag}"
+    let some (pair, nm) ← tryEvalAssert hAddrNm addrApp
+      | throwError "wp_step: address-taken local not found in `env.addrs`:{indentExpr name}"
+    let pair ← whnfR pair
+    unless pair.isAppOfArity ``Prod.mk 4 do
+      throwError "wp_step: `env.addrs` did not reduce to a pair:{indentExpr pair}"
+    let b := pair.getArg! 2
+    let sz := pair.getArg! 3
+    let mut readTac? : Option (TSyntax `tactic) := none
+    for (hnm, ty) in hypList ig.hyps do
+      let ty ← instantiateMVars ty
+      if ty.getAppFn.isConstOf ``Logic.lift then
+        let P := ty.appArg!
+        let h := mkIdent hnm
+        if P.isAppOfArity ``Logic.Soundness.c99BlockOwned 3 && (← isDefEq (P.getArg! 0) b) then
+          readTac? := some (← `(tactic| (iapply Logic.reads_readable_of_owned; iexact $h)))
+          break
+        if P.isAppOfArity ``Logic.Soundness.c99ReadableBlock 2 && (← isDefEq (P.getArg! 0) b) then
+          readTac? := some (← `(tactic| (iapply Logic.reads_readable; iexact $h)))
+          break
+    let some readTac := readTac?
+      | throwError "wp_step: no `c99BlockOwned` or `c99ReadableBlock` for `&local` block{indentExpr b}"
+    let zeroI := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
+    let zeroN := mkNatLit 0
+    let res := mkApp4 (mkConst ``Logic.Interface.AbsVal.ptr) b zeroI zeroN sz
+    let hi := mkIdent nm
+    return (res, ← `(tactic| (iapply Logic.evalA_addrOfLocal $hi; $readTac:tactic)), [nm])
+  if e'.isAppOfArity ``Core.Expr.fieldAddr 3 then
+    let (_, _, _, wpaArgs) ← getWpA
+    let prog := wpaArgs[3]!
+    let tags ← mkAppM ``Core.Program.tags #[prog]
+    let tagStr := e'.getArg! 1
+    let fldStr := e'.getArg! 2
+    let (p, tacB, nmsB) ← evalArgExpr ig env (e'.getArg! 0) (tag ++ "f")
+    let p ← whnfR p
+    unless p.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
+      throwError "wp_step: base of `fieldAddr` is not a pointer:{indentExpr p}"
+    let hFlNm := Name.mkSimple s!"wp_fl_{tag}"
+    let flApp ← mkAppM ``Core.fieldLayout? #[tags, tagStr, fldStr]
+    let some (fl, nmFl) ← tryEvalAssert hFlNm flApp
+      | throwError "wp_step: `fieldLayout?` did not evaluate for {tagStr}.{fldStr}"
+    let flOff ← reduce (← mkAppM ``Core.FieldLayout.offset #[fl])
+    let flTy ← reduce (← mkAppM ``Core.FieldLayout.ty #[fl])
+    let flSz ← reduce (← mkAppM ``Core.sizeofTy #[tags, flTy])
+    let b := p.getArg! 0
+    let off := p.getArg! 1
+    let offNat ← pickNatExpr off
+    let newOffN ← mkAppM ``HAdd.hAdd #[offNat, flOff]
+    let newOffI ← mkAppOptM ``Nat.cast #[some (mkConst ``Int), none, some newOffN]
+    let newHi ← mkAppM ``HAdd.hAdd #[newOffN, flSz]
+    let res := mkApp4 (mkConst ``Logic.Interface.AbsVal.ptr) b newOffI newOffN newHi
+    let liveTac ← findBlockLiveTac ig b
+    let bStx ← Lean.Elab.Term.exprToSyntax b
+    let offStx ← Lean.Elab.Term.exprToSyntax off
+    let loStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 2)
+    let hiStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 3)
+    let hflId := mkIdent nmFl
+    let flStx ← Lean.Elab.Term.exprToSyntax fl
+    return (res, ← `(tactic|
+      (iapply Logic.evalA_fieldAddr_eq (b := $bStx) (off := $offStx) (lo := $loStx) (hi := $hiStx)
+        (fl := $flStx) $hflId (by first | rfl | decide)
+        (by (try dsimp only [Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]); omega)
+        (by first | rfl | decide | (simp only [Semantics.Eval.isFlexField, Core.lookupRecord?, Core.CTy.unqual] at *; simp [*]; try (split <;> rfl); try decide))
+        (by first | decide | (simp only [Core.lookupRecord?] at *; simp [*]; try decide))
+        (by (try dsimp only); omega) (by (try dsimp only); omega)
+        (by (try dsimp only [Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]); omega)
+        (by (try dsimp only); omega)
+        (by (try dsimp only [Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]); omega);
+       isplit; $tacB:tactic; $liveTac:tactic)), nmFl :: nmsB)
   if e'.isAppOfArity ``Core.Expr.cast 2 then
     let target := e'.getArg! 0
     let inner0 ← whnf (e'.getArg! 1)
@@ -1643,6 +2379,27 @@ private partial def evalArgExpr (ig : IrisGoal) (env e : Expr) (tag : String) :
         let rule := mkIdent (if isEq then ``Logic.evalA_null_eq_null else ``Logic.evalA_null_ne_null)
         return (res, ← `(tactic|
           (iapply $rule:ident; isplit; $tac1:tactic; $tac2:tactic)), nms1 ++ nms2)
+  if e'.isAppOfArity ``Core.Expr.unary 3 then
+    let op ← whnf (e'.getArg! 0)
+    if op.isConstOf ``Core.UnOp.logNot then
+      let (v0, tac0, nms) ← evalArgExpr ig env (e'.getArg! 1) (tag ++ "n")
+      let hTr := Name.mkSimple s!"wp_an_{tag}"
+      let some (b, nm) ← tryEvalAssert hTr (← mkAppM ``Logic.Interface.PureEval.isTruthy #[v0])
+        | throwError "wp_step: `isTruthy` did not evaluate:{indentExpr e}"
+      let b' ← whnfR b
+      let i32 := mkConst ``Core.IntKind.i32
+      let zeroI := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
+      let oneI := mkApp (mkConst ``Int.ofNat) (mkNatLit 1)
+      let (res, rule) ←
+        if b'.isConstOf ``Bool.true then
+          pure (mkApp2 (mkConst ``Logic.Interface.AbsVal.int) i32 zeroI, mkIdent ``Logic.evalA_logNot_true)
+        else if b'.isConstOf ``Bool.false then
+          pure (mkApp2 (mkConst ``Logic.Interface.AbsVal.int) i32 oneI, mkIdent ``Logic.evalA_logNot_false)
+        else
+          pure (mkApp2 (mkConst ``Logic.Interface.AbsVal.int) i32
+            (← mkAppM ``ite #[← mkEq b (mkConst ``Bool.true), zeroI, oneI]), mkIdent ``Logic.evalA_logNot)
+      let hi := mkIdent nm
+      return (res, ← `(tactic| (iapply $rule:ident $hi; $tac0:tactic)), nm :: nms)
   throwError "wp_call_ext: argument did not evaluate:{indentExpr e}"
 
 /-- One step of symbolic execution.
@@ -1671,12 +2428,24 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
   | some ``Core.Stmt.seq, _ => evalTactic (← `(tactic| (iapply Logic.wpA_seq; iintro !>)))
   | some ``Core.Stmt.labelStmt, _ => evalTactic (← `(tactic| (iapply Logic.wpA_label; iintro !>)))
   | some ``Core.Stmt.scope, _ =>
-    evalTactic (← `(tactic| (iapply Logic.wpA_scope rfl; iintro !> %wp_K)))
+    let isTaken ← do
+      try
+        evalTactic (← `(tactic| (iapply Logic.wpA_scope rfl; iintro !> %wp_K)))
+        pure false
+      catch _ =>
+        let hstk := mkIdent `Hstk
+        evalTactic (← `(tactic|
+          (iapply Logic.wpA_scope_taken
+            (by first | decide | assumption |
+              (simp only [Logic.Soundness.localsFit, List.all_cons, List.all_nil, Bool.and_true,
+                Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, *]; decide));
+           iintro !> %wp_blks %wp_K %wp_hlen $hstk:ident)))
+        pure true
     withMainContext do
       let (g2, ig2, f2, args2) ← getWpA
       let tysL2 ← reduce args2[9]!
       let env2 := args2[10]!
-      let env2 ← if env2.isAppOfArity ``Logic.Interface.AbsEnv.clearVals 2 then
+      let env2 ← if !isTaken && env2.isAppOfArity ``Logic.Interface.AbsEnv.clearVals 2 then
           pure (mkApp env2.appFn! (← reduce env2.appArg!))
         else pure env2
       setWpA g2 ig2 f2 ((args2.set! 9 tysL2).set! 10 env2)
@@ -1839,16 +2608,28 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
       let (hp, fp) ← findField ig p (addr.getArg! 1) (addr.getArg! 2)
       let some v := (← whnf fp.appArg!).getAppArgs[1]?
         | throwError "wp_step: the field `{hp}` is not initialised"
-      let hl ← findLive ig p
       discard <| expectSome "the cast to the type of the local"
         (← evalTo `wp_hc (← mkAppM ``Logic.Interface.castLocal #[tysL, s.getArg! 0, v]))
       let hp := mkIdent hp
-      let hl := mkIdent hl
       let fty ← Lean.Elab.Term.exprToSyntax fp.appFn!.appArg!
       let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 2)
-      evalTactic (← `(tactic|
-        (iapply Logic.wpA_load_field (ty := $ty) (fty := $fty) $he rfl $hc; isplit; isplit)))
-      evalTactic (← `(tactic| (iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
+      if let some hlNm ← tryFindLive ig p then
+        let hl := mkIdent hlNm
+        evalTactic (← `(tactic|
+          (iapply Logic.wpA_load_field (ty := $ty) (fty := $fty) $he rfl $hc; isplit; isplit)))
+        evalTactic (← `(tactic| (iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
+      else if let some hgeNm ← tryFindBlkSizeGe ig (p.getArg! 0) then
+        let hge := mkIdent hgeNm
+        evalTactic (← `(tactic|
+          (iapply Logic.wpA_load_field_blkSize (ty := $ty) (fty := $fty) $he rfl $hc;
+           isplit; (isplitl [$hge:ident]; iexact $hge:ident; iexact $hp:ident);
+           iintro !>; clear $he $hc)))
+      else
+        let liveTac ← findBlockLiveTac ig (p.getArg! 0)
+        evalTactic (← `(tactic|
+          (iapply Logic.wpA_load_field_live (ty := $ty) (fty := $fty) $he rfl $hc;
+           isplit; (isplit; $liveTac:tactic; iexact $hp:ident);
+           iintro !>; clear $he $hc)))
     else if addr.isAppOfArity ``Core.Expr.addrOfGlobal 2 then
       let (hgp, gty, vOpt) ← findGlobal ig (addr.getArg! 0)
       let some v := (← whnfR vOpt).getAppArgs[1]?
@@ -1904,52 +2685,128 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
       else
         loadFromByteSlice isI8 addr
     else
-      let p ← whnfR (← evalExpr addr)
-      match ← tryFindPointsTo ig p with
-      | some (hp, pty, vOpt) =>
+      if let some (p0, nmA) ← tryEvalAssert `wp_he (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, addr]) then
+        let p ← whnfR p0
+        let he := mkIdent nmA
+        match ← tryFindPointsTo ig p with
+        | some (hp, pty, vOpt) =>
+          let some v := (← whnfR vOpt).getAppArgs[1]?
+            | throwError "wp_step: the slot `{hp}` is not initialised"
+          discard <| expectSome "the cast to the type of the local"
+            (← evalTo `wp_hc (← mkAppM ``Logic.Interface.castLocal #[tysL, s.getArg! 0, v]))
+          let hp := mkIdent hp
+          let pty ← Lean.Elab.Term.exprToSyntax pty
+          let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 2)
+          if let some hlNm ← tryFindLive ig p then
+            let hl := mkIdent hlNm
+            evalTactic (← `(tactic|
+              (iapply Logic.wpA_load_ptr (ty := $ty) (pty := $pty) $he rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega) $hc;
+               isplit; isplit; iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
+          else if let some liveTac ← tryFindBlockLiveTac ig (p.getArg! 0) then
+            evalTactic (← `(tactic|
+              (iapply Logic.wpA_load_ptr_live (ty := $ty) (pty := $pty) $he rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega) $hc;
+               isplit; (isplit; $liveTac:tactic; iexact $hp); iintro !>; clear $he $hc)))
+          else if let some (hgeNm, sz) ← tryFindBlkSizeGeSz ig (p.getArg! 0) then
+            let hge := mkIdent hgeNm
+            let szStx ← Lean.Elab.Term.exprToSyntax sz
+            evalTactic (← `(tactic|
+              (iapply Logic.wpA_load_ptr_blkSize (ty := $ty) (pty := $pty) (sz := $szStx)
+                $he rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)
+                (by omega) $hc;
+               isplit; (isplitl [$hge:ident]; iexact $hge:ident; iexact $hp:ident);
+               iintro !>; clear $he $hc)))
+          else
+            evalTactic (← `(tactic|
+              (iapply Logic.wpA_load_ptr_self (ty := $ty) (pty := $pty) $he rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega) $hc;
+               isplit; iexact $hp; iintro !>; clear $he $hc)))
+        | none =>
+          match byteKind? with
+          | some isI8 =>
+            evalTactic (← `(tactic| clear $he))
+            loadFromByteSlice isI8 addr
+          | none =>
+            throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
+      else
+        let (p0, addrTac, auxNms) ← evalArgExpr ig env addr "ldp"
+        let p ← whnfR p0
+        let some (hp, pty, vOpt) ← tryFindPointsTo ig p
+          | match byteKind? with
+            | some isI8 =>
+              let allClear := (auxNms.map mkIdent).toArray
+              evalTactic (← `(tactic| try clear $allClear*))
+              loadFromByteSlice isI8 addr
+            | none => throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
         let some v := (← whnfR vOpt).getAppArgs[1]?
           | throwError "wp_step: the slot `{hp}` is not initialised"
-        let hl ← findLive ig p
         discard <| expectSome "the cast to the type of the local"
           (← evalTo `wp_hc (← mkAppM ``Logic.Interface.castLocal #[tysL, s.getArg! 0, v]))
+        let liveTac ← findBlockLiveTac ig (p.getArg! 0)
         let hp := mkIdent hp
-        let hl := mkIdent hl
         let pty ← Lean.Elab.Term.exprToSyntax pty
         let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 2)
+        let bStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 0)
+        let offStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 1)
+        let loStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 2)
+        let hiStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 3)
+        let allClear := (hc :: auxNms.map mkIdent).toArray
         evalTactic (← `(tactic|
-          (iapply Logic.wpA_load_ptr (ty := $ty) (pty := $pty) $he rfl (by omega)
+          (iapply Logic.wpA_load_ptr_eval (ty := $ty) (pty := $pty)
+            (b := $bStx) (off := $offStx) (lo := $loStx) (hi := $hiStx) rfl (by omega)
             (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega) $hc;
-           isplit; isplit; iexact $hl; iexact $hp; iintro !>; clear $he $hc)))
-      | none =>
-        match byteKind? with
-        | some isI8 =>
-          evalTactic (← `(tactic| clear $he))
-          loadFromByteSlice isI8 addr
-        | none =>
-          throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
+           isplit; (isplit; (isplit; $addrTac:tactic; $liveTac:tactic); iexact $hp);
+           iintro !>; try clear $allClear*)))
   | some ``Core.Stmt.store, _ =>
     let addr ← whnf (s.getArg! 0)
     if addr.isAppOfArity ``Core.Expr.fieldAddr 3 then
       let p ← whnfR (← evalExpr (addr.getArg! 0))
       let (hp, fp) ← findField ig p (addr.getArg! 1) (addr.getArg! 2)
-      let hl ← findLive ig p
       let v ← expectSome "the stored value"
         (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
       discard <| expectSome "the cast to the type of the field"
         (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[fp.appFn!.appArg!, v]))
       let hp := mkIdent hp
-      let hl := mkIdent hl
       let hv := mkIdent `wp_hv
-      evalTactic (← `(tactic|
-        iapply Logic.wpA_store_field $he $hv $hc
-          (by intro _ h; first
-            | (cases h; done)
-            | (subst h; have h__ := $hc;
-               simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
-                 Core.CTy.isVoid, Core.CTy.intKind?] at h__))
-          rfl))
-      evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
-      evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
+      if let some hlNm ← tryFindLive ig p then
+        let hl := mkIdent hlNm
+        evalTactic (← `(tactic|
+          iapply Logic.wpA_store_field $he $hv $hc
+            (by intro _ h; first
+              | (cases h; done)
+              | (subst h; have h__ := $hc;
+                 simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                   Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+            rfl))
+        evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
+        evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
+      else if let some hgeNm ← tryFindBlkSizeGe ig (p.getArg! 0) then
+        let hge := mkIdent hgeNm
+        evalTactic (← `(tactic|
+          iapply Logic.wpA_store_field_blkSize $he $hv $hc
+            (by intro _ h; first
+              | (cases h; done)
+              | (subst h; have h__ := $hc;
+                 simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                   Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+            rfl))
+        evalTactic (← `(tactic| (isplitl [$hge:ident]; iexact $hge:ident; isplitl [$hp:ident]; iexact $hp:ident)))
+        evalTactic (← `(tactic| (iintro !> $hge:ident $hp:ident; clear $he $hv $hc)))
+      else
+        let liveTac ← findBlockLiveTac ig (p.getArg! 0)
+        evalTactic (← `(tactic|
+          iapply Logic.wpA_store_field_live $he $hv $hc
+            (by intro _ h; first
+              | (cases h; done)
+              | (subst h; have h__ := $hc;
+                 simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                   Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+            rfl))
+        evalTactic (← `(tactic| (isplit; $liveTac:tactic; isplitl [$hp:ident]; iexact $hp)))
+        evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
     else if addr.isAppOfArity ``Core.Expr.addrOfGlobal 2 then
       let (hgp, _gty, _oldOpt) ← findGlobal ig (addr.getArg! 0)
       let v ← expectSome "the stored value"
@@ -2009,20 +2866,126 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
       evalTactic (← `(tactic| (isplit; $hownTac:tactic; isplitl [$hbs:ident]; iexact $hbs)))
       evalTactic (← `(tactic| (iintro !> $hbs:ident; clear $he $hi $hv $hc)))
     else
-      let p ← whnfR (← evalExpr addr)
-      match ← tryFindPointsTo ig p with
-      | some (hp, _pty, _oldOpt) =>
-        let hl ← findLive ig p
+      if let some (p0, nmA) ← tryEvalAssert `wp_he (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, addr]) then
+        let p ← whnfR p0
+        let he := mkIdent nmA
+        match ← tryFindPointsTo ig p with
+        | some (hp, _pty, _oldOpt) =>
+          let v ← expectSome "the stored value"
+            (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
+          discard <| expectSome "the cast to the target type"
+            (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[s.getArg! 1, v]))
+          let hp := mkIdent hp
+          let hv := mkIdent `wp_hv
+          let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 1)
+          if let some hlNm ← tryFindLive ig p then
+            let hl := mkIdent hlNm
+            evalTactic (← `(tactic|
+              iapply Logic.wpA_store_ptr (ty := $ty) $he $hv $hc
+                (by intro _ h; first
+                  | (cases h; done)
+                  | (subst h; have h__ := $hc;
+                     simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                       Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+                rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)))
+            evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
+            evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
+          else if let some liveTac ← tryFindBlockLiveTac ig (p.getArg! 0) then
+            evalTactic (← `(tactic|
+              iapply Logic.wpA_store_ptr_live (ty := $ty) $he $hv $hc
+                (by intro _ h; first
+                  | (cases h; done)
+                  | (subst h; have h__ := $hc;
+                     simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                       Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+                rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)))
+            evalTactic (← `(tactic| (isplit; $liveTac:tactic; isplitl [$hp:ident]; iexact $hp)))
+            evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
+          else if let some (hgeNm, sz) ← tryFindBlkSizeGeSz ig (p.getArg! 0) then
+            let hge := mkIdent hgeNm
+            let szStx ← Lean.Elab.Term.exprToSyntax sz
+            evalTactic (← `(tactic|
+              iapply Logic.wpA_store_ptr_blkSize (ty := $ty) (sz := $szStx) $he $hv $hc
+                (by intro _ h; first
+                  | (cases h; done)
+                  | (subst h; have h__ := $hc;
+                     simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                       Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+                rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)
+                (by omega)))
+            evalTactic (← `(tactic| (isplitl [$hge:ident]; iexact $hge:ident; isplitl [$hp:ident]; iexact $hp:ident)))
+            evalTactic (← `(tactic| (iintro !> $hge:ident $hp:ident; clear $he $hv $hc)))
+          else
+            evalTactic (← `(tactic|
+              iapply Logic.wpA_store_ptr_self (ty := $ty) $he $hv $hc
+                (by intro _ h; first
+                  | (cases h; done)
+                  | (subst h; have h__ := $hc;
+                     simp [Logic.Interface.PureEval.evalCast, Core.CTy.unqual,
+                       Core.CTy.isVoid, Core.CTy.intKind?] at h__))
+                rfl (by omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)
+                (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)))
+            evalTactic (← `(tactic| (isplitl [$hp:ident]; iexact $hp; iintro !> $hp:ident; clear $he $hv $hc)))
+        | none =>
+          let tyW ← whnf (s.getArg! 1)
+          unless tyW.isAppOfArity ``Core.CTy.int 1 && p.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
+            throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
+          let v ← expectSome "the stored byte"
+            (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
+          let vc ← whnfR (← expectSome "the cast to byte"
+            (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[s.getArg! 1, v])))
+          let isZeroByte ← if vc.isAppOfArity ``Logic.Interface.AbsVal.int 2 then
+              isDefEq (vc.getArg! 1) (mkApp (mkConst ``Int.ofNat) (mkNatLit 0))
+            else pure false
+          let (hbs, baseOff, fullBs) ← findByteSlice ig (p.getArg! 0)
+          let (hownTac, isOwned, sz) ← findBlockWritable ig (p.getArg! 0)
+          let zeroInt := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
+          let relExpr ← pickRelIndex (p.getArg! 1) zeroInt baseOff
+          let rel ← Lean.Elab.Term.exprToSyntax relExpr
+          let baseOffStx ← Lean.Elab.Term.exprToSyntax baseOff
+          let szStx ← Lean.Elab.Term.exprToSyntax sz
+          let fullBsStx ← Lean.Elab.Term.exprToSyntax fullBs
+          let hbs := mkIdent hbs
+          let hv := mkIdent `wp_hv
+          let rule := mkIdent (match isOwned, isZeroByte with
+            | true, true => ``Logic.wpA_store_zero_ptr_owned
+            | true, false => ``Logic.wpA_store_byte_ptr_owned
+            | false, true => ``Logic.wpA_store_zero_ptr_writable
+            | false, false => ``Logic.wpA_store_byte_ptr_writable)
+          evalTactic (← `(tactic|
+            iapply $rule:ident (baseOff := $baseOffStx) (sz := $szStx)
+              (fullBs := $fullBsStx) (rel := $rel)
+              (by first | exact Or.inl rfl | exact Or.inr rfl)
+              $he $hv $hc
+              (by omega) (by omega) (by omega) (by omega) (by omega)
+              (by simp [Logic.Interface.Libc.spliceOptBytes, *]; try omega)))
+          evalTactic (← `(tactic| (isplit; $hownTac:tactic; isplitl [$hbs:ident]; iexact $hbs)))
+          evalTactic (← `(tactic| (iintro !> $hbs:ident; clear $he $hv $hc)))
+      else
+        let (p0, addrTac, auxNms) ← evalArgExpr ig env addr "stp"
+        let p ← whnfR p0
+        let some (hp, _pty, _oldOpt) ← tryFindPointsTo ig p
+          | throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
         let v ← expectSome "the stored value"
           (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
         discard <| expectSome "the cast to the target type"
           (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[s.getArg! 1, v]))
+        let liveTac ← findBlockLiveTac ig (p.getArg! 0)
         let hp := mkIdent hp
-        let hl := mkIdent hl
         let hv := mkIdent `wp_hv
         let ty ← Lean.Elab.Term.exprToSyntax (s.getArg! 1)
+        let bStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 0)
+        let offStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 1)
+        let loStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 2)
+        let hiStx ← Lean.Elab.Term.exprToSyntax (p.getArg! 3)
+        let allClear := (hv :: hc :: auxNms.map mkIdent).toArray
         evalTactic (← `(tactic|
-          iapply Logic.wpA_store_ptr (ty := $ty) $he $hv $hc
+          iapply Logic.wpA_store_ptr_eval (ty := $ty)
+            (b := $bStx) (off := $offStx) (lo := $loStx) (hi := $hiStx) $hv $hc
             (by intro _ h; first
               | (cases h; done)
               | (subst h; have h__ := $hc;
@@ -2030,48 +2993,15 @@ private def stepCore (auto : Bool) (straight : Bool := false) : TacticM Unit := 
                    Core.CTy.isVoid, Core.CTy.intKind?] at h__))
             rfl (by omega)
             (by dsimp [Core.CTy.unqual, Core.sizeofTy, Core.IntKind.bytes, Core.IntKind.bits]; omega)))
-        evalTactic (← `(tactic| (isplit; iexact $hl; isplitl [$hp:ident]; iexact $hp)))
-        evalTactic (← `(tactic| (iintro !> $hp:ident; clear $he $hv $hc)))
-      | none =>
-        let tyW ← whnf (s.getArg! 1)
-        unless tyW.isAppOfArity ``Core.CTy.int 1 && p.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
-          throwError "wp_step: no hypothesis `lift (c99PointsTo …)` for pointer{indentExpr p}"
-        let v ← expectSome "the stored byte"
-          (← evalTo `wp_hv (← mkAppM ``Logic.Interface.PureEval.evalExpr #[env, s.getArg! 2]))
-        let vc ← whnfR (← expectSome "the cast to byte"
-          (← evalTo `wp_hc (← mkAppM ``Logic.Interface.PureEval.evalCast #[s.getArg! 1, v])))
-        let isZeroByte ← if vc.isAppOfArity ``Logic.Interface.AbsVal.int 2 then
-            isDefEq (vc.getArg! 1) (mkApp (mkConst ``Int.ofNat) (mkNatLit 0))
-          else pure false
-        let (hbs, baseOff, fullBs) ← findByteSlice ig (p.getArg! 0)
-        let (hownTac, isOwned, sz) ← findBlockWritable ig (p.getArg! 0)
-        let zeroInt := mkApp (mkConst ``Int.ofNat) (mkNatLit 0)
-        let relExpr ← pickRelIndex (p.getArg! 1) zeroInt baseOff
-        let rel ← Lean.Elab.Term.exprToSyntax relExpr
-        let baseOffStx ← Lean.Elab.Term.exprToSyntax baseOff
-        let szStx ← Lean.Elab.Term.exprToSyntax sz
-        let fullBsStx ← Lean.Elab.Term.exprToSyntax fullBs
-        let hbs := mkIdent hbs
-        let hv := mkIdent `wp_hv
-        let rule := mkIdent (match isOwned, isZeroByte with
-          | true, true => ``Logic.wpA_store_zero_ptr_owned
-          | true, false => ``Logic.wpA_store_byte_ptr_owned
-          | false, true => ``Logic.wpA_store_zero_ptr_writable
-          | false, false => ``Logic.wpA_store_byte_ptr_writable)
-        evalTactic (← `(tactic|
-          iapply $rule:ident (baseOff := $baseOffStx) (sz := $szStx)
-            (fullBs := $fullBsStx) (rel := $rel)
-            (by first | exact Or.inl rfl | exact Or.inr rfl)
-            $he $hv $hc
-            (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by simp [Logic.Interface.Libc.spliceOptBytes, *]; try omega)))
-        evalTactic (← `(tactic| (isplit; $hownTac:tactic; isplitl [$hbs:ident]; iexact $hbs)))
-        evalTactic (← `(tactic| (iintro !> $hbs:ident; clear $he $hv $hc)))
+        evalTactic (← `(tactic| (isplit; (isplit; $addrTac:tactic; $liveTac:tactic); isplitl [$hp:ident]; iexact $hp)))
+        evalTactic (← `(tactic| (iintro !> $hp:ident; try clear $allClear*)))
   | some ``Core.Stmt.skip, none =>
     unless k.isAppOfArity ``List.nil 1 do
       throwError "wp_step: the continuation is not decided:{indentExpr k}"
     if ← isScopePost Q then
       evalTactic (← `(tactic| (iapply Logic.wpA_scope_skip; iintro !>)))
+    else if ← isScopeTakenPost Q then
+      evalTactic (← `(tactic| iapply Logic.wpA_scope_taken_skip))
     else if ← isSeqPost Q then
       if ← isSeqPostWithEnvFrame Q then
         evalTactic (← `(tactic| iapply Logic.wpA_seq_cut_skip_frame (by wp_frame_except)))
@@ -2190,6 +3120,30 @@ private def wpCallCore (fn : TSyntax `term) (H : TSyntax `term) (isIrisHyp : Boo
     let he := mkIdent `wp_he
     let hargs := mkIdent `wp_hargs
     let hv := mkIdent `wp_hv
+    -- Unpack any `CallableFn … fn` hypothesis in context so `wp_casts` / `ArgsOk` / `wpA_call_*`
+    -- discharge cleanly for both `wp_call` and `wp_call_hyp`.
+    let mut cfHyps : List Name := []
+    let fnExpr ← Lean.Elab.Term.elabTerm fn none
+    for decl in ← getLCtx do
+      if decl.isImplementationDetail then continue
+      let dty ← instantiateMVars decl.type
+      if dty.isAppOfArity ``Logic.CallableFn 6 then
+        if ← isDefEq (dty.getArg! 5) fnExpr then
+          let hcf := mkIdent decl.userName
+          let iSym := mkIdent `wp_cfsym
+          let iFind := mkIdent `wp_cffind
+          let iNa := mkIdent `wp_cfna
+          let iRet := mkIdent `wp_cfret
+          let iParams := mkIdent `wp_cfparams
+          let iVar := mkIdent `wp_cfvar
+          let iPlen := mkIdent `wp_cfplen
+          let iFit := mkIdent `wp_cffit
+          evalTactic (← `(tactic| (
+            have ⟨$iSym, $iFind, $iNa, $iRet, $iParams, $iVar⟩ := $hcf
+            have $iPlen := Logic.CallableFn.params_length $hcf
+            have $iFit := Logic.CallableFn.localsFit $hcf)))
+          cfHyps := [`wp_cfsym, `wp_cffind, `wp_cfna, `wp_cfret, `wp_cfparams, `wp_cfvar, `wp_cfplen, `wp_cffit]
+          break
     if !isIrisHyp then
       if let some (vsE, nmA) ← tryEvalAssert `wp_ha (← mkAppM ``Logic.Interface.PureEval.evalExprList #[env, s.getArg! 2]) then
         let vs ← Lean.Elab.Term.exprToSyntax vsE
@@ -2203,9 +3157,14 @@ private def wpCallCore (fn : TSyntax `term) (H : TSyntax `term) (isIrisHyp : Boo
             first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
         evalTactic (← `(tactic|
           iapply Logic.wpA_call_spec (fn := $fn) $H $he $ha
-            (by first | rfl | assumption) (by first | rfl | assumption)
+            (by first | rfl | assumption)
+            (by first | decide | assumption |
+              (exact Logic.Soundness.localsFit_of_none_taken (by first | rfl | assumption)) |
+              simp [Logic.Soundness.localsFit, Core.sizeofTy, Core.IntKind.bytes,
+                Core.IntKind.bits, Semantics.ptrDiffLimit, *])
             (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
-        evalTactic (← `(tactic| clear $he $ha $hargs $hv))
+        let allClear := (he :: ha :: hargs :: hv :: cfHyps.map mkIdent).toArray
+        evalTactic (← `(tactic| try clear $allClear*))
       else
         -- Auto-introduce any `.strLit bs` arguments not yet in context
         let argExprs ← unpackExprList (s.getArg! 2)
@@ -2245,35 +3204,17 @@ private def wpCallCore (fn : TSyntax `term) (H : TSyntax `term) (isIrisHyp : Boo
             first | decide | simp [Core.CTy.isVoid, Core.CTy.unqual, *]))
         evalTactic (← `(tactic|
           iapply Logic.wpA_call_spec_eval (fn := $fn) $H $he
-            (by first | rfl | assumption) (by first | rfl | assumption)
+            (by first | rfl | assumption)
+            (by first | decide | assumption |
+              (exact Logic.Soundness.localsFit_of_none_taken (by first | rfl | assumption)) |
+              simp [Logic.Soundness.localsFit, Core.sizeofTy, Core.IntKind.bytes,
+                Core.IntKind.bits, Semantics.ptrDiffLimit, *])
             (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
         evalTactic (← `(tactic| isplit))
         evalTactic evalListTac
-        let allClear := (he :: hargs :: hv :: auxHyps.map mkIdent).toArray
-        evalTactic (← `(tactic| clear $allClear*))
+        let allClear := (he :: hargs :: hv :: (auxHyps ++ cfHyps).map mkIdent).toArray
+        evalTactic (← `(tactic| try clear $allClear*))
     else
-      -- Unpack any `CallableFn … fn` hypothesis in context so `wp_casts` / `ArgsOk` / `wpA_call_hyp_eval`
-      -- discharge cleanly without repeating 6 field projections at every call site.
-      let mut cfHyps : List Name := []
-      let fnExpr ← Lean.Elab.Term.elabTerm fn none
-      for decl in ← getLCtx do
-        if decl.isImplementationDetail then continue
-        let dty ← instantiateMVars decl.type
-        if dty.isAppOfArity ``Logic.CallableFn 6 then
-          if ← isDefEq (dty.getArg! 5) fnExpr then
-            let hcf := mkIdent decl.userName
-            let iSym := mkIdent `wp_cfsym
-            let iFind := mkIdent `wp_cffind
-            let iNa := mkIdent `wp_cfna
-            let iRet := mkIdent `wp_cfret
-            let iParams := mkIdent `wp_cfparams
-            let iVar := mkIdent `wp_cfvar
-            let iPlen := mkIdent `wp_cfplen
-            evalTactic (← `(tactic| (
-              have ⟨$iSym, $iFind, $iNa, $iRet, $iParams, $iVar⟩ := $hcf
-              have $iPlen := Logic.CallableFn.params_length $hcf)))
-            cfHyps := [`wp_cfsym, `wp_cffind, `wp_cfna, `wp_cfret, `wp_cfparams, `wp_cfvar, `wp_cfplen]
-            break
       let (_, igC, _, _) ← getWpA
       let argExprs ← unpackExprList (s.getArg! 2)
       let mut vals : List Expr := []
@@ -2316,7 +3257,11 @@ private def wpCallCore (fn : TSyntax `term) (H : TSyntax `term) (isIrisHyp : Boo
       evalTactic (← `(tactic|
         iapply Logic.wpA_call_hyp_eval (fn := $fn) (rty := $rtyStx) (ptys := $ptysStx)
           (va := $vaStx) (argVals := $vs) (S := $specStx) $he
-          (by first | rfl | assumption) (by first | rfl | assumption)
+          (by first | rfl | assumption)
+          (by first | decide | assumption |
+            (exact Logic.Soundness.localsFit_of_none_taken (by first | rfl | assumption)) |
+            simp [Logic.Soundness.localsFit, Core.sizeofTy, Core.IntKind.bytes,
+              Core.IntKind.bits, Semantics.ptrDiffLimit, *])
           (by first | rfl | assumption | simp [Core.CTy.unqual, *]) $hargs $hv))
       evalTactic (← `(tactic| isplit))
       evalTactic evalListTac
@@ -2529,6 +3474,73 @@ private def buildFrameHelpers (ig : IrisGoal) (keptNames : List Name) :
     evalTactic (← `(tactic| iintro $lastId:ident))
   return (fStx, dischargeF, restoreF)
 
+/-- Compute assigned local variable names of a concrete `Core.Stmt` in pure MetaM (avoiding
+expensive kernel `reduce` over `stmtAssignedVars` and `List.filter` on large ASTs). -/
+private partial def collectAssignedVarsMeta? (s : Expr) : MetaM (Option (List String)) := do
+  let s ← whnfR s
+  let addUniq (xs ys : List String) : List String :=
+    xs ++ ys.filter (!xs.contains ·)
+  match s.getAppFn.constName? with
+  | some ``Core.Stmt.skip | some ``Core.Stmt.store | some ``Core.Stmt.storeBitfield
+  | some ``Core.Stmt.sealLocal | some ``Core.Stmt.breakStmt | some ``Core.Stmt.continueStmt
+  | some ``Core.Stmt.gotoStmt | some ``Core.Stmt.returnStmt =>
+    return some []
+  | some ``Core.Stmt.setLocal | some ``Core.Stmt.load | some ``Core.Stmt.loadBitfield =>
+    if s.getAppNumArgs ≥ 1 then
+      let some x := extractStrLit? (s.getArg! 0) | return none
+      return some [x]
+    return none
+  | some ``Core.Stmt.call =>
+    if s.getAppNumArgs == 3 then
+      let dst? ← whnfR (s.getArg! 0)
+      if dst?.isAppOfArity ``Option.none 1 then return some []
+      if dst?.isAppOfArity ``Option.some 2 then
+        let some x := extractStrLit? (dst?.getArg! 1) | return none
+        return some [x]
+    return none
+  | some ``Core.Stmt.seq =>
+    if s.getAppNumArgs == 2 then
+      let some xs ← collectAssignedVarsMeta? (s.getArg! 0) | return none
+      let some ys ← collectAssignedVarsMeta? (s.getArg! 1) | return none
+      return some (addUniq xs ys)
+    return none
+  | some ``Core.Stmt.ifElse | some ``Core.Stmt.switchCase =>
+    if s.getAppNumArgs == 3 then
+      let some xs ← collectAssignedVarsMeta? (s.getArg! 1) | return none
+      let some ys ← collectAssignedVarsMeta? (s.getArg! 2) | return none
+      return some (addUniq xs ys)
+    return none
+  | some ``Core.Stmt.switchStmt | some ``Core.Stmt.whileLoop | some ``Core.Stmt.labelStmt =>
+    if s.getAppNumArgs == 2 then
+      return ← collectAssignedVarsMeta? (s.getArg! 1)
+    return none
+  | some ``Core.Stmt.scope =>
+    if s.getAppNumArgs == 2 then
+      let some decls ← extractExprList? (s.getArg! 0) | return none
+      let mut names : List String := []
+      for d in decls do
+        let d ← whnfR d
+        if d.isAppOfArity ``Core.LocalDecl.mk 3 then
+          let some nm := extractStrLit? (d.getArg! 0) | return none
+          names := nm :: names
+        else
+          return none
+      let some xs ← collectAssignedVarsMeta? (s.getArg! 1) | return none
+      return some (xs.filter (!names.contains ·))
+    return none
+  | _ => return none
+
+/-- Compute the `List String` syntax of variables modified by `s`, via pure MetaM when concrete. -/
+private def computeModsStx (s : Expr) : TacticM (TSyntax `term) := do
+  if let some names ← collectAssignedVarsMeta? s then
+    let mut e := mkApp (mkConst ``List.nil [Level.zero]) (mkConst ``String)
+    for nm in names.reverse do
+      e := mkApp3 (mkConst ``List.cons [Level.zero]) (mkConst ``String) (mkStrLit nm) e
+    Lean.Elab.Term.exprToSyntax e
+  else
+    let mods ← reduce (mkApp (mkConst ``Logic.stmtAssignedVars) s)
+    Lean.Elab.Term.exprToSyntax mods
+
 private def wpCutCore (P : TSyntax `term) (keptNames : Option (List Name)) : TacticM Unit :=
   withMainContext do
     let (g, ig, f, args) ← getWpA
@@ -2539,8 +3551,7 @@ private def wpCutCore (P : TSyntax `term) (keptNames : Option (List Name)) : Tac
     withMainContext do
       let (_, ig, _, args) ← getWpA
       let s := args[7]!
-      let mods ← reduce (mkApp (mkConst ``Logic.stmtAssignedVars) s)
-      let modsStx ← Lean.Elab.Term.exprToSyntax mods
+      let modsStx ← computeModsStx s
       let kept := match keptNames with
         | some ns => ns
         | none => (spatialHypList ig.hyps).map (·.1)
@@ -2583,8 +3594,7 @@ private def wpWhileCore (I E : TSyntax `term) (keptNames : Option (List Name)) :
     let (g, ig, f, args) ← getWpA
     let s ← headNorm args[7]!
     setWpA g ig f (args.set! 7 s)
-    let mods ← reduce (mkApp (mkConst ``Logic.stmtAssignedVars) s)
-    let modsStx ← Lean.Elab.Term.exprToSyntax mods
+    let modsStx ← computeModsStx s
     let kept := match keptNames with
       | some ns => ns
       | none => (spatialHypList ig.hyps).map (·.1)
@@ -3216,5 +4226,151 @@ elab "wp_strcmp " H:term:max : tactic => withMainContext do
   evalTactic (← `(tactic| isplitl [$hbs2:ident]))
   evalTactic (← `(tactic| iexact $hbs2:ident))
   evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+
+/-- Find `errnoAny tags` in `ig`. -/
+private def findErrnoAny (ig : IrisGoal) : TacticM Name := do
+  for (name, ty) in spatialHypList ig.hyps do
+    let ty ← instantiateMVars ty
+    if ty.getAppFn.isConstOf ``Logic.errnoAny then return name
+  throwError "wp_libc: no `errnoAny` hypothesis in context"
+
+/-- `wp_errno_location H`: step through `dst = __errno_location()` using `H : ErrnoLocValid ext`. -/
+elab "wp_errno_location " H:term:max : tactic => withMainContext do
+  let (_ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_errno_location"
+  unless vals.length == 0 do
+    throwError "wp_errno_location: expected 0 arguments, got {vals.length}"
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_errno_location (sym := $symStx) (ptys := []) (va := $vaStx)
+      $H rfl (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      (by simp [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+  evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+
+/-- `wp_fcntl_fl H`: step through `dst = fcntl(fd, F_GETFL/F_SETFL, arg)` using `H : FcntlFlValid ext prog.tags`. -/
+elab "wp_fcntl_fl " H:term:max : tactic => withMainContext do
+  let (ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_fcntl_fl"
+  unless vals.length == 3 do
+    throwError "wp_fcntl_fl: expected 3 arguments, got {vals.length}"
+  let herrNm ← findErrnoAny ig
+  let herr := mkIdent herrNm
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_fcntl_fl (sym := $symStx) (va := $vaStx)
+      $H rfl (by first | rfl | assumption) (by first | exact Or.inl rfl | exact Or.inr rfl)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast
+      (by intro r hr
+          simp only [Core.IntKind.inRange, Core.IntKind.minVal, Core.IntKind.maxVal,
+            Core.IntKind.signed, Core.IntKind.bits, ↓reduceIte, decide_eq_true_eq] at hr
+          simp (disch := omega) [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic)))
+  evalTactic (← `(tactic| isplitl [$herr:ident]))
+  evalTactic (← `(tactic| iexact $herr:ident))
+  evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+
+/-- `wp_select_sleep H`: step through `dst = select(0, NULL, NULL, NULL, tv)` using
+`H : SelectSleepValid ext prog.tags`. -/
+elab "wp_select_sleep " H:term:max : tactic => withMainContext do
+  let (ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_select_sleep"
+  unless vals.length == 5 do
+    throwError "wp_select_sleep: expected 5 arguments, got {vals.length}"
+  let v4 ← whnfR vals[4]!
+  unless v4.isAppOfArity ``Logic.Interface.AbsVal.ptr 4 do
+    throwError "wp_select_sleep: 5th argument is not a pointer:{indentExpr v4}"
+  let liveTac ← findBlockLiveTac ig (v4.getArg! 0)
+  let herrNm ← findErrnoAny ig
+  let herr := mkIdent herrNm
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_select_sleep (sym := $symStx) (va := $vaStx)
+      $H rfl (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast (by omega) (by omega) (by omega)
+      (by simp [Logic.Interface.castLocal, List.lookup_cons, c_vc])
+      (by simp [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic); $liveTac:tactic)))
+  evalTactic (← `(tactic| isplitl [$herr:ident]))
+  evalTactic (← `(tactic| iexact $herr:ident))
+  evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+
+/-- `wp_strncmp H`: step through `dst = strncmp(s1, s2, n)` using `H : StrncmpValid ext`.
+Leaves the `Reads (StrnReadable … ∧ StrnReadable …)` subgoal followed by the continuation. -/
+elab "wp_strncmp " H:term:max : tactic => withMainContext do
+  let (_ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_strncmp"
+  unless vals.length == 3 do
+    throwError "wp_strncmp: expected 3 arguments, got {vals.length}"
+  let v2 ← whnfR vals[2]!
+  unless v2.isAppOfArity ``Logic.Interface.AbsVal.int 2 do
+    throwError "wp_strncmp: 3rd argument is not an integer:{indentExpr v2}"
+  let nExpr ← pickNatExpr (v2.getArg! 1)
+  let nStx ← Lean.Elab.Term.exprToSyntax nExpr
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_strncmp (sym := $symStx) (va := $vaStx) (n := $nStx)
+      $H rfl (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast
+      (by simp only [Core.IntKind.maxVal, Core.IntKind.signed, Core.IntKind.bits]; omega)
+      (by intro r hr
+          simp only [Core.IntKind.inRange, Core.IntKind.minVal, Core.IntKind.maxVal,
+            Core.IntKind.signed, Core.IntKind.bits, ↓reduceIte, decide_eq_true_eq] at hr
+          simp (disch := omega) [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic))))
+  -- Two goals remain: `Reads (StrnReadable …)` and `▷ (∀ r, …)`.
+  let gs ← getGoals
+  match gs with
+  | [gRead, gCont] =>
+    setGoals [gCont]
+    evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+    let gsCont ← getGoals
+    setGoals (gRead :: gsCont)
+  | _ => pure ()
+
+/-- `wp_strcspn H s1`: step through `dst = strcspn(s1Ptr, s2Ptr)` with C-string `s1` using `H : StrcspnValid ext`.
+Leaves the `Reads (CstrReadable … s1 ∧ CstrReadable … s2)` subgoal followed by the continuation. -/
+elab "wp_strcspn " H:term:max s1:term:max : tactic => withMainContext do
+  let (_ig, _tysL, _env, _dst?, sym, va, vals, evalListTac, allClear) ← evalLibcCall "wp_strcspn"
+  unless vals.length == 2 do
+    throwError "wp_strcspn: expected 2 arguments, got {vals.length}"
+  let symStx ← Lean.Elab.Term.exprToSyntax sym
+  let vaStx ← Lean.Elab.Term.exprToSyntax va
+  let he := mkIdent `wp_he
+  let hcast := mkIdent `wp_hcast
+  evalTactic (← `(tactic|
+    iapply Logic.wpA_strcspn (sym := $symStx) (va := $vaStx) (s1 := $s1)
+      $H rfl (by first | rfl | assumption)
+      (by first | decide | exact (rfl : (_ : Nat) = _) | exact Nat.le_of_ble_eq_true rfl)
+      $hcast
+      (by simp only [Core.IntKind.maxVal, Core.IntKind.signed, Core.IntKind.bits, List.length_drop]; omega)
+      (by intro idx hidx
+          have : idx ≤ 2 ^ 64 - 1 := by simp only [List.length_drop] at hidx; omega
+          simp (disch := omega) [Logic.Interface.castLocal, List.lookup_cons, c_vc])))
+  evalTactic (← `(tactic| isplit))
+  evalTactic (← `(tactic| (isplit; (isplit; (iapply Logic.evalA_pure $he); $evalListTac:tactic))))
+  let gs ← getGoals
+  match gs with
+  | [gRead, gCont] =>
+    setGoals [gCont]
+    evalTactic (← `(tactic| (iintro !>; clear $allClear*)))
+    let gsCont ← getGoals
+    setGoals (gRead :: gsCont)
+  | _ => pure ()
 
 end Logic.Auto

@@ -27,6 +27,11 @@ import Curl.IrisProof
    - `lib/bufref.c` (all 7 functions, with higher-order destructor callbacks & `CURL_UNCONST`)
    - `lib/strcase.c` (all 6 functions, with `const` lookup tables & constant-time `Curl_timestrcmp`)
    - `lib/llist.c` (all 12 functions, with doubly-linked list segment invariant & higher-order destructors)
+   - `lib/curlx/nonblock.c` (`curlx_nonblock`, via `fcntl` `F_GETFL`/`F_SETFL`)
+   - `lib/curlx/wait.c` (`curlx_wait_ms`, with address-taken `struct timeval`, `select` sleep, & `errno`)
+   - `lib/strequal.c` (all 5 functions: `Curl_raw_toupper`, `casecompare`, `ncasecompare`, `curl_strequal`, `curl_strnequal`)
+   - `lib/slist.c` (all 5 functions: `slist_get_last`, `Curl_slist_append_nodup`, `curl_slist_append`, `Curl_slist_duplicate`, `curl_slist_free_all`)
+   - `lib/curlx/strparse.c` (all 22 functions: scanning, quoted words, `curlx_hexasciitable` base-8/10/16 integer parsing, `strncmp`/`strcspn` comparison, trimming)
 
 3. **Remaining unlinked assumptions** (`ToolMainInternalDeps` in `Curl.safety`):
    `errorf`, `globalconf_init`, `operate`, `globalconf_free` — discharged bottom-up as additional

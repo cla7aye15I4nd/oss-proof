@@ -573,7 +573,8 @@ def c99ExtValid (ext : ExtHandler) (name : String) (S : FnSummary Heaplet) : Pro
         Heaplet.Holds globals m' (Heaplet.op h' F) ∧
         m'.stackDepth = m.stackDepth ∧
         m.nextBlock ≤ m'.nextBlock ∧
-        (∀ b bs, m.hasRoCStr b bs → m'.hasRoCStr b bs))
+        (∀ b bs, m.hasRoCStr b bs → m'.hasRoCStr b bs) ∧
+        os'.errnoBlk = os.errnoBlk)
 
 def c99ExtValidExit (ext : ExtHandler) (name : String)
     (_ptys : List CTy) (_rty : CTy) (_va : Bool) (pre : List AbsVal → IProp Heaplet) : Prop :=
@@ -2043,7 +2044,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       simp only [CTy.unqual, CTy.fnPtr.injEq] at hsig2
       rcases hsig2 with ⟨rfl, rfl, rfl⟩
       rw [hcoerced] at hco2; cases hco2
-      obtain ⟨rv, av, hpost, m', os', hout, hto, hSpost, hc_post_contF, hholdsPost, hstackEq, hnb', hpresRo⟩ :=
+      obtain ⟨rv, av, hpost, m', os', hout, hto, hSpost, hc_post_contF, hholdsPost, hstackEq, hnb', hpresRo, _⟩ :=
         hextAll _ hextOut
       subst hout
       have hcFcont := Heaplet.compat_symm _ _ hc_contF
@@ -2341,10 +2342,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       have hholdsPt : Heaplet.Holds globals m (Heaplet.op (Heaplet.ofBytes b so.toInt.toNat bs bm) (Heaplet.op hrest F)) := by
         rwa [← Heaplet.op_assoc _ hrest F hcpt hcf]
       have hhiBmSub : ssub.hi ≤ bm.size := by
-        obtain ⟨blkP, hblkP, hbSzP, _⟩ := hholdsPt.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+        obtain ⟨blkP, hblkP, hbSzP, _⟩ := Heaplet.ofBytes_blk hholdsPt (by omega)
         rw [hblkL] at hblkP; cases hblkP; omega
       obtain ⟨blk, hblk, hbSz, _, _, hbBase, hrdBytes⟩ :=
-        Heaplet.readBytes_ofBytes hholdsPt (sub := ssub) hlo (by rw [hlenBs]; exact hhi) hhiBmSub
+        Heaplet.readBytes_ofBytes hholdsPt (by omega) (sub := ssub) hlo (by rw [hlenBs]; exact hhi) hhiBmSub
       have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
       have hoffLt : so.toInt.toNat < 2 ^ 63 := by
         have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
@@ -2389,10 +2390,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
       have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
       have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
-      have ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+      obtain ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := Heaplet.ofBytes_blk hholds' (by omega)
       have hhiBmSub : ssub.hi ≤ bm.size := by rw [hblkL] at hblk; cases hblk; omega
       obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
-        Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := ssub)
+        Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (by omega) (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := ssub)
           hlo (by rw [hlenNew, hlenOld]; exact hhi) hhiBmSub
       have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
       have hoffLt : so.toInt.toNat < 2 ^ 63 := by
@@ -2612,12 +2613,11 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨fSub, haddr, hfSubLo, hfSubHiGe, hfSubHiLe⟩ :=
       evalFieldAddr_sound hag hbase hfl hbit (by omega) hblkV hoff hlo hhi hhiSz
     have hhiSub : fSub.hi ≤ bmP.size := by
-      have hmP := hholdsPt.2.2.2.2.1 b bmP (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
-      rcases hmP with ⟨blkP, hblkP, hbSzP, _, _, _⟩
+      obtain ⟨blkP, hblkP, hbSzP, _⟩ := Heaplet.ofBytes_blk hholdsPt (by omega)
       rw [hblkV] at hblkP; cases hblkP; omega
     rw [hnewLoEq] at hholdsPt halMod
     obtain ⟨blk, hblk, hbSz, _, _, hbBase, hrdBytes⟩ :=
-      Heaplet.readBytes_ofBytes hholdsPt (sub := fSub) (by omega) (by rw [hlenBs]; omega) hhiSub
+      Heaplet.readBytes_ofBytes hholdsPt (by omega) (sub := fSub) (by omega) (by rw [hlenBs]; omega) hhiSub
     have hoffLt : off.toNat + fl.offset < 2 ^ 63 := by
       have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
     have hal : Mem.isAligned blk (Int64.ofInt (off.toNat + fl.offset)) (alignofTy prog.tags ty.unqual) = true :=
@@ -2656,25 +2656,18 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
     have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
     have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
-    have ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+    obtain ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ := Heaplet.ofBytes_blk hholds' (by omega)
     have hhiSz : hi ≤ blk.size := by
       change hk = Heaplet.op (Heaplet.ofBlkMeta b bmV) hkr at heqK
-      have hmAgree := hc_pt_kF.2.2.2.1 b
-      rw [heqK] at hmAgree
-      have h1 : (Heaplet.ofBytes b (off.toNat + fl.offset) oldBs bm).blkMeta b = some bm := by
-        simp [Heaplet.ofBytes]
-      have h2 : (Heaplet.op (Heaplet.op (Heaplet.ofBlkMeta b bmV) hkr) F).blkMeta b = some bmV := by
-        simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBlkMeta]
-      rw [h1, h2] at hmAgree
-      rcases hmAgree with hbot | hbot | heqBm
-      · cases hbot
-      · cases hbot
-      · cases heqBm; omega
+      have hmeta : (Heaplet.op (Heaplet.ofBytes b (off.toNat + fl.offset) oldBs bm) (Heaplet.op hk F)).blkMeta b = some bmV := by
+        rw [heqK]; simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes, Heaplet.ofBlkMeta, Heaplet.empty]
+      obtain ⟨blk2, hblk2, hbSz2, _⟩ := hholds'.2.2.2.2.1 b bmV hmeta
+      rw [hblk] at hblk2; cases hblk2; omega
     obtain ⟨fSub, haddr, hfSubLo, hfSubHiGe, hfSubHiLe⟩ :=
       evalFieldAddr_sound hag hbase hfl hbit (by omega) hblk hoff hlo hhi hhiSz
     have hhiSub : fSub.hi ≤ bm.size := by omega
     obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
-      Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := fSub)
+      Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (by omega) (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := fSub)
         (by omega) (by rw [hlenNew, hlenOld]; omega) hhiSub
     have hoffLt : off.toNat + fl.offset < 2 ^ 63 := by
       have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
@@ -2820,7 +2813,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     simpa [hvoid] using hwp args hlen hcast h hpre
   contract_of_wp := by
     intro prog fn c fuel hfind hnotaken hret hptys hscalar hwp globals
-    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob hlen hty hpre => ?_⟩
+    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob _herrno hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hscalar hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
       simp only [Mem.pushFrame]
@@ -2880,7 +2873,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         exact c99SpecPred_to_post hmapArgs hto c.post _ hpost
   contract_of_wp_globals := by
     intro prog fn c fuel hfind hnotaken hret hptys hscalar hwp globals
-    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob hlen hty hpre => ?_⟩
+    refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob _herrno hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hscalar hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
       simp only [Mem.pushFrame]

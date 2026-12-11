@@ -88,6 +88,19 @@ private def argvArrayBlk : Block where
   basePos := by decide
   baseAligned := by decide
 
+private def errnoBlkDef : Block where
+  size := 4
+  align := 4
+  perm := .rw
+  domain := .global
+  baseAddr := 0x9000
+  byteArr := Array.ofFn (n := 4) (fun _ => .byte 0)
+  bytesLen := Array.size_ofFn
+  sizeLt := by decide
+  alignPos := by decide
+  basePos := by decide
+  baseAligned := by decide
+
 private theorem strPool_foldr_zipIdx (xs : List (List UInt8)) :
     ∀ (base : Nat) (bs : List UInt8), bs ∈ xs →
       ∃ idx, idx < xs.length ∧ xs[idx]? = some bs ∧
@@ -122,6 +135,7 @@ theorem contract_pre_satisfiable :
         m.stackDepth + 64 ≤ m.maxStackDepth ∧
         Eval.StaticInitOk prog m ∧
         Eval.GlobalInitOk prog globals m ∧
+        Eval.ErrnoInitOk globals m os ∧
         args.length = c.paramTys.length ∧
         (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy prog.tags ty v) ∧
         interpSpecProp m args none c.pre := by
@@ -141,6 +155,8 @@ theorem contract_pre_satisfiable :
     (by simp [Strcase.toupperTable]; decide)
   let loBlk : Block := roBytesBlk Strcase.tolowerTable 0x3000 (by decide)
     (by simp [Strcase.tolowerTable]; decide)
+  let hexBlk : Block := roBytesBlk Strparse.hexAsciiTable 0xA000 (by decide)
+    (by simp [Strparse.hexAsciiTable]; decide)
   let maxHi : Nat := (10 + strs.length + 2) * 0x1000 + ptrDiffLimit
   let m : Mem := {
     blockArr := Array.ofFn (n := 10 + strs.length) fun idx =>
@@ -151,6 +167,8 @@ theorem contract_pre_satisfiable :
       else if 3 ≤ b ∧ b ≤ 5 then some (gBlk b)
       else if b = 6 then some argvArrayBlk
       else if b = 7 then some argv0Blk
+      else if b = 8 then some errnoBlkDef
+      else if b = 9 then some hexBlk
       else if h : 10 ≤ b ∧ b - 10 < strs.length then
         some (roStrBlk (strs[b - 10]'h.2) ((b + 1) * 0x1000) (by omega) (hStrLt (b - 10) h.2))
       else none
@@ -176,12 +194,18 @@ theorem contract_pre_satisfiable :
               · by_cases h7 : i = 7
                 · subst h7; simp only [h0, h1, h2, h35, h6, ↓reduceIte, Option.some.injEq] at hget; subst hget
                   simp only [argv0Blk, maxHi]; omega
-                · by_cases h10 : 10 ≤ i ∧ i - 10 < strs.length
-                  · simp only [h0, h1, h2, h35, h6, h7, ↓reduceIte, h10, and_self, ↓reduceDIte,
-                      Option.some.injEq] at hget; subst hget
-                    have hltS := hStrLt (i - 10) h10.2
-                    simp only [roStrBlk, maxHi] at *; omega
-                  · simp only [h0, h1, h2, h35, h6, h7, ↓reduceIte, h10, ↓reduceDIte] at hget; cases hget
+                · by_cases h8 : i = 8
+                  · subst h8; simp only [h0, h1, h2, h35, h6, h7, ↓reduceIte, Option.some.injEq] at hget; subst hget
+                    simp only [errnoBlkDef, maxHi]; omega
+                  · by_cases h9 : i = 9
+                    · subst h9; simp only [h0, h1, h2, h35, h6, h7, h8, ↓reduceIte, Option.some.injEq] at hget; subst hget
+                      simp only [hexBlk, roBytesBlk, Strparse.hexAsciiTable, maxHi]; decide +kernel
+                    · by_cases h10 : 10 ≤ i ∧ i - 10 < strs.length
+                      · simp only [h0, h1, h2, h35, h6, h7, h8, h9, ↓reduceIte, h10, and_self, ↓reduceDIte,
+                          Option.some.injEq] at hget; subst hget
+                        have hltS := hStrLt (i - 10) h10.2
+                        simp only [roStrBlk, maxHi] at *; omega
+                      · simp only [h0, h1, h2, h35, h6, h7, h8, h9, ↓reduceIte, h10, ↓reduceDIte] at hget; cases hget
     stackDepth := 0
     maxStackDepth := 1024
     strPoolMap := (strs.zipIdx 10).foldr (fun p mp => mp.insert p.1 p.2) {}
@@ -194,6 +218,8 @@ theorem contract_pre_satisfiable :
         else if 3 ≤ b ∧ b ≤ 5 then some (gBlk b)
         else if b = 6 then some argvArrayBlk
         else if b = 7 then some argv0Blk
+        else if b = 8 then some errnoBlkDef
+        else if b = 9 then some hexBlk
         else if h : 10 ≤ b ∧ b - 10 < strs.length then
           some (roStrBlk (strs[b - 10]'h.2) ((b + 1) * 0x1000) (by omega) (hStrLt (b - 10) h.2))
         else none := by
@@ -201,14 +227,16 @@ theorem contract_pre_satisfiable :
     simp [m, Mem.blocks, Array.getD, hb, Array.getElem_ofFn]
   let filePtrTy : CTy := .ptr (.structTy "_IO_FILE")
   let mapTy : CTy := .array (.const_ (.int .u8)) 256
+  let hexTy : CTy := .array (.const_ (.int .u8)) 55
   let globals : GlobalAddrEnv :=
-    ((((({} : GlobalAddrEnv).insert ⟨none, "tool_stderr"⟩ (0, filePtrTy)).insert
+    (((((({} : GlobalAddrEnv).insert ⟨none, "tool_stderr"⟩ (0, filePtrTy)).insert
       ⟨none, "Curl_touppermap"⟩ (1, mapTy)).insert ⟨none, "Curl_tolowermap"⟩ (2, mapTy)).insert
+      ⟨none, "curlx_hexasciitable"⟩ (9, hexTy)).insert
       ⟨none, "stdin"⟩ (3, filePtrTy)).insert ⟨none, "stdout"⟩ (4, filePtrTy) |>.insert
       ⟨none, "stderr"⟩ (5, filePtrTy)
   let argvVal : Val := .ptr 6 0 ⟨0, 16, by decide⟩
   let args : List Val := [.int .i32 (BitVec.ofInt 32 1), argvVal]
-  refine ⟨globals, m, { errnoBlk := 0 }, args, ⟨rfl, rfl⟩, by simp [m], ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨globals, m, { errnoBlk := 8 }, args, ⟨rfl, rfl⟩, by simp [m], ?_, ?_, ?_, rfl, ?_, ?_⟩
   · -- `StaticInitOk`
     intro bs hbs
     obtain ⟨idx, hlt, hget, hmp⟩ := strPool_foldr_zipIdx strs 10 bs hbs
@@ -222,8 +250,10 @@ theorem contract_pre_satisfiable :
       have h35 : ¬(3 ≤ 10 + idx ∧ 10 + idx ≤ 5) := by omega
       have h6 : ¬(10 + idx = 6) := by omega
       have h7 : ¬(10 + idx = 7) := by omega
+      have h8 : ¬(10 + idx = 8) := by omega
+      have h9 : ¬(10 + idx = 9) := by omega
       have h10 : 10 ≤ 10 + idx ∧ (10 + idx) - 10 < strs.length := ⟨by omega, by omega⟩
-      simp only [h0, h1, h2, h35, h6, h7, ↓reduceIte, h10]
+      simp only [h0, h1, h2, h35, h6, h7, h8, h9, ↓reduceIte, h10]
       have hsub : (10 + idx) - 10 = idx := by omega
       have hro : ∀ (s1 s2 : List UInt8) (hp0 hp0' : 0 < ba) (hp1 : s1.length + 1 < ptrDiffLimit)
           (hp2 : s2.length + 1 < ptrDiffLimit), s1 = s2 → roStrBlk s1 ba hp0 hp1 = roStrBlk s2 ba hp0' hp2 := by
@@ -256,7 +286,10 @@ theorem contract_pre_satisfiable :
     have hLoEval : evalPureConstBytes prog.tags Curl.Code.All.Lib__strcase.tu.globals[1]! =
         some Strcase.tolowerTable :=
       (Logic.evalPureConstBytes_noTags prog.tags Curl.Code.All.Lib__strcase.tu.globals[1]! rfl).trans (by decide +kernel)
-    refine ⟨[0, 1, 2, 3, 4, 5], rfl, by decide, ?_⟩
+    have hHexEval : evalPureConstBytes prog.tags Curl.Code.All.Lib__curlx__strparse.tu.globals[0]! =
+        some Strparse.hexAsciiTable :=
+      (Logic.evalPureConstBytes_noTags prog.tags Curl.Code.All.Lib__curlx__strparse.tu.globals[0]! rfl).trans (by decide +kernel)
+    refine ⟨[0, 1, 2, 9, 3, 4, 5], rfl, by decide, ?_⟩
     intro i hi
     match i with
     | 0 =>
@@ -279,14 +312,31 @@ theorem contract_pre_satisfiable :
       have hj' : j < Strcase.tolowerTable.length := hj
       simp [loBlk, roBytesBlk, Block.bytes, Array.getD, Array.getElem_ofFn, hj', List.getD_eq_getElem?_getD]
     | 3 =>
+      refine ⟨rfl, hexBlk, by show m.blocks 9 = some hexBlk; rw [hmBlocks 9 (by omega)]; rfl, rfl, rfl, rfl,
+        by show Strparse.hexAsciiTable.length = 55; decide, rfl, Nat.mod_one _,
+        Strparse.hexAsciiTable.map .byte, evalPureConstInit_sound prog globals m _ _ _ hHexEval,
+        by simp [hexBlk, roBytesBlk, Strparse.hexAsciiTable], ?_⟩
+      intro j hj
+      have hj' : j < Strparse.hexAsciiTable.length := hj
+      simp [hexBlk, roBytesBlk, Block.bytes, Array.getD, Array.getElem_ofFn, hj', List.getD_eq_getElem?_getD]
+    | 4 =>
       exact ⟨rfl, gBlk 3, by show m.blocks 3 = some (gBlk 3); rw [hmBlocks 3 (by omega)]; rfl, rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 3 (.inl rfl)⟩
-    | 4 =>
+    | 5 =>
       exact ⟨rfl, gBlk 4, by show m.blocks 4 = some (gBlk 4); rw [hmBlocks 4 (by omega)]; rfl, rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 4 (.inr (.inl rfl))⟩
-    | 5 =>
+    | 6 =>
       exact ⟨rfl, gBlk 5, by show m.blocks 5 = some (gBlk 5); rw [hmBlocks 5 (by omega)]; rfl, rfl, rfl, rfl, rfl, rfl, by simp [gBlk, zeroPtrBlk],
         .null, .inl rfl, hReadNull 5 (.inr (.inr rfl))⟩
+  · -- `ErrnoInitOk`
+    refine ⟨?_, errnoBlkDef, by show m.blocks 8 = some errnoBlkDef; rw [hmBlocks 8 (by omega)]; rfl,
+      rfl, rfl, rfl, rfl, rfl, by decide, ?_⟩
+    · intro sym b ty hget
+      simp only [globals, Std.TreeMap.getElem?_insert] at hget
+      repeat (split at hget; · (cases hget; decide))
+      simp at hget
+    · intro i hi
+      simp [errnoBlkDef, Block.bytes, Array.getD, hi, Array.getElem_ofFn]
   · -- `ValHasCTy`
     intro ty v hm
     simp only [args, Curl.Code.mainContract, List.zip_cons_cons, List.zip_nil_right,

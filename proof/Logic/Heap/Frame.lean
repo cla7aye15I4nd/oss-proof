@@ -29,7 +29,8 @@ def sharedPart (h : Heaplet) : Heaplet :=
     globAddrs := h.globAddrs
     roBytes := fun k => match h.bytes k, h.allocBlk k.1 with
       | none, none => h.roBytes k
-      | _, _ => none }
+      | _, _ => none
+    blkInfo := h.blkInfo }
 
 private theorem optOp_self_or {α : Type} (x y : Option α) (h : y = none ∨ y = x) :
     Heaplet.optOp x y = x := by
@@ -39,7 +40,8 @@ private theorem optOp_self_or {α : Type} (x y : Option α) (h : y = none ∨ y 
 theorem compat_sharedPart (h : Heaplet) : Heaplet.compat h (sharedPart h) := by
   refine ⟨fun _ => .inr rfl, fun _ => .inr rfl, fun b => ?_, fun b => ?_, fun _ => .inr (.inr rfl),
     fun k => ⟨?_, ?_, .inr rfl⟩,
-    ⟨fun b => ⟨.inr rfl, ?_, .inr rfl, ?_, .inr rfl, .inr rfl, .inr rfl⟩, fun k => ⟨?_, .inr rfl⟩⟩⟩
+    ⟨fun b => ⟨.inr rfl, ?_, .inr rfl, ?_, .inr rfl, .inr rfl, .inr rfl⟩, fun k => ⟨?_, .inr rfl⟩,
+     fun _ => .inr (.inr rfl)⟩⟩
   all_goals simp only [sharedPart, Heaplet.empty]
   · cases h.allocBlk b <;> simp
   · cases h.allocBlk b <;> simp
@@ -63,6 +65,7 @@ theorem op_sharedPart (h : Heaplet) : Heaplet.op h (sharedPart h) = h := by
   · intro k; refine optOp_self_or _ _ ?_
     simp only [sharedPart]; cases h.bytes k <;> cases h.allocBlk k.1 <;> simp
   · intro b; exact optOp_self_or _ _ (.inl rfl)
+  · intro b; exact optOp_self_or _ _ (.inr rfl)
 
 private theorem agree_of_sub {α : Type} {x p c : Option α} (hp : p = none ∨ p = x)
     (h : x = none ∨ c = none ∨ x = c) : p = none ∨ c = none ∨ p = c := by
@@ -91,14 +94,15 @@ private theorem shared_roBytes (h : Heaplet) (k : BlockId × Nat) :
 /-- Every frame of `h` is compatible with the shared part of `h`. -/
 theorem sharedPart_compat {h c : Heaplet} (hc : Heaplet.compat h c) :
     Heaplet.compat (sharedPart h) c := by
-  obtain ⟨_, _, h3, h4, h5, h6, h7, h8⟩ := hc
+  obtain ⟨_, _, h3, h4, h5, h6, h7, h8, h9⟩ := hc
   refine ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun b => agree_of_sub (shared_roStrs h b) (h3 b),
     fun b => agree_of_sub (shared_blkMeta h b) (h4 b), h5,
     fun k => ⟨agree_of_sub (shared_roBytes h k) (h6 k).1, .inl rfl,
       excl_of_sub (shared_roBytes h k) (h6 k).2.2⟩,
     ⟨fun b => ⟨.inl rfl, .inl rfl, excl_of_sub (shared_blkMeta h b) (h7 b).2.2.1, .inl rfl,
       excl_of_sub (shared_roStrs h b) (h7 b).2.2.2.2.1, .inl rfl, .inl rfl⟩,
-     fun k => ⟨.inl rfl, excl_of_sub (shared_roBytes h k) (h8 k).2⟩⟩⟩
+     fun k => ⟨.inl rfl, excl_of_sub (shared_roBytes h k) (h8 k).2⟩,
+     h9⟩⟩
 
 private theorem optOp_cancel {α : Type} {x c F : Option α} (hc : x = none ∨ c = none)
     (hF : x = none ∨ F = none) (h : Heaplet.optOp x c = Heaplet.optOp x F) : c = F := by
@@ -116,8 +120,8 @@ private theorem optOp_cancel {α : Type} {x c F : Option α} (hc : x = none ∨ 
 theorem sharedPart_op_eq {h c F : Heaplet} (hc : Heaplet.compat h c) (hF : Heaplet.compat h F)
     (he : Heaplet.op h c = Heaplet.op h F) :
     Heaplet.op (sharedPart h) c = Heaplet.op (sharedPart h) F := by
-  obtain ⟨c1, c2, _, _, _, c6, c7, c8⟩ := hc
-  obtain ⟨f1, f2, _, _, _, f6, f7, f8⟩ := hF
+  obtain ⟨c1, c2, _, _, _, c6, c7, c8, _⟩ := hc
+  obtain ⟨f1, f2, _, _, _, f6, f7, f8, _⟩ := hF
   have eBytes : ∀ k, c.bytes k = F.bytes k := fun k =>
     optOp_cancel (c1 k) (f1 k) (congrFun (congrArg Heaplet.bytes he) k)
   have eRoStrs := fun b => congrFun (congrArg Heaplet.roStrs he) b
@@ -177,6 +181,7 @@ theorem sharedPart_op_eq {h c F : Heaplet} (hc : Heaplet.compat h c) (hF : Heapl
   · intro b
     have := optOp_cancel (c7 b).1 (f7 b).1 (congrFun (congrArg Heaplet.allocBlk he) b)
     simpa [Heaplet.op, sharedPart, Heaplet.empty, Heaplet.optOp] using this
+  · intro b; exact congrFun (congrArg Heaplet.blkInfo he) b
 
 /-- Adding the shared part of `h` to a frame of `h` gives a frame of `h` again, with the same
 whole. -/

@@ -201,6 +201,176 @@ theorem wpA_scope_continue :
   · ipureintro; exact ⟨rfl, hl'.vals, hl'.stk⟩
   · iexact H
 
+/-- Exit postcondition of a lexical scope with address-taken stack blocks `newBlks` and declared
+names `names`:
+* `return` goes directly to the outer postcondition `Q` (returning `newBlks ++ blks` in `fnPost`);
+* normal exit (`skip`) returns ownership of `stackOwned newBlks` so `.exitScope` frees them,
+  restores outer shadowed bindings, and continues with the outer continuation `k`. -/
+def scopeTakenPost (prog : Program) (ext : ExtFn) (K : List ContItem) (c : Frame)
+    (k : List ContItem) (tysL : List (String × CTy)) (env : AbsEnv) (blks newBlks : List BlockId)
+    (names : List String) (Q : Stmt → Frame → IProp GF) : Stmt → Frame → IProp GF
+  | .returnStmt e, fr' => Q (.returnStmt e) fr'
+  | .skip, fr' =>
+    iprop(∃ (env' : AbsEnv) (loc' : LocalEnv) (addr' : LocalAddrEnv) (tys' : LocalTyEnv)
+      (sblks' : List BlockId),
+      ⌜fr' = mkFrame c loc' addr' tys' sblks' ∧
+        EnvAgree env' loc' ∧ ∀ b ∈ sblks', b ∈ newBlks ++ blks⌝ ∗
+      lift (stackOwned newBlks) ∗
+      ▷ wpA prog ext K c .skip k tysL (env.restoreScope env' names) blks Q)
+  | _, _ => iprop(False)
+
+private theorem updateAddrs_vals_eq (tags : TypeEnv) :
+    ∀ (ds : List LocalDecl) (bs : List BlockId) (e : AbsEnv),
+      (updateAddrs tags ds bs e).vals = e.vals
+  | [], _, _ => rfl
+  | d :: rest, bs, e => by
+    simp only [updateAddrs]
+    cases htk : d.isAddressTaken with
+    | false => exact updateAddrs_vals_eq tags rest bs e
+    | true =>
+      cases bs with
+      | nil => rfl
+      | cons b rb =>
+        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        exact (updateAddrs_vals_eq tags rest rb (e.updateAddr d.name b _)).trans rfl
+
+/-- **Lexical scope with address-taken locals.** Allocates stack blocks `newBlks` for all
+address-taken declarations in `decls`, hands `stackLocalsHeap` to the body, and frees `newBlks`
+on normal exit. -/
+theorem wpA_scope_taken {decls : List LocalDecl} {body : Stmt}
+    (hfit : localsFit prog.tags decls) :
+    iprop(▷ ∀ (newBlks : List BlockId) (K' : List ContItem),
+      ⌜newBlks.length = (decls.filter (·.isAddressTaken)).length⌝ -∗
+      lift (stackLocalsHeap prog.tags decls newBlks) -∗
+      wpA prog ext K' c body [] (decls.map (fun d => (d.name, d.ty)) ++ tysL)
+        (updateAddrs prog.tags decls newBlks (env.clearVals (decls.map (·.name))))
+        (newBlks ++ blks)
+        (scopeTakenPost prog ext K c k tysL env blks newBlks (decls.map (·.name)) Q))
+    ⊢ wpA prog ext K c (.scope decls body) k tysL env blks Q := by
+  unfold wpA wpC
+  iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+  let names := decls.map (·.name)
+  iapply fupd_wp
+  imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+    iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+  imodintro
+  iapply wp_step_frag (fun _ => True) (fun h => h = Heaplet.empty)
+    (fun e' h' => ∃ (addr' : LocalAddrEnv) (newBlks : List BlockId),
+      e' = .run body
+        ({ mkFrame c (Eval.clearScopeLocals names loc) addr' (Eval.pushLocalTys decls tys)
+            (newBlks.reverse ++ sblks)
+           with rest := [] ++ (ContItem.exitScope newBlks.reverse names loc addr tys body :: (k ++ K)) } :: rest) ∧
+      newBlks.length = (decls.filter (·.isAddressTaken)).length ∧
+      stackLocalsHeap prog.tags decls newBlks h' ∧
+      AddrEnvAgree (updateAddrs prog.tags decls newBlks (env.clearVals names)) addr')
+    (by
+      intro o σ h F _ hP hop
+      subst hP
+      have hhF : Heaplet.Holds σ.g σ.m F := by
+        have hh := hop.2.1
+        rwa [Heaplet.op_emp_left] at hh
+      obtain ⟨addr', newBlks, m', hNew, halloc, hlen, haddr', hsh, hcNew, hh', hsd', hro'⟩ :=
+        holds_allocStackLocals (tags := prog.tags) (base := o.base) hfit (idx := 0) (m := σ.m)
+          (addr := addr) (blks := []) (env := env.clearVals names) (H := F)
+          (addrEnvAgree_clearVals names hl.addrs) hhF
+      have halloc' : allocStack prog.tags σ.m o decls addr = some (addr', newBlks.reverse, m') := by
+        simpa [allocStack] using halloc
+      refine ⟨_, ⟨σ.g, m', σ.os⟩, hNew, ?_,
+        ⟨hcNew, hh', hop.2.2.1,
+          (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hro' b' bs hro⟩),
+          hop.2.2.2.2⟩,
+        Nat.le_of_eq hsd'.symm, addr', newBlks, rfl, hlen, hsh, haddr'⟩
+      simp only [stepStmt, mkFrame, halloc', names]
+      rfl)
+  isplit
+  · iapply reads_pure (fun _ => trivial)
+  · isplitl [Hemp]
+    · unfold lift; iexists Heaplet.empty; iframe; ipureintro; rfl
+    iintro !> %e' %h' %hp Hfrag
+    obtain ⟨addr', newBlks, rfl, hlen, hsh, haddr'⟩ := hp
+    have hag' : EnvAgree (updateAddrs prog.tags decls newBlks (env.clearVals names))
+        (Eval.clearScopeLocals names loc) := by
+      intro name v hv
+      rw [updateAddrs_vals_eq] at hv
+      exact envAgree_clearNames names hl.vals name v hv
+    have hstk' : ∀ b ∈ newBlks.reverse ++ sblks, b ∈ newBlks ++ blks := by
+      intro b hb
+      rcases List.mem_append.mp hb with h1 | h2
+      · exact List.mem_append.mpr (.inl (List.mem_reverse.mp h1))
+      · exact List.mem_append.mpr (.inr (hl.stk b h2))
+    let K' := ContItem.exitScope newBlks.reverse names loc addr tys body :: (k ++ K)
+    iapply H $$ %newBlks %K' %hlen [Hfrag]
+      %(Eval.clearScopeLocals names loc) %addr' %(Eval.pushLocalTys decls tys)
+      %(newBlks.reverse ++ sblks)
+      %(⟨tys_pushLocalTys hl.tys, hag', haddr', hstk'⟩) %rest %Φ
+    · unfold lift; iexists h'; iframe; ipureintro; exact hsh
+    iintro %t %fr' Hq
+    cases t with
+    | returnStmt e =>
+      unfold scopeTakenPost
+      iapply wp_step_congr (s1 := .returnStmt e) (s2 := .returnStmt e)
+        (fr1 := { fr' with rest := K' }) (fr2 := { fr' with rest := K })
+        (rest1 := rest) (rest2 := rest) (Φ := Φ) (fun _ _ _ _ => rfl)
+      iapply Hk $$ Hq
+    | skip =>
+      unfold scopeTakenPost wpA wpC
+      icases Hq with ⟨%env', %loc', %addr'', %tys'', %sblks', %hf, Hown, Hw⟩
+      obtain ⟨rfl, hag'', hstk''⟩ := hf
+      let filtBlks := sblks'.filter (fun b => !(newBlks.reverse.contains b))
+      have hfilt : ∀ b ∈ filtBlks, b ∈ blks := by
+        intro b hb
+        simp only [filtBlks, List.mem_filter, Bool.not_eq_true'] at hb
+        rcases List.mem_append.mp (hstk'' b hb.1) with hIn | hOut
+        · have hmem : b ∈ newBlks.reverse := List.mem_reverse.mpr hIn
+          have hc : newBlks.reverse.contains b = true := List.contains_iff_mem.mpr hmem
+          rw [hc] at hb; cases hb.2
+        · exact hOut
+      iapply wp_step_frag (fun _ => True) (stackOwned newBlks)
+        (fun e' _ => e' = .run .skip
+          ({ mkFrame c (Eval.restoreScopeLocals names loc loc') addr tys filtBlks
+             with rest := k ++ K } :: rest))
+        (by
+          intro o σ h F _ hP hop
+          obtain ⟨h1, hc1, hh1, hsd1, hro1⟩ :=
+            holds_freeStack newBlks.reverse newBlks σ.m h hP hop.1 hop.2.1
+              (fun b hb => .inl (List.mem_reverse.mp hb))
+          refine ⟨_, ⟨σ.g, σ.m.freeStack newBlks.reverse, σ.os⟩, h1, ?_,
+            ⟨hc1, hh1, hop.2.2.1,
+              (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hro1 b' bs hro⟩),
+              hop.2.2.2.2⟩,
+            Nat.le_of_eq hsd1.symm, rfl⟩
+          simp only [stepStmt, K', mkFrame, filtBlks]
+          rfl)
+      isplit
+      · iapply reads_pure (fun _ => trivial)
+      · isplitl [Hown]
+        · iexact Hown
+        iintro !> %e' %h' %heq -
+        subst heq
+        iapply Hw $$ %(Eval.restoreScopeLocals names loc loc') %addr %tys %filtBlks
+          %(⟨hl.tys, envAgree_restoreScope names hl.vals hag'', hl.addrs, hfilt⟩)
+          %rest %Φ Hk
+    | breakStmt | continueStmt | seq _ _ | scope _ _ | setLocal _ _ | load _ _ _ | store _ _ _
+    | loadBitfield _ _ _ _ | storeBitfield _ _ _ _ | sealLocal _ | call _ _ _ | ifElse _ _ _
+    | switchStmt _ _ | switchCase _ _ _ | whileLoop _ _ | gotoStmt _ | labelStmt _ _ =>
+      unfold scopeTakenPost
+      iexfalso; iexact Hq
+
+/-- Normal exit from an address-taken lexical scope: hands back `stackOwned newBlks` to be freed
+and continues with the outer environment. -/
+theorem wpA_scope_taken_skip {newBlks : List BlockId} :
+    iprop(lift (stackOwned newBlks) ∗
+      ▷ wpA prog ext K c .skip k tysL (env.restoreScope env' names) blks Q)
+    ⊢ wpA prog ext K' c .skip [] tysL' env' (newBlks ++ blks)
+        (scopeTakenPost prog ext K c k tysL env blks newBlks names Q) := by
+  refine .trans ?_ (wpA_exit .skip)
+  unfold scopeTakenPost
+  iintro ⟨Hown, H⟩ %loc' %addr' %tys' %sblks' %hl'
+  iexists env', loc', addr', tys', sblks'
+  isplitr
+  · ipureintro; exact ⟨rfl, hl'.vals, hl'.stk⟩
+  · iframe
+
 /-- `return e` under any postcondition `Q'` that accepts `F -∗ fnPost prog c R` on `return`
 (such as `fnPost`, `scopePost`, or framed `seqPost`). -/
 theorem wpA_ret_at_frame {e : Expr} {av av' : AbsVal} {F : IProp GF} {R : AbsVal → IProp GF}
@@ -398,6 +568,11 @@ instance {R : AbsVal → IProp GF} :
 instance {F : IProp GF} {R : AbsVal → IProp GF} {names : List String}
     [h : RetAccepts prog c F R Q] :
     RetAccepts prog c F R (scopePost prog ext K c k tysL env blks names Q) where
+  ret_accepts e? fr := h.ret_accepts e? fr
+
+instance {F : IProp GF} {R : AbsVal → IProp GF} {newBlks : List BlockId} {names : List String}
+    [h : RetAccepts prog c F R Q] :
+    RetAccepts prog c F R (scopeTakenPost prog ext K c k tysL env blks newBlks names Q) where
   ret_accepts e? fr := h.ret_accepts e? fr
 
 instance {F1 F2 : IProp GF} {R : AbsVal → IProp GF} {P : AbsEnv → IProp GF}

@@ -42,11 +42,34 @@ def fnTys (fn : FnDef) : List (String × CTy) :=
 def entryLocals (fn : FnDef) (coerced : List Val) : LocalEnv :=
   Eval.localEnvOfList ((fn.params.map (·.1)).zip (coerced.take fn.params.length))
 
-/-- The frame in which a call of `fn` with coerced arguments `coerced` starts. -/
-def entryFrame (fn : FnDef) (dst? : Option String) (coerced : List Val) : Frame :=
+/-- The frame in which a call of `fn` with coerced arguments `coerced` and allocated stack locals
+`(addrLocs, sBlks)` starts. -/
+def entryFrameTaken (fn : FnDef) (dst? : Option String) (coerced : List Val)
+    (addrLocs : LocalAddrEnv) (sBlks : List BlockId) : Frame :=
   Frame.mk fn.sym fn.retTy (Eval.localTyEnvOfList (fnTys fn))
-    (entryLocals fn coerced) {} [] dst? []
+    (entryLocals fn coerced) addrLocs sBlks dst? []
     (if fn.variadic then some (coerced.drop fn.params.length) else none) none
+
+/-- The frame in which a call of `fn` with coerced arguments `coerced` starts (no taken locals). -/
+def entryFrame (fn : FnDef) (dst? : Option String) (coerced : List Val) : Frame :=
+  entryFrameTaken fn dst? coerced {} []
+
+theorem stepStmt_call_taken_ok {o : Oracle} {fr : Frame} {rest : List Frame} {g : GlobalAddrEnv}
+    {m m2 : Mem} {os : OSState} {dst? : Option String} {callee : Expr} {args : List Expr}
+    {sym : SymRef} {sig : CTy} {fn : FnDef} {argVals coerced : List Val}
+    {addrLocs : LocalAddrEnv} {sBlks : List BlockId}
+    (hcal : Eval.evalExpr prog fr.locals fr.addrLocals g m callee = some (.fnPtr sym sig))
+    (hargs : Eval.evalExprList prog fr.locals fr.addrLocals g m args = some argVals)
+    (hfind : prog.findFn? sym = some fn)
+    (hsig : sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
+    (hco : Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced)
+    (hpush : m.stackDepth < m.maxStackDepth)
+    (halloc : allocStack prog.tags { m with stackDepth := m.stackDepth + 1 } o fn.locals {} =
+      some (addrLocs, sBlks, m2)) :
+    stepStmt prog ext o (.call dst? callee args) fr rest g m os =
+      .running fn.body (entryFrameTaken fn dst? coerced addrLocs sBlks :: fr :: rest) g m2 os := by
+  simp [stepStmt, hcal, hargs, hfind, hsig, hco, Mem.pushFrame, hpush, halloc,
+    entryFrameTaken, entryLocals, fnTys]
 
 theorem stepStmt_call_ok {o : Oracle} {fr : Frame} {rest : List Frame} {g : GlobalAddrEnv}
     {m : Mem} {os : OSState} {dst? : Option String} {callee : Expr} {args : List Expr}
@@ -60,9 +83,9 @@ theorem stepStmt_call_ok {o : Oracle} {fr : Frame} {rest : List Frame} {g : Glob
     (hna : fn.locals.all (fun d => !d.isAddressTaken) = true) :
     stepStmt prog ext o (.call dst? callee args) fr rest g m os =
       .running fn.body (entryFrame fn dst? coerced :: fr :: rest) g
-        { m with stackDepth := m.stackDepth + 1 } os := by
-  simp [stepStmt, hcal, hargs, hfind, hsig, hco, Mem.pushFrame, hpush, allocStack,
-    allocStackLocals_none_taken hna, entryFrame, entryLocals, fnTys]
+        { m with stackDepth := m.stackDepth + 1 } os :=
+  stepStmt_call_taken_ok hcal hargs hfind hsig hco hpush
+    (by simp [allocStack, allocStackLocals_none_taken hna])
 
 /-- A value that abstracts to a function pointer is that function pointer. -/
 theorem toAbsVal_fnPtr {sv : Val} {sym : SymRef} {sig : CTy}
@@ -218,6 +241,38 @@ theorem stackRes_of {S : List Nat} : lift (GF := GF) (stackOwned S) ⊢ stackRes
   unfold stackRes
   iintro H; iright; iexact H
 
+/-- Package an exclusively owned `.stack` block and its full byte slice into `stackSlot b`. -/
+theorem lift_stackSlot_of_owned_bytes {b sz : Nat} {bs : List (Option UInt8)}
+    (hbs : bs.length = sz) :
+    iprop(lift (GF := GF) (c99BlockOwned b .stack sz) ∗ lift (c99ByteSlice b 0 bs))
+    ⊢ lift (stackSlot b) := by
+  refine (lift_sep _ _).mpr.trans (lift_mono fun h hh => ?_)
+  rcases hh with ⟨h1, h2, hc, rfl, ho, hb⟩
+  exact ⟨sz, h1, h2, hc, rfl, ho, bs, hbs, hb⟩
+
+/-- Combine a single `stackSlot b` with `stackOwned rest` into `stackOwned (b :: rest)`. -/
+theorem lift_stackOwned_cons {b : Nat} {rest : List Nat} :
+    iprop(lift (GF := GF) (stackSlot b) ∗ lift (stackOwned rest))
+    ⊢ lift (stackOwned (b :: rest)) :=
+  (lift_sep _ _).mpr
+
+/-- Singleton `stackOwned [b]` from `c99BlockOwned b .stack sz` and its full byte slice. -/
+theorem lift_stackOwned_singleton {b sz : Nat} {bs : List (Option UInt8)}
+    (hbs : bs.length = sz) :
+    iprop(lift (GF := GF) (c99BlockOwned b .stack sz) ∗ lift (c99ByteSlice b 0 bs))
+    ⊢ lift (stackOwned [b]) := by
+  refine (lift_stackSlot_of_owned_bytes hbs).trans (lift_mono fun h hs => ?_)
+  have hc : Heaplet.compat h Heaplet.empty := Heaplet.compat_symm _ _ (Heaplet.compat_emp_left h)
+  have hop : Heaplet.op h Heaplet.empty = h :=
+    (Heaplet.op_comm h Heaplet.empty hc).trans (Heaplet.op_emp_left h)
+  exact ⟨h, Heaplet.empty, hc, hop.symm, hs, rfl⟩
+
+/-- Singleton `stackRes [b]` from `c99BlockOwned b .stack sz` and its full byte slice. -/
+theorem stackRes_singleton {b sz : Nat} {bs : List (Option UInt8)} (hbs : bs.length = sz) :
+    iprop(lift (GF := GF) (c99BlockOwned b .stack sz) ∗ lift (c99ByteSlice b 0 bs))
+    ⊢ stackRes [b] :=
+  (lift_stackOwned_singleton hbs).trans stackRes_of
+
 /-- `ownFrag` of the empty heaplet may be split off any fragment. -/
 theorem ownFrag_empty (h : Heaplet) :
     ownFrag (GF := GF) h ⊢ iprop(ownFrag Heaplet.empty ∗ ownFrag h) := by
@@ -282,25 +337,52 @@ def envOfList (l : List (String × AbsVal)) : AbsEnv :=
 def entryEnv (fn : FnDef) (args : List AbsVal) : AbsEnv :=
   envOfList ((fn.params.map (·.1)).zip (args.take fn.params.length))
 
-/-- **The body of `fn` satisfies `S`**, in every return context. Persistent. -/
+/-- **The body of `fn` satisfies `S`**, in every return context, for any allocated address-taken
+local stack blocks `newBlks`. Persistent. -/
 def fnHolds (prog : Program) (ext : ExtFn) (fn : FnDef) (S : FnSpec GF) : IProp GF :=
-  iprop(□ ∀ (args : List AbsVal) (c : Frame),
-    ⌜c.fnSym = fn.sym ∧ c.retTy = fn.retTy ∧ ArgsOk fn args⌝ -∗ S.pre args -∗
-    wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) [] (fnPost prog c (S.post args)))
+  iprop(□ ∀ (args : List AbsVal) (c : Frame) (newBlks : List BlockId),
+    ⌜c.fnSym = fn.sym ∧ c.retTy = fn.retTy ∧ ArgsOk fn args ∧
+      newBlks.length = (fn.locals.filter (·.isAddressTaken)).length⌝ -∗
+    S.pre args -∗ lift (stackLocalsHeap prog.tags fn.locals newBlks) -∗
+    wpA prog ext [] c fn.body [] (fnTys fn)
+      (updateAddrs prog.tags fn.locals newBlks (entryEnv fn args)) newBlks
+      (fnPost prog c (S.post args)))
 
 instance fnHolds_persistent {fn : FnDef} {S : FnSpec GF} :
     Persistent (fnHolds (GF := GF) prog ext fn S) := by
   unfold fnHolds; infer_instance
 
-/-- `fnHolds` from a proof of the body in every return context. -/
+/-- General `fnHolds` introduction (supports address-taken `fn.locals`). -/
+theorem fnHolds_intro_taken {fn : FnDef} {S : FnSpec GF}
+    (h : ∀ (args : List AbsVal) (c : Frame) (newBlks : List BlockId),
+      c.fnSym = fn.sym → c.retTy = fn.retTy → ArgsOk fn args →
+      newBlks.length = (fn.locals.filter (·.isAddressTaken)).length →
+      iprop(S.pre args ∗ lift (stackLocalsHeap prog.tags fn.locals newBlks))
+      ⊢ wpA prog ext [] c fn.body [] (fnTys fn)
+          (updateAddrs prog.tags fn.locals newBlks (entryEnv fn args)) newBlks
+          (fnPost prog c (S.post args))) :
+    ⊢ fnHolds prog ext fn S := by
+  unfold fnHolds
+  iintro !> %args %c %newBlks %hc Hpre Hstk
+  iapply h args c newBlks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2
+  iframe
+
+/-- `fnHolds` from a proof of the body in every return context when `fn` has no address-taken
+locals (`fn.locals.all (fun d => !d.isAddressTaken) = true`). -/
 theorem fnHolds_intro {fn : FnDef} {S : FnSpec GF}
+    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
     (h : ∀ (args : List AbsVal) (c : Frame), c.fnSym = fn.sym → c.retTy = fn.retTy →
       ArgsOk fn args → S.pre args ⊢ wpA prog ext [] c fn.body [] (fnTys fn) (entryEnv fn args) []
         (fnPost prog c (S.post args))) :
     ⊢ fnHolds prog ext fn S := by
-  unfold fnHolds
-  iintro !> %args %c %hc Hpre
-  iapply h args c hc.1 hc.2.1 hc.2.2 $$ Hpre
+  refine fnHolds_intro_taken fun args c newBlks hsym hrty hargs hlen => ?_
+  have hnil : newBlks = [] := by
+    rw [filter_taken_of_none hna] at hlen
+    exact List.eq_nil_of_length_eq_zero hlen
+  subst hnil
+  rw [updateAddrs_none_taken hna]
+  iintro ⟨Hpre, -⟩
+  iapply h args c hsym hrty hargs $$ Hpre
 
 /-- **Recursion.** A function body may use its own specification at every call: the call rule
 asks for it only later. -/
@@ -386,13 +468,14 @@ theorem and_wand_exists {α : Type} {A X R : IProp GF} {p : α → Prop} {W : α
 variable {Q : Stmt → Frame → IProp GF}
 
 /-- **Call of a program function**, through any callee expression that evaluates to a pointer
-to it. One frame of stack is spent for the duration of the call. The specification of the callee
+to it. One frame of stack is spent for the duration of the call, and any address-taken locals of
+`fn` are allocated into the callee frame and handed to its proof. The specification of the callee
 is needed only after the step into it (`▷`). -/
 theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym : SymRef}
     {rty : CTy} {ptys : List CTy} {va : Bool} {fn : FnDef} {argVals : List AbsVal}
     (S : FnSpec GF)
     (hfind : prog.findFn? sym = some fn)
-    (hna : fn.locals.all (fun d => !d.isAddressTaken) = true)
+    (hfit : localsFit prog.tags fn.locals)
     (hsig : (CTy.fnPtr rty ptys va).unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
     (hargs : ArgsOk fn argVals)
     (hvoid : fn.retTy.isVoid = true → dst? = none) :
@@ -413,14 +496,17 @@ theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym 
         ∃ svs, Eval.evalExprList prog loc addr σ.g σ.m args = some svs ∧
           svs.mapM toAbsVal = some argVals))
     (fun h => h = Heaplet.ofStackFuel 1)
-    (fun e' h' => h' = Heaplet.empty ∧ ∃ coerced : List Val,
+    (fun e' h' => ∃ (coerced : List Val) (addrLocs : LocalAddrEnv) (newBlks : List BlockId),
       e' = .run fn.body
-        ({ mkFrame (entryFrame fn dst? coerced)
+        ({ mkFrame (entryFrameTaken fn dst? coerced addrLocs newBlks.reverse)
               (entryLocals fn coerced)
-              {} (Eval.localTyEnvOfList (fnTys fn)) [] with rest := [] ++ [] } ::
+              addrLocs (Eval.localTyEnvOfList (fnTys fn)) newBlks.reverse with rest := [] ++ [] } ::
           { mkFrame c loc addr tys sblks with rest := k ++ K } :: rest) ∧
-      EnvAgree (entryEnv fn argVals)
-        (entryLocals fn coerced))
+      newBlks.length = (fn.locals.filter (·.isAddressTaken)).length ∧
+      stackLocalsHeap prog.tags fn.locals newBlks h' ∧
+      EnvAgree (updateAddrs prog.tags fn.locals newBlks (entryEnv fn argVals))
+        (entryLocals fn coerced) ∧
+      AddrEnvAgree (updateAddrs prog.tags fn.locals newBlks (entryEnv fn argVals)) addrLocs)
     (by
       intro o σ h F ⟨hcal, hargsE⟩ hP hop
       subst hP
@@ -438,26 +524,63 @@ theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym 
         have hst := hop.2.1.1
         simp only [Heaplet.op, Heaplet.ofStackFuel] at hst
         omega
-      refine ⟨_, ⟨σ.g, { σ.m with stackDepth := σ.m.stackDepth + 1 }, σ.os⟩, Heaplet.empty, ?_,
-        ⟨Heaplet.compat_emp_left F, ?_, hop.2.2⟩, Nat.le_refl _, rfl, coerced, rfl, ?_⟩
-      · rw [stepStmt_call_ok hevC hevA hfind hsig hco hpushLt hna]; rfl
-      · rw [Heaplet.op_emp_left]
-        exact Heaplet.holds_pushFrame hop.2.1 (by simp [Mem.pushFrame, hpushLt])
-      · exact envAgree_zip (by simp; omega) (mapM_toAbsVal_take _ hmapC))
+      let m1 : Mem := { σ.m with stackDepth := σ.m.stackDepth + 1 }
+      have hholds1 : Heaplet.Holds σ.g m1 F :=
+        Heaplet.holds_pushFrame hop.2.1 (by simp [Mem.pushFrame, hpushLt, m1])
+      obtain ⟨addrLocs, newBlks, m2, hNew, halloc, hlenBlks, haddr', hsh, hcNew, hh2, hsd2, hro2⟩ :=
+        holds_allocStackLocals (tags := prog.tags) (base := o.base) hfit (idx := 0) (m := m1)
+          (addr := {}) (blks := []) (env := entryEnv fn argVals) (H := F)
+          (addrEnvAgree_ofFn _ {}) hholds1
+      have halloc' : allocStack prog.tags m1 o fn.locals {} = some (addrLocs, newBlks.reverse, m2) := by
+        simpa [allocStack] using halloc
+      have hvalsEq : (updateAddrs prog.tags fn.locals newBlks (entryEnv fn argVals)).vals =
+          (entryEnv fn argVals).vals := by
+        have hgo : ∀ (ds : List LocalDecl) (bs : List BlockId) (e : AbsEnv),
+            (updateAddrs prog.tags ds bs e).vals = e.vals := by
+          intro ds
+          induction ds with
+          | nil => intro _ _; rfl
+          | cons d rest ih =>
+            intro bs e
+            simp only [updateAddrs]
+            cases htk : d.isAddressTaken with
+            | false => exact ih bs e
+            | true =>
+              cases bs with
+              | nil => rfl
+              | cons b rb =>
+                simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+                exact (ih rb (e.updateAddr d.name b _)).trans rfl
+        exact hgo fn.locals newBlks (entryEnv fn argVals)
+      have hag : EnvAgree (updateAddrs prog.tags fn.locals newBlks (entryEnv fn argVals))
+          (entryLocals fn coerced) := by
+        intro name v hv
+        rw [hvalsEq] at hv
+        exact envAgree_zip (by simp; omega) (mapM_toAbsVal_take _ hmapC) name v hv
+      refine ⟨_, ⟨σ.g, m2, σ.os⟩, hNew, ?_,
+        ⟨hcNew, hh2, hop.2.2.1,
+          (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hro2 b' bs hro⟩),
+          hop.2.2.2.2⟩,
+        Nat.le_of_eq hsd2.symm,
+        coerced, addrLocs, newBlks, rfl, hlenBlks, hsh, hag, haddr'⟩
+      rw [stepStmt_call_taken_ok hevC hevA hfind hsig hco hpushLt halloc']; rfl)
   isplit
   · icases H with ⟨H, -⟩
     iapply reads_and $$ H
   · icases H with ⟨-, ⟨Hfuel, H⟩⟩
     isplitl [Hfuel]
     · iexact Hfuel
-    iintro !> %e' %h' %hp Hemp Htok
-    obtain ⟨rfl, coerced, rfl, hag⟩ := hp
+    iintro !> %e' %h' %hp HstkFrag Htok
+    obtain ⟨coerced, addrLocs, newBlks, rfl, hlenBlks, hsh, hag, haddr'⟩ := hp
     icases H with ⟨#Hfn, Hpre, Hcont⟩
-    iapply Hfn $$ %argVals %(entryFrame fn dst? coerced) %(⟨rfl, rfl, hargs⟩) Hpre
+    iapply Hfn $$ %argVals %(entryFrameTaken fn dst? coerced addrLocs newBlks.reverse) %newBlks
+      %(⟨rfl, rfl, hargs, hlenBlks⟩) Hpre [HstkFrag]
       %(entryLocals fn coerced)
-      %({}) %(Eval.localTyEnvOfList (fnTys fn)) %([])
-      %(⟨localTyEnvOfList_getElem? _, hag, addrEnvAgree_ofFn _ {}, fun _ hb => (List.not_mem_nil hb).elim⟩)
+      %addrLocs %(Eval.localTyEnvOfList (fnTys fn)) %newBlks.reverse
+      %(⟨localTyEnvOfList_getElem? _, hag, haddr', fun _ hb => List.mem_reverse.mp hb⟩)
       %({ mkFrame c loc addr tys sblks with rest := k ++ K } :: rest) %Φ
+    · unfold lift
+      iexists h'; iframe; ipureintro; exact hsh
     iintro %t %fr' Hpost
     unfold fnPost
     icases Hpost with ⟨%av, %Sb, %hsub, Hpost⟩
@@ -465,7 +588,11 @@ theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym 
     · isplitl [Hpost]
       · iexact Hpost
       · iapply Hcont
-    iapply wp_step_pop (RetVal prog (entryFrame fn dst? coerced) t fr' av)
+    iapply fupd_wp
+    imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+      iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+    imodintro
+    iapply wp_step_pop (RetVal prog (entryFrameTaken fn dst? coerced addrLocs newBlks.reverse) t fr' av)
       (stackOwned Sb)
       (fun e' h' => ∃ (loc' : LocalEnv) (hrest : Heaplet),
         e' = .run .skip ({ mkFrame c loc' addr tys sblks with rest := k ++ K } :: rest) ∧
@@ -482,8 +609,9 @@ theorem wpA_call {dst? : Option String} {callee : Expr} {args : List Expr} {sym 
         have hcc := compat_assoc_rev hc1 (compat_ofStackFuel_left 1 _)
         refine ⟨_, ⟨σ.g, (σ.m.freeStack fr'.stackBlks).popFrame, σ.os⟩,
           Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_,
-          ⟨hcc.2, ?_, hop.2.2.1, fun bs hbs =>
-            let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hro1 b' bs hro⟩⟩,
+          ⟨hcc.2, ?_, hop.2.2.1,
+            (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hro1 b' bs hro⟩),
+            hop.2.2.2.2⟩,
           ?_, loc', h1, rfl, rfl, hl'⟩
         · rw [(hstepEq o).trans (hbindEq c (k ++ K) rest σ.g _ σ.os)]; rfl
         · rw [Heaplet.op_assoc _ _ _ hcc.1 hcc.2]; exact hpop

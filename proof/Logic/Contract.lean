@@ -46,11 +46,12 @@ noncomputable section
 variable {prog : Program} {ext : ExtFn}
 
 /-- The specification the entry point of contract `c` is proved against: `fuel` frames of stack,
-the initialised globals and the `requires` clause, for the postcondition `R`. -/
+the initialised globals, the zero-initialised thread-local `errno`, and the `requires` clause,
+for the postcondition `R`. -/
 def entrySpec {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF] (prog : Program)
     (c : FnContract) (fuel : Nat) (R : List AbsVal → AbsVal → Heaplet → Prop) : FnSpec GF where
   pre args := iprop(stackFuel fuel ∗ lift (c99InitialGlobals prog) ∗
-    lift (c99SpecPred args none c.pre))
+    errnoPt prog.tags 0 ∗ lift (c99SpecPred args none c.pre))
   post args rv := lift (R args rv)
 
 /-- The weakest precondition of the entry frame, from the specification of the function. -/
@@ -58,21 +59,30 @@ private theorem wp_entry {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF] {fn 
     {S : FnSpec GF} {args : List AbsVal} {fr : Frame} {R : AbsVal → Heaplet → Prop}
     (hfr : fr = mkFrame fr fr.locals {} (Eval.localTyEnvOfList (fnTys fn)) [])
     (hrest : fr.rest = []) (hsym : fr.fnSym = fn.sym) (hrty : fr.retTy = fn.retTy)
+    (hnotaken : fn.locals.all (fun d => !d.isAddressTaken) = true)
     (hargs : ArgsOk fn args) (hag : EnvAgree (entryEnv fn args) fr.locals)
     (hpost : ∀ rv, S.post args rv ⊢ lift (R rv)) :
     iprop(fnHolds prog ext fn S ∗ S.pre args ∗ frameTok ∗ ownFrag Heaplet.empty)
     ⊢ WP (CExpr.run fn.body [fr] : CExpr prog ext) {{ v, lift (EntryPost R v) }} := by
   unfold fnHolds wpA wpC
   iintro ⟨#Hfn, Hpre, Htok, Hemp⟩
+  icases ownFrag_empty Heaplet.empty $$ Hemp with ⟨Hemp1, Hemp⟩
   have hfr' : fr = { mkFrame fr fr.locals {} (Eval.localTyEnvOfList (fnTys fn)) [] with
       rest := [] ++ [] } := by
     rw [← hfr]; cases fr; cases hrest; rfl
   rw [hfr']
-  iapply Hfn $$ %args %fr %(⟨hsym, hrty, hargs⟩) Hpre %fr.locals %({})
+  have hlen0 : ([] : List BlockId).length = (fn.locals.filter (·.isAddressTaken)).length := by
+    rw [filter_taken_of_none hnotaken]; rfl
+  have hupd : updateAddrs prog.tags fn.locals [] (entryEnv fn args) = entryEnv fn args :=
+    updateAddrs_none_taken hnotaken
+  iapply Hfn $$ %args %fr %([]) %(⟨hsym, hrty, hargs, hlen0⟩) Hpre [Hemp1] %fr.locals %({})
     %(Eval.localTyEnvOfList (fnTys fn)) %([])
-    %(⟨localTyEnvOfList_getElem? _, hag, addrEnvAgree_ofFn _ {},
+    %(⟨localTyEnvOfList_getElem? _, by rwa [hupd], by rw [hupd]; exact addrEnvAgree_ofFn _ {},
       fun _ hb => (List.not_mem_nil hb).elim⟩)
     %([]) %(fun v => lift (EntryPost R v))
+  · unfold lift
+    iexists Heaplet.empty; iframe; ipureintro
+    rw [stackLocalsHeap_none_taken hnotaken]
   iintro %t %fr' Hpost
   unfold fnPost
   icases Hpost with ⟨%av, %Sb, %hsub, Hpost⟩
@@ -87,8 +97,9 @@ private theorem wp_entry {hlc : HasLC} {GF : BundledGFunctors} [CGS hlc GF] {fn 
       have hcc := compat_assoc_rev hc1 (compat_ofStackFuel_left 1 _)
       refine ⟨_, ⟨σ.g, (σ.m.freeStack fr'.stackBlks).popFrame, σ.os⟩,
         Heaplet.op (Heaplet.ofStackFuel 1) h1, ?_,
-        ⟨hcc.2, ?_, hop.2.2.1, fun bs hbs =>
-          let ⟨b', hro⟩ := hop.2.2.2 bs hbs; ⟨b', hro1 b' bs hro⟩⟩,
+        ⟨hcc.2, ?_, hop.2.2.1,
+          (fun bs hbs => let ⟨b', hro⟩ := hop.2.2.2.1 bs hbs; ⟨b', hro1 b' bs hro⟩),
+          hop.2.2.2.2⟩,
         ?_, rv, rfl, hto⟩
       · rw [hstepEq o]; rfl
       · rw [Heaplet.op_assoc _ _ _ hcc.1 hcc.2]; exact hpop
@@ -126,7 +137,7 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
       ⊢ fnHolds (GF := cFunctors) prog ext fn (entrySpec prog c fuel R))
     (globals : GlobalAddrEnv) :
     Spec.ContractCallSafe prog ext globals c (fuel + 1) := by
-  refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob hlen hty hpre => ?_⟩
+  refine ⟨fn, hfind, fun m os args hsig hstack hstat hglob herrno hlen hty hpre => ?_⟩
   obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hscalar hty
   have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
     simp only [Mem.pushFrame]
@@ -150,9 +161,10 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
   · simp [entryState, hpush, hfnLen, allocStackLocals_none_taken hnotaken, guard, Option.bind,
       Pure.pure, fnTys, m1, fr]
   have hglob1 : Eval.GlobalInitOk prog globals m1 := globalInitOk_stackDepth hglob
-  obtain ⟨hGlobs, hRo, hGProp, hRoHeld, hcGS, hcF, hcH0Ro, hholdsAll⟩ :=
-    c99InitialGlobals_withRo_of_globalInitOk (prog := prog) (globals := globals) (m := m1) (fuel := fuel)
-      (by simp only [m1]; omega) hglob1
+  have herrno1 : Eval.ErrnoInitOk globals m1 os := herrno
+  obtain ⟨hGlobs, hErrno, hRo, hGProp, hEProp, hRoHeld, hcGE, hcGES, hcF, hcH0Ro, hholdsAll⟩ :=
+    c99InitialGlobals_withRo_errno_of_initOk (prog := prog) (globals := globals) (m := m1)
+      (os := os) (fuel := fuel) (by simp only [m1]; omega) hglob1 herrno1
   have hspec : c99SpecPred aargs none c.pre (Heaplet.ofStackSnapshot m1) :=
     c99SpecPred_of_entry (m := m) hmapArgs c.pre hpre
   have htake : aargs.take fn.params.length = aargs := List.take_of_length_le (by omega)
@@ -169,21 +181,24 @@ theorem contractCallSafe_of_fnHolds {fn : FnDef} {c : FnContract} (fuel : Nat)
     (.run fn.body [fr]) ⟨globals, m1, os⟩ (EntryPost (R aargs)) _ hRo hcH0Ro hholdsAll hRoHeld hsig
     (Nat.succ_pos _) hstat
     (by
-      intro inst
+      intro inst heb
       iintro ⟨Hf, Htok⟩
       icases ownFrag_empty $$ Hf with ⟨Hemp, Hf⟩
       icases (ownFrag_op hcF).mp $$ Hf with ⟨Hfuel, Hf⟩
-      icases (ownFrag_op hcGS).mp $$ Hf with ⟨Hg, Hs⟩
-      iapply wp_entry (S := entrySpec prog c fuel R) (args := aargs) rfl rfl rfl rfl hargsOk hag
-        (fun _ => .rfl)
+      icases (ownFrag_op hcGES).mp $$ Hf with ⟨Hge, Hs⟩
+      icases (ownFrag_op hcGE).mp $$ Hge with ⟨Hg, He⟩
+      iapply wp_entry (S := entrySpec prog c fuel R) (args := aargs) rfl rfl rfl rfl hnotaken
+        hargsOk hag (fun _ => .rfl)
       isplitr
       · iapply Hfn
       isplitr [Htok Hemp]
-      · unfold entrySpec stackFuel lift
+      · unfold entrySpec stackFuel errnoPt lift
         isplitl [Hfuel]
         · iexists _; iframe; ipureintro; rfl
         isplitl [Hg]
         · iexists _; iframe; ipureintro; exact hGProp
+        isplitl [He]
+        · iexists _; iframe; ipureintro; rwa [heb]
         · iexists _; iframe; ipureintro; exact hspec
       · iframe)
   obtain ⟨hsafe, hpost⟩ := safe_of_adequate had

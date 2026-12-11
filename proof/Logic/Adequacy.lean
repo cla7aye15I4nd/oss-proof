@@ -110,9 +110,9 @@ theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CSt
     (hRoHeld : RoGlobalsHeld prog hRo)
     (hns : NoSig σ.os) (hd : 0 < σ.m.stackDepth)
     (hstat : Eval.StaticInitOk prog σ.m)
-    (Hwp : ∀ [CGS HasLC.hasLC GF],
+    (Hwp : ∀ [CGS HasLC.hasLC GF], CGS.errnoBlk (GF := GF) = σ.os.errnoBlk →
       iprop(ownFrag (GF := GF) H0 ∗ frameTok) ⊢ WP e {{ v, lift (P v) }}) :
-    adequate .NotStuck e σ (fun v σ' => ∃ h F, Opened σ' h F ∧ P v h) := by
+    adequate .NotStuck e σ (fun v σ' => ∃ h F, Opened σ.os.errnoBlk σ' h F ∧ P v h) := by
   refine (adequate_alt _ e σ _).mpr ?_
   intro t2 σ2 hreach
   obtain ⟨n, κs, hsteps⟩ := (Language.erasedStep_nSteps _ _).mp hreach
@@ -121,7 +121,7 @@ theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CSt
   intro inst
   imod iOwn_alloc (F := HeapF) (GF := GF) _ (both_valid H0) with ⟨%γ, Hown⟩
   imod iOwn_alloc (F := HeapF) (GF := GF) _ (both_valid (Heaplet.ofStackFuel 1)) with ⟨%γf, Hd⟩
-  letI : CGS HasLC.hasLC GF := ⟨γ, γf⟩
+  letI : CGS HasLC.hasLC GF := ⟨γ, γf, σ.os.errnoBlk⟩
   icases iOwn_op.mp $$ Hown with ⟨Ha, Hf⟩
   icases iOwn_op.mp $$ Hd with ⟨Hd, Ht⟩
   imodintro
@@ -131,10 +131,10 @@ theorem c_adequacy [InvGpreS GF] [ElemG GF HeapF] (e : CExpr prog ext) (σ : CSt
   isplitl [Ha Hd]
   · unfold stInterp ownAuth authAt
     iexists H0, Heaplet.ofStackFuel 1, hRo; iframe; ipureintro
-    exact ⟨hcRo, hH, hRoHeld, hns, hd, hstat⟩
+    exact ⟨hcRo, hH, hRoHeld, hns, hd, hstat, rfl⟩
   isplitl [Hf Ht]
   · iapply BigSepL2.bigSepL2_singleton.mpr
-    iapply Hwp
+    iapply Hwp rfl
     unfold ownFrag frameTok fragAt
     iframe
   iintro %es' %t2' %Heq %_ %HNS Hst Hwptp _

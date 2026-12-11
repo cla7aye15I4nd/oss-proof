@@ -24,7 +24,7 @@ private def eaiMemory : Int := -10
 private def ifNamesize : Nat := 16
 private def fdSetBytes : Nat := 128
 private def sigsetBytes : Nat := 128
-private def timespecBytes : Nat := 16
+def timespecBytes : Nat := 16
 private def sizeofPollfd : Nat := 8
 private def sizeofEpollEvent : Nat := 12
 private def sizeofAddrinfo : Nat := 48
@@ -71,7 +71,7 @@ private def readOutPeerCap (m : Mem) (addrVal addrlenVal : Val) :
       else none
   | _, _ => none
 
-private def optReadable (m : Mem) (v : Val) (n : Nat) : Bool :=
+def optReadable (m : Mem) (v : Val) (n : Nat) : Bool :=
   match v with | .null => true | _ => readableAt m v n
 
 /-! ### 1. Core Socket Syscalls -/
@@ -388,7 +388,7 @@ def ppoll (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :
     if optReadable m tmoVal timespecBytes && optReadable m sigVal sigsetBytes then pollCore o fdsVal nfds.toNat m os else .ub
   | _ => .ub
 
-private def selectCore (o : Oracle) (nfds : Int) (rfds wfds efds tmoVal : Val) (m : Mem) (os : OSState) : ExtOutcome :=
+def selectCore (o : Oracle) (nfds : Int) (rfds wfds efds tmoVal : Val) (m : Mem) (os : OSState) : ExtOutcome :=
   let fdOk (v : Val) := match v with | .null => true | _ => writableAt m v fdSetBytes
   if !(fdOk rfds && fdOk wfds && fdOk efds && optReadable m tmoVal timespecBytes) then .ub
   else if nfds < 0 || nfds > 1024 then errI32 errnoEINVAL m os

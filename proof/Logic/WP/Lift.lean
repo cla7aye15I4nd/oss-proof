@@ -165,7 +165,7 @@ theorem reads_and {φ ψ : CState prog → Prop} :
 
 /-- A fact that follows from an owned assertion holding in the state. -/
 theorem reads_lift {P : Heaplet → Prop} {φ : CState prog → Prop}
-    (h : ∀ σ hh F, P hh → Opened σ hh F → φ σ) : lift (GF := GF) P ⊢ Reads φ := by
+    (h : ∀ σ hh F, P hh → Opened (CGS.errnoBlk (GF := GF)) σ hh F → φ σ) : lift (GF := GF) P ⊢ Reads φ := by
   unfold Reads lift
   iintro ⟨%hh, %hP, Hf⟩ %σ Hσ
   icases stInterp_open σ hh $$ [$Hσ $Hf] with ⟨%F, %hop, -⟩
@@ -217,10 +217,11 @@ fragment `h` holds with a frame `F`, the step leads to a state in which some `h'
 same frame. -/
 theorem wp_step_frag {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
     (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h →
+      Opened (CGS.errnoBlk (GF := GF)) σ h F →
       ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
-        Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth ∧ Post e' h') :
+        Opened (CGS.errnoBlk (GF := GF)) σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth ∧ Post e' h') :
     iprop(Reads φ ∧ (lift P ∗
       ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
     ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
@@ -247,10 +248,11 @@ theorem wp_step_frag {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → 
 `frameTok`. -/
 theorem wp_step_push {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
     (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h →
+      Opened (CGS.errnoBlk (GF := GF)) σ h F →
       ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
-        Opened σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth ∧ Post e' h') :
+        Opened (CGS.errnoBlk (GF := GF)) σ' h' F ∧ σ.m.stackDepth + 1 ≤ σ'.m.stackDepth ∧ Post e' h') :
     iprop(Reads φ ∧ (lift P ∗
       ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet),
         ⌜Post e' h'⌝ -∗ ownFrag h' -∗ frameTok -∗ WP e' {{ Φ }})))
@@ -279,11 +281,12 @@ theorem wp_step_push {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → 
 stack depth. -/
 theorem wp_step_pop {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
     (φ : CState prog → Prop) (P : Heaplet → Prop) (Post : CExpr prog ext → Heaplet → Prop)
-    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h → Opened σ h F →
+    (hstep : ∀ (o : Oracle) (σ : CState prog) (h F : Heaplet), φ σ → P h →
+      Opened (CGS.errnoBlk (GF := GF)) σ h F →
       0 < σ.m.stackDepth →
       ∃ (e' : CExpr prog ext) (σ' : CState prog) (h' : Heaplet),
         ofRun σ (stepStmt prog ext o s fr rest σ.g σ.m σ.os) = (e', σ') ∧
-        Opened σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1 ∧ Post e' h') :
+        Opened (CGS.errnoBlk (GF := GF)) σ' h' F ∧ σ.m.stackDepth ≤ σ'.m.stackDepth + 1 ∧ Post e' h') :
     iprop(Reads φ ∧ ((lift P ∗ frameTok) ∗
       ▷ (∀ (e' : CExpr prog ext) (h' : Heaplet), ⌜Post e' h'⌝ -∗ ownFrag h' -∗ WP e' {{ Φ }})))
     ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
