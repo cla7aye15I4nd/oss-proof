@@ -1170,7 +1170,13 @@ def runLitmusSuite : List LitmusCase :=
           | .ok (.int .i32 r2) m3 _ =>
             r2 == 0 &&
               Libc.readLeI64 m3 bTs 0 ⟨0, 16, by decide⟩ == some 500 &&
-              Libc.readLeI64 m3 bTs 8 ⟨0, 16, by decide⟩ == some 999999999
+              Libc.readLeI64 m3 bTs 8 ⟨0, 16, by decide⟩ == some 999999999 &&
+              -- POSIX CLOCK_REALTIME (0) always succeeds on valid writable timespec even if o.fail = true;
+              -- optional clocks (e.g. CLOCK_MONOTONIC_RAW = 4) may fail with -1.
+              (match Libc.call { fail := true } "clock_gettime" [.int .i32 0, tsPtr] m3 os2,
+                     Libc.call { fail := true } "clock_gettime" [.int .i32 4, tsPtr] m3 os2 with
+               | .ok (.int .i32 r0) _ _, .ok (.int .i32 r4) _ _ => r0 == 0 && r4 == BitVec.ofInt 32 (-1)
+               | _, _ => false)
           | _ => false
         | _, _ => false
       | _ => false

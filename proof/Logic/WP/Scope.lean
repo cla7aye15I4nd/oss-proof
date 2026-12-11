@@ -54,13 +54,14 @@ variable {prog : Program} {ext : ExtFn}
 
 local bi (IProp GF)
 
-/-- Exit postcondition of a non-address-taken lexical scope whose declared names are `names`:
+/-- Exit postcondition of a non-address-taken lexical scope whose declared names are `names` and
+body is `body`:
 * `return` goes directly to the outer postcondition `Q`;
-* normal exit (`skip`), `break`, and `continue` restore the outer shadowed bindings and continue
-  with the outer continuation `k`. -/
+* normal exit (`skip`), `break`, `continue`, and `goto` (to a label outside `body`) restore the
+  outer shadowed bindings and continue with the outer continuation `k`. -/
 def scopePost (prog : Program) (ext : ExtFn) (K : List ContItem) (c : Frame)
     (k : List ContItem) (tysL : List (String × CTy)) (env : AbsEnv) (blks : List BlockId)
-    (names : List String) (Q : Stmt → Frame → IProp GF) : Stmt → Frame → IProp GF
+    (names : List String) (body : Stmt) (Q : Stmt → Frame → IProp GF) : Stmt → Frame → IProp GF
   | .returnStmt e, fr' => Q (.returnStmt e) fr'
   | .skip, fr' =>
     iprop(∃ (env' : AbsEnv) (loc' : LocalEnv) (addr' : LocalAddrEnv) (tys' : LocalTyEnv)
@@ -80,6 +81,13 @@ def scopePost (prog : Program) (ext : ExtFn) (K : List ContItem) (c : Frame)
       ⌜fr' = mkFrame c loc' addr' tys' sblks' ∧
         EnvAgree env' loc' ∧ ∀ b ∈ sblks', b ∈ blks⌝ ∗
       wpA prog ext K c .continueStmt k tysL (env.restoreScope env' names) blks Q)
+  | .gotoStmt lbl, fr' =>
+    iprop(⌜stmtHasLabel lbl body = false⌝ ∗
+      ∃ (env' : AbsEnv) (loc' : LocalEnv) (addr' : LocalAddrEnv) (tys' : LocalTyEnv)
+        (sblks' : List BlockId),
+        ⌜fr' = mkFrame c loc' addr' tys' sblks' ∧
+          EnvAgree env' loc' ∧ ∀ b ∈ sblks', b ∈ blks⌝ ∗
+        wpA prog ext K c (.gotoStmt lbl) k tysL (env.restoreScope env' names) blks Q)
   | _, _ => iprop(False)
 
 variable {K k : List ContItem} {c : Frame} {tysL : List (String × CTy)} {env : AbsEnv}
@@ -91,7 +99,7 @@ theorem wpA_scope {decls : List LocalDecl} {body : Stmt}
     iprop(▷ ∀ K',
       wpA prog ext K' c body [] (decls.map (fun d => (d.name, d.ty)) ++ tysL)
         (env.clearVals (decls.map (·.name))) blks
-        (scopePost prog ext K c k tysL env blks (decls.map (·.name)) Q))
+        (scopePost prog ext K c k tysL env blks (decls.map (·.name)) body Q))
     ⊢ wpA prog ext K c (.scope decls body) k tysL env blks Q := by
   unfold wpA wpC
   iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
@@ -153,20 +161,34 @@ theorem wpA_scope {decls : List LocalDecl} {body : Stmt}
     iapply Hw $$ %(Eval.restoreScopeLocals names loc loc') %addr %tys %sblks'
       %(⟨hl.tys, envAgree_restoreScope names hl.vals hag', hl.addrs, hstk'⟩)
       %rest %Φ Hk
+  | gotoStmt lbl =>
+    unfold scopePost wpA wpC
+    icases Hq with ⟨%hnl, %env', %loc', %addr', %tys', %sblks', %hf, Hw⟩
+    obtain ⟨rfl, hag', hstk'⟩ := hf
+    iapply wp_step_congr (s1 := .gotoStmt lbl) (s2 := .gotoStmt lbl)
+      (fr1 := { mkFrame c loc' addr' tys' sblks' with rest := K' })
+      (fr2 := { mkFrame c (Eval.restoreScopeLocals names loc loc') addr tys sblks'
+        with rest := k ++ K }) (rest1 := rest) (rest2 := rest) (Φ := Φ)
+      (fun _ _ _ _ =>
+        stepStmt_goto_congr rfl rfl rfl rfl rfl
+          (resolveGoto_exitScope_nil_none (fr := mkFrame c loc' addr' tys' sblks') hnl))
+    iapply Hw $$ %(Eval.restoreScopeLocals names loc loc') %addr %tys %sblks'
+      %(⟨hl.tys, envAgree_restoreScope names hl.vals hag', hl.addrs, hstk'⟩)
+      %rest %Φ Hk
   | seq _ _ | scope _ _ | setLocal _ _ | load _ _ _ | store _ _ _ | loadBitfield _ _ _ _
   | storeBitfield _ _ _ _ | sealLocal _ | call _ _ _ | ifElse _ _ _ | switchStmt _ _
-  | switchCase _ _ _ | whileLoop _ _ | gotoStmt _ | labelStmt _ _ =>
+  | switchCase _ _ _ | whileLoop _ _ | labelStmt _ _ =>
     unfold scopePost
     iexfalso; iexact Hq
 
 variable {K' k' : List ContItem} {tysL' : List (String × CTy)} {env' : AbsEnv}
-  {names : List String}
+  {names : List String} {scopeBody : Stmt}
 
 /-- Normal exit from a lexical scope: restore the shadowed outer names and continue. -/
 theorem wpA_scope_skip :
     iprop(▷ wpA prog ext K c .skip k tysL (env.restoreScope env' names) blks Q)
     ⊢ wpA prog ext K' c .skip [] tysL' env' blks
-        (scopePost prog ext K c k tysL env blks names Q) := by
+        (scopePost prog ext K c k tysL env blks names scopeBody Q) := by
   refine .trans ?_ (wpA_exit .skip)
   unfold scopePost
   iintro H %loc' %addr' %tys' %sblks' %hl'
@@ -179,7 +201,7 @@ theorem wpA_scope_skip :
 theorem wpA_scope_break :
     wpA prog ext K c .breakStmt k tysL (env.restoreScope env' names) blks Q
     ⊢ wpA prog ext K' c .breakStmt [] tysL' env' blks
-        (scopePost prog ext K c k tysL env blks names Q) := by
+        (scopePost prog ext K c k tysL env blks names scopeBody Q) := by
   refine .trans ?_ (wpA_exit .breakStmt)
   unfold scopePost
   iintro H %loc' %addr' %tys' %sblks' %hl'
@@ -192,7 +214,7 @@ theorem wpA_scope_break :
 theorem wpA_scope_continue :
     wpA prog ext K c .continueStmt k tysL (env.restoreScope env' names) blks Q
     ⊢ wpA prog ext K' c .continueStmt [] tysL' env' blks
-        (scopePost prog ext K c k tysL env blks names Q) := by
+        (scopePost prog ext K c k tysL env blks names scopeBody Q) := by
   refine .trans ?_ (wpA_exit .continueStmt)
   unfold scopePost
   iintro H %loc' %addr' %tys' %sblks' %hl'
@@ -200,6 +222,21 @@ theorem wpA_scope_continue :
   isplitr
   · ipureintro; exact ⟨rfl, hl'.vals, hl'.stk⟩
   · iexact H
+
+/-- `goto lbl` out of a lexical scope that does not contain `lbl`. -/
+theorem wpA_scope_goto {lbl : String} (hnl : stmtHasLabel lbl scopeBody = false) :
+    wpA prog ext K c (.gotoStmt lbl) k tysL (env.restoreScope env' names) blks Q
+    ⊢ wpA prog ext K' c (.gotoStmt lbl) [] tysL' env' blks
+        (scopePost prog ext K c k tysL env blks names scopeBody Q) := by
+  refine .trans ?_ (wpA_exit (.gotoStmt lbl))
+  unfold scopePost
+  iintro H %loc' %addr' %tys' %sblks' %hl'
+  isplitr
+  · ipureintro; exact hnl
+  · iexists env', loc', addr', tys', sblks'
+    isplitr
+    · ipureintro; exact ⟨rfl, hl'.vals, hl'.stk⟩
+    · iexact H
 
 /-- Exit postcondition of a lexical scope with address-taken stack blocks `newBlks` and declared
 names `names`:
@@ -446,63 +483,78 @@ theorem wpA_ret_void_at {R : AbsVal → IProp GF} {Q' : Stmt → Frame → IProp
 
 /-! ## Control-flow segmentation (`wpA_cut`), local-variable framing, and framed loops -/
 
-/-- `env'` agrees with `env` on every local variable outside `mods`. -/
+/-- `env'` agrees with `env` on every local variable outside `mods` and on all address-taken locals. -/
 def envFrameExcept (mods : List String) (env env' : AbsEnv) : Prop :=
-  ∀ x, x ∉ mods → env'.vals x = env.vals x
+  (∀ x, x ∉ mods → env'.vals x = env.vals x) ∧ env'.addrs = env.addrs
 
 theorem envFrameExcept_refl {mods : List String} {env : AbsEnv} :
-    envFrameExcept mods env env := fun _ _ => rfl
+    envFrameExcept mods env env := ⟨fun _ _ => rfl, rfl⟩
 
 theorem envFrameExcept_vals {mods : List String} {env env' : AbsEnv}
     (h : envFrameExcept mods env env') {x : String} (hx : mods.contains x = false) :
     env'.vals x = env.vals x :=
-  h x (fun hm => by simp at hx; exact hx hm)
+  h.1 x (fun hm => by simp at hx; exact hx hm)
+
+theorem envFrameExcept_addrs {mods : List String} {env env' : AbsEnv}
+    (h : envFrameExcept mods env env') :
+    env'.addrs = env.addrs := h.2
 
 theorem envFrameExcept_update {mods : List String} {env env' : AbsEnv} {k : String} {v : AbsVal}
     (h : envFrameExcept mods env env') (hk : mods.contains k = true) :
-    envFrameExcept mods env (env'.update k v) := by
-  intro x hx
-  have hne : x ≠ k := fun heq => hx (heq ▸ List.contains_iff_mem.mp hk)
-  simp [AbsEnv.update, hne, h x hx]
+    envFrameExcept mods env (env'.update k v) :=
+  ⟨fun x hx => by
+    have hne : x ≠ k := fun heq => hx (heq ▸ List.contains_iff_mem.mp hk)
+    simp [AbsEnv.update, hne, h.1 x hx], h.2⟩
 
 theorem envFrameExcept_clearVals {mods names : List String} {env env' : AbsEnv}
     (h : envFrameExcept mods env env') (hsub : names.all (mods.contains ·) = true) :
-    envFrameExcept mods env (env'.clearVals names) := by
-  intro x hx
-  have hxn : x ∉ names := fun hm =>
-    hx (List.contains_iff_mem.mp (List.all_eq_true.mp hsub x hm))
-  simp [AbsEnv.clearVals, hxn, h x hx]
+    envFrameExcept mods env (env'.clearVals names) :=
+  ⟨fun x hx => by
+    have hxn : x ∉ names := fun hm =>
+      hx (List.contains_iff_mem.mp (List.all_eq_true.mp hsub x hm))
+    simp [AbsEnv.clearVals, hxn, h.1 x hx], h.2⟩
 
 theorem envFrameExcept_restoreScope {mods names : List String} {env outer inner : AbsEnv}
     (hOut : envFrameExcept mods env outer)
     (hIn : envFrameExcept (names ++ mods) outer inner) :
-    envFrameExcept mods env (outer.restoreScope inner names) := by
-  intro x hx
-  simp only [AbsEnv.restoreScope]
-  cases hc : names.contains x with
-  | true => exact hOut x hx
-  | false =>
-    have hxn : x ∉ names := by simp at hc; exact hc
-    have hxm : x ∉ names ++ mods := by simp [hxn, hx]
-    exact (hIn x hxm).trans (hOut x hx)
+    envFrameExcept mods env (outer.restoreScope inner names) :=
+  ⟨fun x hx => by
+    simp only [AbsEnv.restoreScope]
+    cases hc : names.contains x with
+    | true => exact hOut.1 x hx
+    | false =>
+      have hxn : x ∉ names := by simp at hc; exact hc
+      have hxm : x ∉ names ++ mods := by simp [hxn, hx]
+      exact (hIn.1 x hxm).trans (hOut.1 x hx), hOut.2⟩
 
 theorem envFrameExcept_mono {mods1 mods2 : List String} {env env' : AbsEnv}
     (h : envFrameExcept mods1 env env') (hsub : mods1.all (mods2.contains ·) = true) :
     envFrameExcept mods2 env env' :=
-  fun x hx => h x fun hm => hx (List.contains_iff_mem.mp (List.all_eq_true.mp hsub x hm))
+  ⟨fun x hx => h.1 x fun hm => hx (List.contains_iff_mem.mp (List.all_eq_true.mp hsub x hm)), h.2⟩
 
 theorem envFrameExcept_trans {mods : List String} {e1 e2 e3 : AbsEnv}
     (h1 : envFrameExcept mods e1 e2) (h2 : envFrameExcept mods e2 e3) :
-    envFrameExcept mods e1 e3 := fun x hx => (h2 x hx).trans (h1 x hx)
+    envFrameExcept mods e1 e3 :=
+  ⟨fun x hx => (h2.1 x hx).trans (h1.1 x hx), h2.2.trans h1.2⟩
 
 /-- Postcondition of a statement `s` cut from its continuation `k` with framed early-return
 resource `F` and normal-exit join assertion `P`:
 * normal exit (`skip`) establishes `P env'` while preserving `LocalsAre`;
-* `return` receives `F` back (`F -∗ Q (.returnStmt e) fr'`). -/
-def seqPost (c : Frame) (tysL : List (String × CTy)) (blks : List BlockId)
+* `return` receives `F` back (`F -∗ Q (.returnStmt e) fr'`);
+* `goto lbl` (when `allowGoto`, i.e., `noExitScope k = true`) receives `F` back and continues with
+  `wpA prog ext K c (.gotoStmt lbl) [] tysL env' blks Q`. -/
+def seqPost (prog : Program) (ext : ExtFn) (K : List ContItem) (c : Frame)
+    (tysL : List (String × CTy)) (blks : List BlockId) (allowGoto : Prop)
     (F : IProp GF) (P : AbsEnv → IProp GF) (Q : Stmt → Frame → IProp GF) :
     Stmt → Frame → IProp GF
   | .returnStmt e, fr' => iprop(F -∗ Q (.returnStmt e) fr')
+  | .gotoStmt lbl, fr' =>
+    iprop(⌜allowGoto⌝ ∗
+      ∃ (env' : AbsEnv) (loc' : LocalEnv) (addr' : LocalAddrEnv) (tys' : LocalTyEnv)
+        (sblks' : List BlockId),
+        ⌜fr' = mkFrame c loc' addr' tys' sblks' ∧
+          LocalsAre tysL env' blks loc' addr' tys' sblks'⌝ ∗
+        (F -∗ wpA prog ext K c (.gotoStmt lbl) [] tysL env' blks Q))
   | .skip, fr' =>
     iprop(∃ (env' : AbsEnv) (loc' : LocalEnv) (addr' : LocalAddrEnv) (tys' : LocalTyEnv)
       (sblks' : List BlockId),
@@ -511,8 +563,9 @@ def seqPost (c : Frame) (tysL : List (String × CTy)) (blks : List BlockId)
   | _, _ => iprop(False)
 
 /-- Normal exit of a cut statement establishes `seqPost` via `P env`. -/
-theorem wpA_seq_cut_skip {F : IProp GF} {P : AbsEnv → IProp GF} :
-    P env ⊢ wpA prog ext K c .skip [] tysL env blks (seqPost c tysL blks F P Q) := by
+theorem wpA_seq_cut_skip {Kout : List ContItem} {allowGoto : Prop} {F : IProp GF}
+    {P : AbsEnv → IProp GF} :
+    P env ⊢ wpA prog ext K c .skip [] tysL env blks (seqPost prog ext Kout c tysL blks allowGoto F P Q) := by
   refine .trans ?_ (wpA_exit .skip)
   unfold seqPost
   iintro Hp %loc %addr %tys %sblks %hl
@@ -521,12 +574,29 @@ theorem wpA_seq_cut_skip {F : IProp GF} {P : AbsEnv → IProp GF} :
   · ipureintro; exact ⟨rfl, hl⟩
   · iexact Hp
 
+/-- `goto lbl` out of a cut statement (whose outer continuation `k` satisfies `allowGoto`):
+receives frame `F` back and continues with `wpA prog ext Kout c (.gotoStmt lbl) [] … Q`. -/
+theorem wpA_seq_cut_goto {Kout : List ContItem} {lbl : String} {allowGoto : Prop}
+    {F : IProp GF} {P : AbsEnv → IProp GF} (hallow : allowGoto) :
+    iprop(F -∗ wpA prog ext Kout c (.gotoStmt lbl) [] tysL env blks Q)
+    ⊢ wpA prog ext K c (.gotoStmt lbl) [] tysL env blks
+        (seqPost prog ext Kout c tysL blks allowGoto F P Q) := by
+  refine .trans ?_ (wpA_exit (.gotoStmt lbl))
+  unfold seqPost
+  iintro Hgoto %loc %addr %tys %sblks %hl
+  isplitr
+  · ipureintro; exact hallow
+  · iexists env, loc, addr, tys, sblks
+    isplitr
+    · ipureintro; exact ⟨rfl, hl⟩
+    · iexact Hgoto
+
 /-- **Zero-step framed control-flow cut**: segment any statement `s` from its continuation `k` with
 untouched frame `F` and join assertion `P : AbsEnv → IProp GF`. `F` stays out of `P`, is returned
-to `k` on normal exit, and is returned to any early `return` inside `s` through `seqPost`. -/
+to `k` on normal exit, and is returned to any early `return` or `goto` inside `s` through `seqPost`. -/
 theorem wpA_cut {s : Stmt} (F : IProp GF) (P : AbsEnv → IProp GF) :
     iprop(F ∗
-      (∀ K', wpA prog ext K' c s [] tysL env blks (seqPost c tysL blks F P Q)) ∗
+      (∀ K', wpA prog ext K' c s [] tysL env blks (seqPost prog ext K c tysL blks (noExitScope k = true) F P Q)) ∗
       (∀ env', F -∗ P env' -∗ wpA prog ext K c .skip k tysL env' blks Q))
     ⊢ wpA prog ext K c s k tysL env blks Q := by
   unfold wpA wpC
@@ -544,6 +614,18 @@ theorem wpA_cut {s : Stmt} (F : IProp GF) (P : AbsEnv → IProp GF) :
       (rest1 := rest) (rest2 := rest) (Φ := Φ) (fun _ _ _ _ => rfl)
     iapply Hk
     iapply Hq $$ Hf
+  | gotoStmt lbl =>
+    unfold seqPost wpA wpC
+    icases Hq with ⟨%hno, %env', %loc', %addr', %tys', %sblks', %hfr, Hgoto⟩
+    obtain ⟨rfl, hl'⟩ := hfr
+    iapply wp_step_congr (s1 := .gotoStmt lbl) (s2 := .gotoStmt lbl)
+      (fr1 := { mkFrame c loc' addr' tys' sblks' with rest := k ++ K })
+      (fr2 := { mkFrame c loc' addr' tys' sblks' with rest := [] ++ K })
+      (rest1 := rest) (rest2 := rest) (Φ := Φ)
+      (fun _ _ _ _ =>
+        stepStmt_goto_congr rfl rfl rfl rfl rfl
+          (resolveGoto_append_noExitScope (fr := mkFrame c loc' addr' tys' sblks') hno))
+    iapply Hgoto $$ Hf %loc' %addr' %tys' %sblks' %hl' %rest %Φ Hk
   | skip =>
     unfold seqPost
     icases Hq with ⟨%env', %loc', %addr', %tys', %sblks', %hfr, Hp⟩
@@ -565,9 +647,9 @@ instance {R : AbsVal → IProp GF} :
     RetAccepts prog c iprop(emp) R (fnPost prog c R) where
   ret_accepts _ _ := sep_emp.mpr.trans (wand_elim .rfl)
 
-instance {F : IProp GF} {R : AbsVal → IProp GF} {names : List String}
+instance {F : IProp GF} {R : AbsVal → IProp GF} {names : List String} {scopeBody : Stmt}
     [h : RetAccepts prog c F R Q] :
-    RetAccepts prog c F R (scopePost prog ext K c k tysL env blks names Q) where
+    RetAccepts prog c F R (scopePost prog ext K c k tysL env blks names scopeBody Q) where
   ret_accepts e? fr := h.ret_accepts e? fr
 
 instance {F : IProp GF} {R : AbsVal → IProp GF} {newBlks : List BlockId} {names : List String}
@@ -575,9 +657,10 @@ instance {F : IProp GF} {R : AbsVal → IProp GF} {newBlks : List BlockId} {name
     RetAccepts prog c F R (scopeTakenPost prog ext K c k tysL env blks newBlks names Q) where
   ret_accepts e? fr := h.ret_accepts e? fr
 
-instance {F1 F2 : IProp GF} {R : AbsVal → IProp GF} {P : AbsEnv → IProp GF}
+instance {Kout : List ContItem} {allowGoto : Prop} {F1 F2 : IProp GF}
+    {R : AbsVal → IProp GF} {P : AbsEnv → IProp GF}
     [h : RetAccepts prog c F2 R Q] :
-    RetAccepts prog c iprop(F1 ∗ F2) R (seqPost c tysL blks F1 P Q) where
+    RetAccepts prog c iprop(F1 ∗ F2) R (seqPost prog ext Kout c tysL blks allowGoto F1 P Q) where
   ret_accepts e? fr := by
     unfold seqPost
     iintro H Hf1
@@ -590,14 +673,14 @@ instance {F1 F2 : IProp GF} {R : AbsVal → IProp GF} {P : AbsEnv → IProp GF}
 
 /-- **Framed `while` loop rule** (`wpA_cut` + `wpA_loeb`): prove a loop with untouched frame `F`,
 invariant `I`, and exit assertion `E`. `F` stays outside `□` for the continuation `k` and is also
-returned on any early `return` inside the loop body. -/
+returned on any early `return` or `goto` inside the loop body. -/
 theorem wpA_while_inv {cond : Expr} {body : Stmt} (F : IProp GF) (I E : AbsEnv → IProp GF) :
     iprop(F ∗ I env ∗
       (□ ∀ env', ∀ K', I env' -∗
           (▷ ∀ env'', I env'' -∗ wpA prog ext K' c (.whileLoop cond body) [] tysL env'' blks
-            (seqPost c tysL blks F E Q)) -∗
+            (seqPost prog ext K c tysL blks (noExitScope k = true) F E Q)) -∗
           wpA prog ext K' c (.whileLoop cond body) [] tysL env' blks
-            (seqPost c tysL blks F E Q)) ∗
+            (seqPost prog ext K c tysL blks (noExitScope k = true) F E Q)) ∗
       (∀ env', F -∗ E env' -∗ wpA prog ext K c .skip k tysL env' blks Q))
     ⊢ wpA prog ext K c (.whileLoop cond body) k tysL env blks Q := by
   iintro ⟨Hf, HI, #Hstep, Hexit⟩

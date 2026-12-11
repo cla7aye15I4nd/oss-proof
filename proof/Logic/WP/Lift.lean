@@ -126,6 +126,52 @@ theorem wp_intro_roStr {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal �
   rw [← stateInterp_eq (GF := GF) σ ns obs nt]
   iapply H $$ %σ %ns %obs %nt Hσ
 
+/-- Zero-step introduction of a read-only `const` global array `g ∈ prog.globals` into the proof
+context as `ownFrag (ofRoGlobalMeta g.sym b bm)` for some block `b` and metadata `bm`. -/
+theorem wp_intro_roGlobal {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    {g : GlobalDef} {ubs : List UInt8}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hubs : evalPureConstBytes prog.tags g = some ubs) :
+    iprop(∀ (b : BlockId) (bm : BlockMeta),
+      ⌜bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro⌝ -∗
+      ownFrag (ofRoGlobalMeta g.sym b bm) -∗
+      WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }})
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  rw [wp_unfold.to_eq]
+  unfold wp.pre
+  have e0 : toVal (CExpr.run s (fr :: rest) : CExpr prog ext) = none := rfl
+  simp only [e0]
+  iintro %σ %ns %obs %nt Hσ
+  rw [stateInterp_eq]
+  imod stInterp_alloc_roGlobal hg hgc hgtc hubs σ $$ Hσ with ⟨%b, %bm, %hbm, Hro, Hσ⟩
+  ispecialize H $$ %b %bm %hbm Hro
+  rw [← stateInterp_eq (GF := GF) σ ns obs nt]
+  iapply H $$ %σ %ns %obs %nt Hσ
+
+/-- Zero-step introduction of any read-only `const` global table `g ∈ prog.globals` with pure
+`MemByte` initializer `mbs` (including `fnPtr` vtables) as `ownFrag (ofRoGlobalMeta g.sym b bm)`. -/
+theorem wp_intro_roMemGlobal {s : Stmt} {fr : Frame} {rest : List Frame} {Φ : CVal → IProp GF}
+    {g : GlobalDef} {mbs : List MemByte}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hmbs : evalPureConstMemBytes prog.tags g = some mbs) :
+    iprop(∀ (b : BlockId) (bm : BlockMeta),
+      ⌜bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro⌝ -∗
+      ownFrag (ofRoGlobalMeta g.sym b bm) -∗
+      WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }})
+    ⊢ WP (CExpr.run s (fr :: rest) : CExpr prog ext) {{ Φ }} := by
+  iintro H
+  rw [wp_unfold.to_eq]
+  unfold wp.pre
+  have e0 : toVal (CExpr.run s (fr :: rest) : CExpr prog ext) = none := rfl
+  simp only [e0]
+  iintro %σ %ns %obs %nt Hσ
+  rw [stateInterp_eq]
+  imod stInterp_alloc_roMemGlobal hg hgc hgtc hmbs σ $$ Hσ with ⟨%b, %bm, %hbm, Hro, Hσ⟩
+  ispecialize H $$ %b %bm %hbm Hro
+  rw [← stateInterp_eq (GF := GF) σ ns obs nt]
+  iapply H $$ %σ %ns %obs %nt Hσ
+
 /-! ## Facts the proof's resources establish about the state
 
 A rule that only inspects the state — evaluating an expression, reading memory — must not consume

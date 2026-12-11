@@ -48,6 +48,13 @@ theorem ext_memmove (b sz : Nat) (baseOff : Int) (fullBs : List (Option UInt8))
       (memmoveSummary libcL b sz baseOff fullBs M dstOff srcOff n) :=
   c99MemStrAxioms.hMemmove b sz baseOff fullBs M dstOff srcOff n hM
 
+theorem ext_memmove_disjoint (bd bs dsz ssz : Nat) (doff soff : Int)
+    (dstOld srcBs : List (Option UInt8)) (M : IProp Heaplet)
+    (hM : ∀ h, M h → libcL.WritableBlock bd dsz h ∧ libcL.ReadableBlock bs ssz h) :
+    c99ExtValid (extRel Libc.call) "memmove"
+      (memcpySummary libcL bd bs dsz ssz doff soff dstOld srcBs M) :=
+  c99MemStrAxioms.hMemmoveDisjoint bd bs dsz ssz doff soff dstOld srcBs M hM
+
 theorem ext_memset (bd dsz : Nat) (doff : Int) (dstOld : List (Option UInt8)) (M : IProp Heaplet)
     (hM : ∀ h, M h → libcL.WritableBlock bd dsz h) :
     c99ExtValid (extRel Libc.call) "memset" (memsetSummary libcL bd dsz doff dstOld M) :=
@@ -492,5 +499,273 @@ theorem ext_strcspn : StrcspnValid Libc.call := by
   · simp only [toAbsVal, IntKind.signed, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
       AbsVal.int.injEq, true_and]
     exact congrArg Nat.cast hbv
+
+private theorem memBytesConcrete_of_bytes {m : Mem} (us : List UInt8) :
+    Libc.memBytesConcrete m (us.map MemByte.byte) = some us := by
+  have hgo : ∀ (acc : List UInt8) (xs : List UInt8),
+      Libc.memBytesConcrete.go m acc (xs.map MemByte.byte) = some (acc.reverse ++ xs) := by
+    intro acc xs
+    induction xs generalizing acc with
+    | nil => simp [Libc.memBytesConcrete.go]
+    | cons x rest ih =>
+      simp only [List.map_cons, Libc.memBytesConcrete.go, ih, List.reverse_cons, List.append_assoc,
+        List.singleton_append]
+  simpa [Libc.memBytesConcrete] using hgo [] us
+
+private theorem readBytes_concrete_of_memReadable {m : Mem} {b : BlockId}
+    {so : Int64} {sub : SubObj} {n : Nat}
+    (hr : MemReadable m b so.toInt sub.lo sub.hi n) :
+    ∃ us : List UInt8, m.readBytes b so sub n = some (us.map MemByte.byte) ∧
+      Libc.liveOrNull m (.ptr b so sub) = true := by
+  obtain ⟨blk, hblk, h0, hlo, hhi, hsz, hby⟩ := hr
+  have hlive : Libc.liveOrNull m (.ptr b so sub) = true := by
+    simp only [Libc.liveOrNull, hblk, decide_eq_true_eq]
+    exact ⟨h0, hlo, by omega, hsz⟩
+  have hsubOk : Mem.inSubBounds blk sub so n = true := by
+    simp only [Mem.inSubBounds, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨h0, hlo, hhi, hsz⟩
+  have hraw : ∃ raw, m.readBytes b so sub n = some raw ∧
+      ∀ i, (hi : i < raw.length) → ∃ u : UInt8, raw[i]'hi = .byte u := by
+    refine ⟨(List.range n).map (fun i => blk.bytes (so.toInt.toNat + i)), ?_, fun i hi => ?_⟩
+    · simp [Mem.readBytes, hblk, hsubOk, guard, pure, Pure.pure, bind, Option.bind]
+    · simp only [List.getElem_map, List.getElem_range]
+      exact hby i (by simpa using hi)
+  obtain ⟨raw, hrd, hconcr⟩ := hraw
+  have hex : ∀ (l : List MemByte), (∀ i, (hi : i < l.length) → ∃ u : UInt8, l[i]'hi = .byte u) →
+      ∃ us : List UInt8, l = us.map MemByte.byte := by
+    intro l
+    induction l with
+    | nil => intro _; exact ⟨[], rfl⟩
+    | cons mb rest ih =>
+      intro hall
+      obtain ⟨u, hu⟩ := hall 0 (Nat.zero_lt_succ _)
+      have hmb : mb = .byte u := hu
+      subst hmb
+      obtain ⟨us, rfl⟩ := ih (fun i hi => hall (i + 1) (Nat.succ_lt_succ hi))
+      exact ⟨u :: us, rfl⟩
+  obtain ⟨us, rfl⟩ := hex raw hconcr
+  exact ⟨us, hrd, hlive⟩
+
+theorem ext_memcmp : MemcmpValid Libc.call := by
+  intro b1 b2 o1 o2 l1 h1 l2 h2 n _
+  refine ⟨rfl, fun o g m os coerced h F hmap ⟨hr1, hr2⟩ hP hcF hh hns => ?_⟩
+  obtain ⟨v1, t1, rfl, hm1, h1'⟩ := mapM_toAbsVal_cons hmap
+  obtain ⟨v2, t2, rfl, hm2, h2'⟩ := mapM_toAbsVal_cons h1'
+  obtain ⟨v3, t3, rfl, hm3, h3'⟩ := mapM_toAbsVal_cons h2'
+  have hnil := mapM_toAbsVal_nil h3'
+  subst hnil
+  cases v1 <;> simp [toAbsVal] at hm1
+  rename_i b1' so1 sub1; obtain ⟨rfl, rfl, rfl, rfl⟩ := hm1
+  cases v2 <;> simp [toAbsVal] at hm2
+  rename_i b2' so2 sub2; obtain ⟨rfl, rfl, rfl, rfl⟩ := hm2
+  cases v3 <;> simp [toAbsVal] at hm3
+  rename_i k3 bn; obtain ⟨rfl, hbn⟩ := hm3
+  have hbnNat : bn.toNat = n := by
+    simp only [IntKind.signed, Bool.false_eq_true, ↓reduceIte, Int.ofNat_inj] at hbn
+    exact hbn
+  obtain ⟨us1, hrd1, hlive1⟩ := readBytes_concrete_of_memReadable hr1
+  obtain ⟨us2, hrd2, hlive2⟩ := readBytes_concrete_of_memReadable hr2
+  have hns' : NoSig (os.sealSig (isSigExt "memcmp") os) :=
+    noSig_sealSig hns (by intro hs; cases hs)
+  by_cases hbn0 : bn = 0#IntKind.u64.bits
+  · refine ⟨.int .i32 0, .int .i32 0, h, m, os, ?_, rfl, ⟨0, rfl, by decide, hP⟩,
+      hcF, hh, rfl, rfl, hns', fun _ _ hr => hr⟩
+    change Libc.memcmp o [.ptr b1' so1 sub1, .ptr b2' so2 sub2, .int .u64 bn] m os = _
+    simp [Libc.memcmp, hbn0, hlive1, hlive2]
+  · let res := Libc.cmpResult o (Libc.cmpBytes us1 us2)
+    refine ⟨.int .i32 res, .int .i32 res.toInt, h, m, os, ?_, rfl,
+      ⟨res.toInt, rfl, bv32_inRange res, hP⟩, hcF, hh, rfl, rfl, hns', fun _ _ hr => hr⟩
+    change Libc.memcmp o [.ptr b1' so1 sub1, .ptr b2' so2 sub2, .int .u64 bn] m os = _
+    simp [Libc.memcmp, hbn0, hbnNat, hrd1, hrd2, memBytesConcrete_of_bytes, res]
+
+private def leI64U8 (v : Int) : List UInt8 :=
+  (List.range 8).map fun i => UInt8.ofNat ((BitVec.ofInt 64 v).toNat >>> (8 * i)) &&& 0xFF
+
+private theorem leI64_eq_map (v : Int) :
+    Libc.leI64 v = (leI64U8 v).map MemByte.byte := by
+  simp [Libc.leI64, Libc.leBytesNat, leI64U8, List.map_map, Function.comp]
+
+private theorem leI64_eq_encodeVal (v : Int) :
+    encodeVal (.int .i64) (.int .i64 (BitVec.ofInt 64 v)) = some (Libc.leI64 v) := by
+  unfold encodeVal Mem.encodeInt Libc.leI64 Libc.leBytesNat
+  simp only [Core.CTy.unqual, Core.IntKind.bytes, Core.IntKind.bits, ↓reduceDIte, Option.some.injEq]
+  apply List.ext_getElem (by simp)
+  intro i hi1 hi2
+  simp only [List.getElem_map, List.getElem_range]
+  congr 2
+  have h256 : (256 : Nat) = 2 ^ 8 := by decide
+  rw [show (0xFF : Nat) = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod, ← h256]
+
+private theorem toInt_ofInt64_of_range {v : Int} (h0 : 0 ≤ v) (hhi : v ≤ 2 ^ 62) :
+    (BitVec.ofInt 64 v).toInt = v := by
+  rw [BitVec.toInt_ofInt, Int.bmod]; split <;> omega
+
+private theorem compat_assoc_left (a b c : Heaplet)
+    (hab : Heaplet.compat a (Heaplet.op b c)) (hbc : Heaplet.compat b c) :
+    Heaplet.compat a b ∧ Heaplet.compat (Heaplet.op a b) c := by
+  have hc1 : Heaplet.compat (Heaplet.op b c) a := Heaplet.compat_symm _ _ hab
+  have hcb : Heaplet.compat c b := Heaplet.compat_symm _ _ hbc
+  have hc2 : Heaplet.compat (Heaplet.op c b) a := by
+    rwa [Heaplet.op_comm c b hcb]
+  obtain ⟨hba, hc_ba⟩ := Heaplet.compat_assoc c b a hcb hc2
+  have hab' : Heaplet.compat a b := Heaplet.compat_symm _ _ hba
+  have hab_c : Heaplet.compat (Heaplet.op a b) c := by
+    rw [Heaplet.op_comm a b hab']
+    exact Heaplet.compat_symm _ _ hc_ba
+  exact ⟨hab', hab_c⟩
+
+theorem ext_clock_gettime (tags : TypeEnv) : ClockGettimeValid Libc.call tags := by
+  intro clkId bt ot lt ht sz oldBs oldErr hot hlt hht hsz holdLen
+  refine ⟨rfl, fun o g m os coerced h F hmap ⟨blk, hblk, hszEq, hrw, hro⟩ hP hcF hh hns => ?_⟩
+  obtain ⟨v1, t1, rfl, hm1, h1'⟩ := mapM_toAbsVal_cons hmap
+  obtain ⟨v2, t2, rfl, hm2, h2'⟩ := mapM_toAbsVal_cons h1'
+  have hnil := mapM_toAbsVal_nil h2'
+  subst hnil
+  cases v1 <;> simp [toAbsVal] at hm1
+  rename_i k1 bclk; obtain ⟨rfl, hclkEq⟩ := hm1
+  have hclkInt : bclk.toInt = clkId := by simpa [IntKind.signed] using hclkEq
+  cases v2 <;> simp [toAbsVal] at hm2
+  rename_i bt' sot subt; obtain ⟨rfl, rfl, rfl, rfl⟩ := hm2
+  rcases hP with ⟨hErr, hSl, hcES, rfl, hptErr, hslOld⟩
+  have hwrOk : Libc.writableAt m (.ptr bt' sot subt) 16 = true := by
+    simp only [Libc.writableAt, hblk, hrw, Mem.inSubBounds, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨by decide, hot, hlt, hht, by omega⟩
+  have hns' : NoSig (os.sealSig (isSigExt "clock_gettime") os) :=
+    noSig_sealSig hns (by intro hs; cases hs)
+  have holdErrRange : Core.IntKind.i32.inRange oldErr := by
+    rcases hptErr with ⟨_, _, _, _, _, _, _, _, ⟨sv, _, hto⟩, _⟩
+    cases sv with
+    | int k bv =>
+      simp only [toAbsVal, Option.some.injEq, AbsVal.int.injEq] at hto
+      obtain ⟨rfl, rfl⟩ := hto
+      exact bv32_inRange bv
+    | void | bool _ | flt _ | ptr _ _ _ | fnPtr _ _ | null | undef | agg _ =>
+      simp [toAbsVal] at hto
+  by_cases hfail : (o.fail && decide (bclk.toInt != 0)) = true
+  · have hne : clkId ≠ 0 := by
+      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hfail
+      omega
+    have hof : o.fail = true := by simp only [Bool.and_eq_true] at hfail; exact hfail.1
+    have hclkNz : (bclk.toInt != 0) = true := by simp only [Bool.and_eq_true] at hfail; exact hfail.2
+    have ⟨hcSlF, hcErr_SlF⟩ := Heaplet.compat_assoc _ _ _ hcES hcF
+    have hh' : Heaplet.Holds g m (Heaplet.op hErr (Heaplet.op hSl F)) := by
+      rwa [← Heaplet.op_assoc _ _ _ hcES hcF]
+    obtain ⟨hErr', hptErr', hcErr'_, hhErr', hsd', hro'⟩ :=
+      setErrno_ok hptErr hcErr_SlF hh' (Libc.oracleErrno o Libc.errnoEINVAL)
+    have ⟨hcES', hcF'⟩ := compat_assoc_left _ _ _ hcErr'_ hcSlF
+    have hhOut : Heaplet.Holds g (Libc.setErrno m os (Libc.oracleErrno o Libc.errnoEINVAL))
+        (Heaplet.op (Heaplet.op hErr' hSl) F) := by
+      rwa [Heaplet.op_assoc _ _ _ hcES' hcF']
+    refine ⟨.int .i32 (BitVec.ofInt 32 (-1)), .int .i32 (-1), Heaplet.op hErr' hSl,
+      Libc.setErrno m os (Libc.oracleErrno o Libc.errnoEINVAL), os, ?_, rfl,
+      ⟨-1, (BitVec.ofInt 32 (Libc.oracleErrno o Libc.errnoEINVAL)).toInt, rfl, bv32_inRange _,
+        .inl ⟨rfl, hne, hErr', hSl, hcES', rfl, hptErr', hslOld⟩⟩,
+      hcF', hhOut, hsd', rfl, hns', hro'⟩
+    change Libc.clockGettime o [.int .i32 bclk, .ptr bt' sot subt] m os = _
+    simp [Libc.clockGettime, hwrOk, hof, hclkNz, Libc.errI32]
+  · have hfailF : (o.fail && bclk.toInt != 0) = false := by
+      cases h : (o.fail && bclk.toInt != 0) with
+      | false => rfl
+      | true => exact absurd (by simpa using h) hfail
+    let defSec : Int := if o.num > 0 then min o.num (2 ^ 62) else 1700000000
+    let sec0 : Int := max 0 (min (o.nums[0]?.getD defSec) (2 ^ 62))
+    let nsec0 : Int := max 0 (min (o.nums[1]?.getD 0) 999999999)
+    let pPair : Int × Int := match Libc.getExtVals os "__mono_clk" with
+      | [.int .i64 sBv, .int .i64 nBv] => (max 0 (min sBv.toInt (2 ^ 62)), max 0 (min nBv.toInt 999999999))
+      | _ => (0, 0)
+    let isMono : Bool :=
+      Bool.or (Bool.or (Bool.or (bclk.toInt == 1) (bclk.toInt == 4)) (bclk.toInt == 6)) (bclk.toInt == 7)
+    let isLess : Bool := Bool.or (decide (sec0 < pPair.1)) (decide (sec0 = pPair.1) && decide (nsec0 < pPair.2))
+    let res :=
+      if isMono then
+        let (s', n') := if isLess then pPair else (sec0, nsec0)
+        (s', n', Libc.setExtVals os "__mono_clk" [.int .i64 (BitVec.ofInt 64 s'), .int .i64 (BitVec.ofInt 64 n')])
+      else (sec0, nsec0, os)
+    let sec := res.1
+    let nsec := res.2.1
+    let os' := res.2.2
+    have hsec0 : 0 ≤ sec0 ∧ sec0 ≤ 2 ^ 62 := by dsimp only [sec0]; omega
+    have hnsec0 : 0 ≤ nsec0 ∧ nsec0 ≤ 999999999 := by dsimp only [nsec0]; omega
+    have hpBnd : 0 ≤ pPair.1 ∧ pPair.1 ≤ 2 ^ 62 ∧ 0 ≤ pPair.2 ∧ pPair.2 ≤ 999999999 := by
+      dsimp only [pPair]; split <;> omega
+    have hsecBnd : 0 ≤ sec ∧ sec ≤ 2 ^ 62 := by
+      dsimp only [sec, res]; split
+      · split <;> (dsimp only; have := hpBnd; have := hsec0; omega)
+      · exact hsec0
+    have hnsecBnd : 0 ≤ nsec ∧ nsec ≤ 999999999 := by
+      dsimp only [nsec, res]; split
+      · split <;> (dsimp only; have := hpBnd; have := hnsec0; omega)
+      · exact hnsec0
+    have hsecEq : (BitVec.ofInt 64 sec).toInt = sec := toInt_ofInt64_of_range hsecBnd.1 hsecBnd.2
+    have hnsecEq : (BitVec.ofInt 64 nsec).toInt = nsec :=
+      toInt_ofInt64_of_range hnsecBnd.1 (by omega)
+    have hdec1 : decodeVal (.int .i64) ((leI64U8 sec).map MemByte.byte) = some (.int .i64 (BitVec.ofInt 64 sec)) := by
+      rw [← leI64_eq_map]; exact decodeVal_encodeVal (leI64_eq_encodeVal sec) (by intro _ h; cases h)
+    have hdec2 : decodeVal (.int .i64) ((leI64U8 nsec).map MemByte.byte) = some (.int .i64 (BitVec.ofInt 64 nsec)) := by
+      rw [← leI64_eq_map]; exact decodeVal_encodeVal (leI64_eq_encodeVal nsec) (by intro _ h; cases h)
+    have hto1 : toAbsVal (.int .i64 (BitVec.ofInt 64 sec)) = some (.int .i64 sec) := by
+      simp only [toAbsVal, IntKind.signed, ↓reduceIte, Option.some.injEq, AbsVal.int.injEq, true_and]
+      exact hsecEq
+    have hto2 : toAbsVal (.int .i64 (BitVec.ofInt 64 nsec)) = some (.int .i64 nsec) := by
+      simp only [toAbsVal, IntKind.signed, ↓reduceIte, Option.some.injEq, AbsVal.int.injEq, true_and]
+      exact hnsecEq
+    have hlen1 : (leI64U8 sec).length = 8 := by simp [leI64U8]
+    have hlen2 : (leI64U8 nsec).length = 8 := by simp [leI64U8]
+    rcases hslOld with ⟨_, oldRaw, hmOld, rfl⟩
+    have hcES' : Heaplet.compat (Heaplet.ofBytesOnly bt' sot.toInt.toNat oldRaw) hErr :=
+      Heaplet.compat_symm _ _ hcES
+    have hcSwap : Heaplet.compat (Heaplet.op (Heaplet.ofBytesOnly bt' sot.toInt.toNat oldRaw) hErr) F := by
+      rwa [Heaplet.op_comm _ _ hcES']
+    have hhSwap : Heaplet.Holds g m (Heaplet.op (Heaplet.op (Heaplet.ofBytesOnly bt' sot.toInt.toNat oldRaw) hErr) F) := by
+      rwa [Heaplet.op_comm _ _ hcES']
+    have ⟨hcErrF, hcSl_ErrF⟩ := Heaplet.compat_assoc _ _ _ hcES' hcSwap
+    have hhSl : Heaplet.Holds g m (Heaplet.op (Heaplet.ofBytesOnly bt' sot.toInt.toNat oldRaw) (Heaplet.op hErr F)) := by
+      rwa [← Heaplet.op_assoc _ _ _ hcES' hcSwap]
+    have hnewLen : (Libc.leI64 sec ++ Libc.leI64 nsec).length = oldRaw.length := by
+      have h1 : (Libc.leI64 sec).length = 8 := by simp [leI64_eq_map, hlen1]
+      have h2 : (Libc.leI64 nsec).length = 8 := by simp [leI64_eq_map, hlen2]
+      have h3 : oldRaw.length = 16 := hmOld.1.trans holdLen
+      simp [h1, h2, h3]
+    obtain ⟨m', hwr, hcNew_, hhNew_, hsd', hro'⟩ :=
+      Heaplet.writeBytes_ofBytesOnly hblk hrw hro hcSl_ErrF hhSl hnewLen hlt (by
+        have h3 : oldRaw.length = 16 := hmOld.1.trans holdLen; omega) (by omega)
+    have hsotEq : sot = Int64.ofInt sot.toInt.toNat := by
+      rw [Int.toNat_of_nonneg hot]; exact (Int64.ofInt_toInt sot).symm
+    have hwrSot : m.writeBytes bt' sot subt (Libc.leI64 sec ++ Libc.leI64 nsec) = some m' := by
+      rw [hsotEq]; exact hwr
+    have ⟨hcSl'Err, hcOutF'⟩ := compat_assoc_left _ _ _ hcNew_ hcErrF
+    have hcErrSl' : Heaplet.compat hErr (Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec)) :=
+      Heaplet.compat_symm _ _ hcSl'Err
+    have hcOutF : Heaplet.compat (Heaplet.op hErr (Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec))) F := by
+      rwa [Heaplet.op_comm _ _ hcErrSl']
+    have hhOut : Heaplet.Holds g m'
+        (Heaplet.op (Heaplet.op hErr (Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec))) F) := by
+      rw [Heaplet.op_comm _ _ hcErrSl']
+      rwa [Heaplet.op_assoc _ _ _ hcSl'Err hcOutF']
+    have hslNew : c99ByteSlice bt' sot.toInt ((leI64U8 sec).map some ++ (leI64U8 nsec).map some)
+        (Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec)) := by
+      refine ⟨hot, Libc.leI64 sec ++ Libc.leI64 nsec, ?_, rfl⟩
+      rw [leI64_eq_map, leI64_eq_map, ← List.map_append, ← List.map_append]
+      exact ⟨by simp, fun i hi => by
+        have hi' : i < (leI64U8 sec ++ leI64U8 nsec).length := by simpa using hi
+        simp only [List.getElem_map, List.getElem?_map, List.getElem?_eq_getElem hi']; rfl⟩
+    have hnoSig' : NoSig (os.sealSig (isSigExt "clock_gettime") os') :=
+      noSig_sealSig hns (by intro hs; cases hs)
+    have herrnoEq : os'.errnoBlk = os.errnoBlk := by
+      dsimp only [os', res]; split <;> rfl
+    refine ⟨.int .i32 0, .int .i32 0,
+      Heaplet.op hErr (Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec)),
+      m', os', ?_, rfl,
+      ⟨0, oldErr, rfl, holdErrRange, .inr ⟨rfl, sec, nsec, leI64U8 sec, leI64U8 nsec,
+        .int .i64 (BitVec.ofInt 64 sec), .int .i64 (BitVec.ofInt 64 nsec),
+        hsecBnd.1, hsecBnd.2, hnsecBnd.1, hnsecBnd.2, hlen1, hlen2, hdec1, hto1, hdec2, hto2,
+        hErr, Heaplet.ofBytesOnly bt' sot.toInt.toNat (Libc.leI64 sec ++ Libc.leI64 nsec),
+        hcErrSl', rfl, hptErr, hslNew⟩⟩,
+      hcOutF, hhOut, hsd', herrnoEq, hnoSig', hro'⟩
+    change Libc.clockGettime o [.int .i32 bclk, .ptr bt' sot subt] m os = _
+    simp only [Libc.clockGettime, hwrOk, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hfailF]
+    change (match m.writeBytes bt' sot subt (Libc.leI64 sec ++ Libc.leI64 nsec) with
+      | some m' => Libc.okI32 0 m' os' | none => .ub) = .ok (.int .i32 0) m' os'
+    rw [hwrSot]; rfl
 
 end Logic

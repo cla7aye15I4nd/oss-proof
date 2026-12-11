@@ -92,7 +92,8 @@ theorem curlx_mstotv_holds (prog : Program) (ext : ExtFn) :
         have hremHi : Int.tmod ms 1000 ≤ 9223372036854775807 := by
           have := Int.tmod_lt_of_pos ms (b := 1000) (by omega); omega
         wp_run
-        dsimp only; simp only [hne, ↓reduceIte, hmath]
+        dsimp only; simp only [hne, ↓reduceIte, hmath, Int.tdiv_eq_ediv_of_nonneg hnonneg,
+          Int.tmod_eq_emod_of_nonneg hnonneg]
         isplitr; · ipureintro; trivial
         iexists b, off, lo, hi; wp_post
       · have hzero : ms = 0 := by omega

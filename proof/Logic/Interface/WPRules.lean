@@ -31,6 +31,7 @@ inductive AbsVal where
   | ptr (blk : Nat) (off : Int) (lo hi : Nat)
   | fnPtr (sym : SymRef) (sig : CTy)
   | null
+  | agg (bs : List (Option UInt8))
   deriving DecidableEq, Repr, Inhabited
 
 /-- Pure mathematical local variable & address-taken stack-variable environment. -/
@@ -111,6 +112,7 @@ def evalCast (target : CTy) (v : AbsVal) : Option AbsVal :=
       else none
     | .fnPtr r ps va, .fnPtr sym sig =>
       some (.fnPtr sym (if sig.unqual == .fnPtr r ps va then sig else .fnPtr r ps va))
+    | .structTy _, .agg bs | .unionTy _, .agg bs => some (.agg bs)
     | _, _ => none
 
 def evalIntBin (op : BinOp) (v1 v2 : AbsVal) : Option AbsVal := do
@@ -752,6 +754,7 @@ structure CProgramLogic where
     PureEval.evalExpr env val = some v →
     PureEval.evalCast ty v = some v' →
     (∀ bits, v' ≠ .flt .f32 bits) →
+    (∀ bs, v' ≠ .agg bs) →
     !ty.isConst = true →
     0 ≤ off →
     lo ≤ off.toNat →
@@ -828,6 +831,7 @@ structure CProgramLogic where
     PureEval.evalExpr env val = some v →
     PureEval.evalCast ty v = some v' →
     (∀ bits, v' ≠ .flt .f32 bits) →
+    (∀ bs, v' ≠ .agg bs) →
     !ty.isConst = true →
     fieldLayout? prog.tags tag fld = some fl →
     fl.bitOffset? = none →
@@ -857,6 +861,7 @@ structure CProgramLogic where
     PureEval.evalExpr env val = some v →
     PureEval.evalCast ty v = some v' →
     (∀ bits, v' ≠ .flt .f32 bits) →
+    (∀ bs, v' ≠ .agg bs) →
     !ty.isConst = true →
     IProp.entails
       (@IProp.sep Heap sepAlg (GlobalPointsTo prog.tags sym ty oldV?)

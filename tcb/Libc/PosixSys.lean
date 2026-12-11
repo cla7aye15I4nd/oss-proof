@@ -27,12 +27,14 @@ def errnoLocation (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
 private def maxPosixSec : Int := 2 ^ 62
 private def isMonotonicClock (clkId : Int) : Bool := clkId == 1 || clkId == 4 || clkId == 6 || clkId == 7
 
-/-- `int clock_gettime(clockid_t clockid, struct timespec *tp)`. -/
+/-- `int clock_gettime(clockid_t clockid, struct timespec *tp)`.
+Per POSIX.1-2008 / Linux LP64, `CLOCK_REALTIME` (`clockid == 0`) is mandatory and always succeeds
+on a valid writable 16-byte `timespec *`; other clocks may fail with `EINVAL` under `o.fail`. -/
 def clockGettime (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
   | [.int .i32 clkId, .ptr b off sub] =>
     if !writableAt m (.ptr b off sub) 16 then .ub
-    else if o.fail then errI32 (oracleErrno o errnoEINVAL) m os
+    else if o.fail && clkId.toInt != 0 then errI32 (oracleErrno o errnoEINVAL) m os
     else
       let defSec : Int := if o.num > 0 then min o.num maxPosixSec else 1700000000
       let sec0 : Int := max 0 (min (o.nums[0]?.getD defSec) maxPosixSec)
@@ -40,7 +42,8 @@ def clockGettime (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOu
       let (sec, nsec, os') :=
         if isMonotonicClock clkId.toInt then
           let (pSec, pNsec) := match getExtVals os "__mono_clk" with
-            | [.int .i64 sBv, .int .i64 nBv] => (sBv.toInt, nBv.toInt) | _ => (0, 0)
+            | [.int .i64 sBv, .int .i64 nBv] => (max 0 (min sBv.toInt maxPosixSec), max 0 (min nBv.toInt 999999999))
+            | _ => (0, 0)
           let (s', n') := if sec0 < pSec || (sec0 == pSec && nsec0 < pNsec) then (pSec, pNsec) else (sec0, nsec0)
           (s', n', setExtVals os "__mono_clk" [.int .i64 (BitVec.ofInt 64 s'), .int .i64 (BitVec.ofInt 64 n')])
         else (sec0, nsec0, os)

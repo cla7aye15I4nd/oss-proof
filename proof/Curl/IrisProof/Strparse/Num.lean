@@ -36,12 +36,12 @@ attribute [local irreducible] hexAsciiTable
 private theorem hex_nz_of_getD {s : List UInt8} {i : Nat} (hlt : i < s.length) {h1 : (u8ToI8 (s[i]?.getD 0)).toNat - 48 < hexAsciiTable.length} (h2 : (u8ToI8 (s[i]'hlt)).toNat - 48 < hexAsciiTable.length) (h : (hexAsciiTable[(u8ToI8 (s[i]?.getD 0)).toNat - 48]'h1).toNat ≠ 0) : (hexAsciiTable[(u8ToI8 (s[i]'hlt)).toNat - 48]'h2).toNat ≠ 0 := by
   have heq : s[i]?.getD 0 = s[i]'hlt := by simp [List.getElem?_eq_getElem hlt]
   simpa only [heq] using h
-private theorem tdiv_bounds {a b : Int} (ha : 0 ≤ a) (hb : 0 < b) : 0 ≤ a.tdiv b ∧ a.tdiv b ≤ a := by
-  rw [Int.tdiv_eq_ediv_of_nonneg ha]; refine ⟨Int.ediv_nonneg ha (by omega), ?_⟩
+private theorem ediv_bounds {a b : Int} (ha : 0 ≤ a) (hb : 0 < b) : 0 ≤ a / b ∧ a / b ≤ a := by
+  refine ⟨Int.ediv_nonneg ha (by omega), ?_⟩
   have h1 : b * (a / b) ≤ a := by have := Int.mul_ediv_add_emod a b; have := Int.emod_nonneg a (by omega : b ≠ 0); omega
   have h2 : 1 * (a / b) ≤ b * (a / b) := Int.mul_le_mul_of_nonneg_right (by omega) (Int.ediv_nonneg ha (by omega)); omega
-private theorem num_step_le_max {num max base d : Int} (hb : 0 < base) (hmd : 0 ≤ max - d) (hcut : num ≤ (max - d).tdiv base) : num * base + d ≤ max := by
-  rw [Int.tdiv_eq_ediv_of_nonneg hmd] at hcut; have h1 := Int.mul_le_mul_of_nonneg_right hcut (by omega : 0 ≤ base)
+private theorem num_step_le_max {num max base d : Int} (hb : 0 < base) (hcut : num ≤ (max - d) / base) : num * base + d ≤ max := by
+  have h1 := Int.mul_le_mul_of_nonneg_right hcut (by omega : 0 ≤ base)
   have h2 := Int.mul_ediv_add_emod (max - d) base; have h3 := Int.emod_nonneg (max - d) (by omega : base ≠ 0); have h4 := Int.mul_comm ((max - d) / base) base; omega
 theorem cstr_nz_lt {s : List UInt8} {i : Nat} (hnn : s.all (· != 0) = true) (hle : i ≤ s.length) (h : u8ToI8 (s[i]?.getD 0) ≠ 0) : i < s.length := by
   have hnz : s.getD i 0 ≠ 0 := fun hz => h (by rw [← List.getD_eq_getElem?_getD, hz]; exact Logic.Interface.u8ToI8_zero)
@@ -178,13 +178,14 @@ local macro "wp_hex_digit" s:term:max idx:term:max hpk:ident hnn:ident m:ident h
   have _ := hex_nz_of_getD $hlt $hidxE hz))
 
 private theorem str_num_small_loop (c : Frame) (hrty : c.retTy = .int .i32) (K : List ContItem) (sBody : Stmt) (env : Interface.AbsEnv)
-    (F : IProp GF) (R : AbsVal → IProp GF) (bs sz slo shi pos : Nat) (w : Bool) (baseOff max base m : Int) (s : List UInt8)
+    {allowGoto : Prop} (F : IProp GF) (R : AbsVal → IProp GF) (bs sz slo shi pos : Nat) (w : Bool) (baseOff max base m : Int) (s : List UInt8)
     (hltB : max < base) (hposLt0 : pos < s.length) (h0loE : 48 ≤ u8ToI8 (s[pos]'hposLt0)) (h0hiE : u8ToI8 (s[pos]'hposLt0) ≤ m) :
     iprop(⌜sBody = strNumSmallStmt ∧ NumLoopPre prog env bs sz slo shi pos baseOff max base m s⌝ ∗
       (□ iprop((F ∗ lift (c99SharedBlock bs sz w) ∗ lift (c99ByteSlice bs baseOff (s.map some ++ [some 0]))) -∗ R (.int .i32 7))) ∗
       lift (c99SharedBlock bs sz w) ∗ lift (c99ByteSlice bs baseOff (s.map some ++ [some 0]))) ⊢
     wpA prog ext K c sBody [] strNumTys env []
-      (seqPost c strNumTys [] F (withEnvFrame strNumMods env (numLoopExit bs sz slo shi pos w baseOff max s)) (fnPost prog c R)) := by
+      (seqPost prog ext [] c strNumTys [] allowGoto F
+        (withEnvFrame strNumMods env (numLoopExit bs sz slo shi pos w baseOff max s)) (fnPost prog c R)) := by
   have _ := evalHexTable prog.tags; have _ := hexAsciiTable_length
   iintro ⟨⟨%hsBody, %hpre⟩, #Hret7, Hsh, Hbs⟩; subst hsBody
   obtain ⟨hHex, hbm, hmax0, hmaxHi, ⟨hnn, hsl, hpos, hbo, hslo, hshi, hsz, hshi63⟩, heP, heNum, heM, heMax, heBase⟩ := hpre
@@ -211,17 +212,18 @@ private theorem str_num_small_loop (c : Frame) (hrty : c.retTy = .int .i32) (K :
   · iintro ⟨%k, %num, %hinv, Hsh, Hbs⟩; obtain ⟨hpk, hnum0, hnumM, hpV, hnV⟩ := hinv
     wp_run; iexists k, num; isplitr; (ipureintro; exact ⟨hpk, hnum0, hnumM, hpV, hnV⟩); iframe
 private theorem str_num_large_loop (c : Frame) (hrty : c.retTy = .int .i32) (K : List ContItem) (sBody : Stmt) (env : Interface.AbsEnv)
-    (F : IProp GF) (R : AbsVal → IProp GF) (bs sz slo shi pos : Nat) (w : Bool) (baseOff max base m : Int) (s : List UInt8) (hge : ¬max < base) :
+    {allowGoto : Prop} (F : IProp GF) (R : AbsVal → IProp GF) (bs sz slo shi pos : Nat) (w : Bool) (baseOff max base m : Int) (s : List UInt8) (hge : ¬max < base) :
     iprop(⌜sBody = strNumLargeStmt ∧ NumLoopPre prog env bs sz slo shi pos baseOff max base m s⌝ ∗
       (□ iprop((F ∗ lift (c99SharedBlock bs sz w) ∗ lift (c99ByteSlice bs baseOff (s.map some ++ [some 0]))) -∗ R (.int .i32 7))) ∗
       lift (c99SharedBlock bs sz w) ∗ lift (c99ByteSlice bs baseOff (s.map some ++ [some 0]))) ⊢
     wpA prog ext K c sBody [] strNumTys env []
-      (seqPost c strNumTys [] F (withEnvFrame strNumMods env (numLoopExit bs sz slo shi pos w baseOff max s)) (fnPost prog c R)) := by
+      (seqPost prog ext [] c strNumTys [] allowGoto F
+        (withEnvFrame strNumMods env (numLoopExit bs sz slo shi pos w baseOff max s)) (fnPost prog c R)) := by
   have _ := evalHexTable prog.tags; have _ := hexAsciiTable_length
   iintro ⟨⟨%hsBody, %hpre⟩, #Hret7, Hsh, Hbs⟩; subst hsBody
   obtain ⟨hHex, hbm, _, hmaxHi, ⟨hnn, hsl, hpos, hbo, hslo, hshi, hsz, hshi63⟩, heP, heNum, heM, heMax, heBase⟩ := hpre
   have ⟨hbPos, hb16, hmBnd⟩ : 0 < base ∧ base ≤ 16 ∧ 55 ≤ m ∧ m ≤ 102 := by rcases hbm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
-  have hcutBnd := tdiv_bounds (a := max - (base - 1)) (b := base) (by omega) hbPos
+  have hcutBnd := ediv_bounds (a := max - (base - 1)) (b := base) (by omega) hbPos
   wp_straight
   wp_while (numLoopExit bs sz slo shi pos w baseOff max s) (numLoopExit bs sz slo shi pos w baseOff max s) keep [Hsh Hbs]
   · iexists 0, 0; isplitr; (ipureintro; simp [Logic.Interface.absEnv_update_vals, Logic.Interface.absEnv_clearVals_vals, heP, heNum]; omega); iframe
@@ -230,16 +232,16 @@ private theorem str_num_large_loop (c : Frame) (hrty : c.retTy = .int .i32) (K :
     wp_hex_digit s (pos + k) hpk hnn m hlt hkloE hkhiE hidxE
       fail (wp_run; iexists k, num; isplitr; (ipureintro; simp [Logic.Interface.absEnv_update_vals, hpV, hnV]; omega); iframe)
     obtain ⟨hdGeE, hdLtE⟩ := hexTable_mask_lt base m hbm (s[pos + k]'hlt) hkloE hkhiE hidxE
-    wp_straight; by_cases hcut : num ≤ (max - (base - 1)).tdiv base
+    wp_straight; by_cases hcut : num ≤ (max - (base - 1)) / base
     · have hleMax : num * base + ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16 ≤ max := by
-        have := num_step_le_max hbPos (by omega) hcut; omega
+        have := num_step_le_max hbPos hcut; omega
       have hmul0 : 0 ≤ num * base := Int.mul_nonneg hnum0 (by omega); have _ : num * base ≤ max := by omega
       wp_straight; wp_next IH; iexists (k + 1), (num * base + ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16)
       isplitr; (ipureintro; simp [Logic.Interface.absEnv_update_vals]; exact ⟨by omega, by omega, hleMax, by omega⟩); iframe
-    · have hdCutBnd := tdiv_bounds (a := max - ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16) (b := base) (by omega) hbPos
-      wp_straight; by_cases hov : num > (max - ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16).tdiv base
+    · have hdCutBnd := ediv_bounds (a := max - ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16) (b := base) (by omega) hbPos
+      wp_straight; by_cases hov : num > (max - ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16) / base
       · wp_run; iapply Hret7; iframe
-      · have hleMax : num * base + ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16 ≤ max := num_step_le_max hbPos (by omega) (by omega)
+      · have hleMax : num * base + ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16 ≤ max := num_step_le_max hbPos (by omega)
         have hmul0 : 0 ≤ num * base := Int.mul_nonneg hnum0 (by omega); have _ : num * base ≤ max := by omega
         wp_straight; wp_next IH; iexists (k + 1), (num * base + ((hexAsciiTable[(u8ToI8 (s[pos + k]'hlt)).toNat - 48]'hidxE).toNat : Int) % 16)
         isplitr; (ipureintro; simp [Logic.Interface.absEnv_update_vals, Logic.Interface.absEnv_restoreScope_vals]; exact ⟨by omega, by omega, hleMax, by omega⟩); iframe

@@ -95,6 +95,13 @@ theorem Curl_raw_tolower_holds (prog : Program) (ext : ExtFn)
   have _ : c.toNat < tolowerTable.length := by simp [tolowerTable]; exact c.toBitVec.isLt
   wp_run; iexists c; ipureintro; exact ⟨rfl, by simp [tolowerTable, UInt8.ofNat_toNat]⟩
 
+private theorem cstr_slice_set_step_set (f : UInt8 → UInt8) (dstBs : List (Option UInt8)) (s : List UInt8)
+    {k : Nat} (hk : k ≤ s.length) (hkl : k < dstBs.length) :
+    (((s ++ [0]).take k).map (fun c => some (f c)) ++ dstBs.drop k).set k (some (f (s.getD k 0))) =
+      ((s ++ [0]).take (k + 1)).map (fun c => some (f c)) ++ dstBs.drop (k + 1) := by
+  rw [Logic.list_set_eq_take_drop (by simp; omega)]
+  exact Logic.Interface.cstr_slice_set_step f dstBs s hk hkl
+
 local macro "wp_strntocase " f:ident fnExpr:term:max hRaw:ident
     bDst:ident bSrc:ident szDst:ident szSrc:ident offDst:ident offSrc:ident wSrc:ident
     dstBs:ident s:ident n:ident : tactic => `(tactic| (
@@ -130,7 +137,7 @@ local macro "wp_strntocase " f:ident fnExpr:term:max hRaw:ident
       · iintro %rv ⟨%c', %hc'⟩; obtain ⟨hcEq, hrv⟩ := hc'; subst hrv; have := u8ToI8_inj.mp hcEq; subst this
         wp_bind; iintro Hfuel; wp_straight
         simp only [Logic.Interface.u8_ofNat_bv8_u8ToI8, show ($s)[k]?.getD 0 = ($s).getD k 0 from rfl,
-          Logic.Interface.cstr_slice_set_step $f $dstBs $s hks hkd]
+          cstr_slice_set_step_set $f $dstBs $s hks hkd]
         by_cases hcz : ($s).getD k 0 = 0
         · have hkeq : k = ($s).length := (Logic.Interface.cstr_getD_eq_zero_iff hNoNul hks).mp hcz
           have hweq : min $n (($s).length + 1) = k + 1 := by omega

@@ -244,6 +244,35 @@ theorem stInterp_noSig {prog : Program} (σ : CState prog) :
   · ipureintro; exact h.2.2.2.1
   · iexists H, D, hRo; iframe; ipureintro; exact h
 
+/-- Every `const` global table `g ∈ prog.globals` with pure `MemByte` initializer `mbs` is
+permanently live and readable in every state satisfying `stInterp`. -/
+theorem stInterp_roMemGlobal {prog : Program} {g : GlobalDef} {mbs : List MemByte}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hmbs : evalPureConstMemBytes prog.tags g = some mbs) (σ : CState prog) :
+    stInterp (GF := GF) σ ⊢
+      iprop(⌜∃ (b : BlockId) (gty : CTy) (blk : Block),
+        σ.g[g.sym]? = some (b, gty) ∧ σ.m.blocks b = some blk ∧
+        blk.size = max 1 (sizeofTy prog.tags g.ty) ∧ blk.perm = .ro ∧
+        blk.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧
+        mbs.length ≤ blk.size ∧
+        ∀ i (hi : i < mbs.length), blk.bytes i = mbs[i]'hi⌝) := by
+  unfold stInterp
+  iintro ⟨%H, %D, %hRo, -, -, %hσ⟩
+  ipureintro
+  rcases hσ with ⟨hcH, hholds, hRoHeld, _, _, _, _⟩
+  obtain ⟨b, bm, hga, hbm, hsz, hperm, hbase, hlen, hrob⟩ := hRoHeld g hg hgc hgtc mbs hmbs
+  have hholds' : Heaplet.Holds σ.g σ.m (Heaplet.op hRo H) := by
+    rwa [Heaplet.op_comm hRo H (Heaplet.compat_symm _ _ hcH)]
+  obtain ⟨gty, hgl⟩ := hholds'.2.2.2.2.2.1 g.sym b (by simp [Heaplet.op, Heaplet.optOp, hga])
+  obtain ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ :=
+    hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, hbm])
+  refine ⟨b, gty, blk, hgl, hblk, hbSz.trans hsz, hbPerm.trans hperm, by rwa [hbBase],
+    by omega, fun i hi => ?_⟩
+  obtain ⟨blk2, hblk2, _, hby⟩ :=
+    hholds'.2.2.2.2.2.2.1 b i (mbs[i]'hi) (by simp [Heaplet.op, Heaplet.optOp, hrob i hi])
+  rw [hblk] at hblk2; cases hblk2
+  exact hby
+
 /-- Every `const` array global `g ∈ prog.globals` with pure byte initializer `ubs` is permanently
 live and readable in every state satisfying `stInterp`. -/
 theorem stInterp_roGlobal {prog : Program} {g : GlobalDef} {ubs : List UInt8}
@@ -255,23 +284,13 @@ theorem stInterp_roGlobal {prog : Program} {g : GlobalDef} {ubs : List UInt8}
         blk.size = max 1 (sizeofTy prog.tags g.ty) ∧ blk.perm = .ro ∧
         blk.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧
         ubs.length ≤ blk.size ∧
-        ∀ i (hi : i < ubs.length), blk.bytes i = .byte (ubs[i]'hi)⌝) := by
-  unfold stInterp
-  iintro ⟨%H, %D, %hRo, -, -, %hσ⟩
-  ipureintro
-  rcases hσ with ⟨hcH, hholds, hRoHeld, _, _, _, _⟩
-  obtain ⟨b, bm, hga, hbm, hsz, hperm, hbase, hlen, hrob⟩ := hRoHeld g hg hgc hgtc ubs hubs
-  have hholds' : Heaplet.Holds σ.g σ.m (Heaplet.op hRo H) := by
-    rwa [Heaplet.op_comm hRo H (Heaplet.compat_symm _ _ hcH)]
-  obtain ⟨gty, hgl⟩ := hholds'.2.2.2.2.2.1 g.sym b (by simp [Heaplet.op, Heaplet.optOp, hga])
-  obtain ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ :=
-    hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, hbm])
-  refine ⟨b, gty, blk, hgl, hblk, hbSz.trans hsz, hbPerm.trans hperm, by rwa [hbBase],
-    by omega, fun i hi => ?_⟩
-  obtain ⟨blk2, hblk2, _, hby⟩ :=
-    hholds'.2.2.2.2.2.2.1 b i (.byte (ubs[i]'hi)) (by simp [Heaplet.op, Heaplet.optOp, hrob i hi])
-  rw [hblk] at hblk2; cases hblk2
-  exact hby
+        ∀ i (hi : i < ubs.length), blk.bytes i = .byte (ubs[i]'hi)⌝) :=
+  (stInterp_roMemGlobal hg hgc hgtc (evalPureConstBytes_to_memBytes hubs) σ).trans <| by
+    iintro %h; ipureintro
+    rcases h with ⟨b, gty, blk, hgl, hblk, hsz, hperm, hbase, hlen, hbytes⟩
+    refine ⟨b, gty, blk, hgl, hblk, hsz, hperm, hbase, by simpa using hlen, fun i hi => ?_⟩
+    have h1 := hbytes i (by simpa using hi)
+    simpa [List.getElem_map] using h1
 
 /-- Mint ownership of a read-only string literal `bs ∈ Core.collectProgStrs prog` directly from
 the state interpretation (via `StaticInitOk` and `Heaplet.holds_add_roStr`). -/
@@ -293,6 +312,121 @@ theorem stInterp_alloc_roStr {prog : Program} (bs : List UInt8)
   iframe; ipureintro
   refine ⟨hc2, ?_, hRoHeld, hns, hsd, hstat, herrno⟩
   rwa [Heaplet.op_assoc _ _ _ hc1 hc2]
+
+/-- Duplicable fragment witnessing a read-only global's address `sym ↦ b` and read-only metadata
+`bm` (`bm.perm = .ro`). Compatible with any valid state heaplet `H` whose `σ` satisfies `Holds`. -/
+def ofRoGlobalMeta (sym : SymRef) (b : BlockId) (bm : BlockMeta) : Heaplet :=
+  { Heaplet.empty with
+    globAddrs := fun s => if s = sym then some b else none
+    blkMeta := fun bid => if bid == b then some bm else none }
+
+private theorem holds_add_roGlobalMeta {g : GlobalAddrEnv} {m : Mem} {H : Heaplet}
+    {sym : SymRef} {b : BlockId} {gty : CTy} {blk : Block} {bm : BlockMeta}
+    (hh : Heaplet.Holds g m H) (hgl : g[sym]? = some (b, gty)) (hblk : m.blocks b = some blk)
+    (hsz : blk.size = bm.size) (hal : blk.align = bm.align) (hperm : blk.perm = .ro)
+    (hbmPerm : bm.perm = .ro) (hbase : blk.baseAddr = bm.baseAddr) (hro : blk.roRanges = bm.roRanges) :
+    Heaplet.compat (ofRoGlobalMeta sym b bm) H ∧
+    Heaplet.Holds g m (Heaplet.op (ofRoGlobalMeta sym b bm) H) := by
+  have hc : Heaplet.compat (ofRoGlobalMeta sym b bm) H := by
+    refine ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun bid => ?_, fun s => ?_,
+      fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
+      ⟨fun bid => ⟨.inl rfl, .inl rfl, ?_, .inl rfl, .inl rfl, .inl rfl, .inl rfl⟩,
+       fun _ => ⟨.inl rfl, .inl rfl⟩, fun _ => .inl rfl⟩⟩
+    · by_cases h : bid = b
+      · subst h
+        cases hH : H.blkMeta bid with
+        | none => exact .inr (.inl rfl)
+        | some bm' =>
+          obtain ⟨blk', hblk', h1, h2, h3, h4, h5⟩ := hh.2.2.2.2.1 bid bm' hH
+          rw [hblk] at hblk'; cases hblk'
+          have hbmEq : bm = bm' := by
+            cases bm; cases bm'; simp only [BlockMeta.mk.injEq]
+            exact ⟨hsz.symm.trans h1, hal.symm.trans h2, hbmPerm.trans (hperm.symm.trans h3),
+              hbase.symm.trans h4, hro.symm.trans h5⟩
+          exact .inr (.inr (by simp [ofRoGlobalMeta, hbmEq]))
+      · exact .inl (by simp [ofRoGlobalMeta, h])
+    · by_cases h : s = sym
+      · subst h
+        cases hH : H.globAddrs s with
+        | none => exact .inr (.inl rfl)
+        | some b' =>
+          obtain ⟨_, hgl'⟩ := hh.2.2.2.2.2.1 s b' hH
+          rw [hgl] at hgl'; cases hgl'
+          exact .inr (.inr (by simp [ofRoGlobalMeta]))
+      · exact .inl (by simp [ofRoGlobalMeta, h])
+    · by_cases h : bid = b
+      · subst h; right
+        cases hA : H.allocBlk bid with
+        | none => rfl
+        | some p =>
+          exfalso
+          obtain ⟨hprw, blk', hblk', _, _, _, hp', _, _⟩ := hh.2.2.2.2.2.2.2.1 bid p.1 p.2 hA
+          rw [hblk] at hblk'; cases hblk'
+          rw [hperm] at hp'; rw [hprw] at hp'; cases hp'
+      · exact .inl (by simp [ofRoGlobalMeta, h])
+  refine ⟨hc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [Heaplet.op, ofRoGlobalMeta, Heaplet.empty] using hh.1
+  · intro bid off byte hb; exact hh.2.1 bid off byte (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using hb)
+  · intro bid dom ht; exact hh.2.2.1 bid dom (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using ht)
+  · intro bid bs hr; exact hh.2.2.2.1 bid bs (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using hr)
+  · intro bid bm' hm
+    by_cases h : bid = b
+    · subst h
+      simp only [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, beq_self_eq_true, ↓reduceIte,
+        Option.some.injEq] at hm
+      subst hm; exact ⟨blk, hblk, hsz, hal, hperm.trans hbmPerm.symm, hbase, hro⟩
+    · exact hh.2.2.2.2.1 bid bm' (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, h] using hm)
+  · intro s b' hg
+    by_cases h : s = sym
+    · subst h
+      simp only [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, ↓reduceIte, Option.some.injEq] at hg
+      subst hg; exact ⟨gty, hgl⟩
+    · exact hh.2.2.2.2.2.1 s b' (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, h] using hg)
+  · intro bid off byte hrb; exact hh.2.2.2.2.2.2.1 bid off byte (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using hrb)
+  · intro bid dom bm' ha; exact hh.2.2.2.2.2.2.2.1 bid dom bm' (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using ha)
+  · intro bid bm' hi; exact hh.2.2.2.2.2.2.2.2 bid bm' (by simpa [Heaplet.op, Heaplet.optOp, ofRoGlobalMeta, Heaplet.empty] using hi)
+
+/-- Mint ownership of a read-only `const` global's address & metadata fragment `ofRoGlobalMeta`
+directly from the state interpretation (via `RoGlobalsHeld`, general `MemByte` initializer). -/
+theorem stInterp_alloc_roMemGlobal {prog : Program} {g : GlobalDef} {mbs : List MemByte}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hmbs : evalPureConstMemBytes prog.tags g = some mbs) (σ : CState prog) :
+    stInterp (GF := GF) σ ⊢
+      iprop(|==> ∃ (b : BlockId) (bm : BlockMeta),
+        ⌜bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro⌝ ∗
+        ownFrag (ofRoGlobalMeta g.sym b bm) ∗ stInterp σ) := by
+  unfold stInterp ownAuth ownFrag
+  iintro ⟨%H, %D, %hRo, Ha, Hd, %hσ⟩
+  rcases hσ with ⟨hcH, hholds, hRoHeld, hns, hsd, hstat, herrno⟩
+  obtain ⟨b, bm, hga, hbm, hsz, hperm, _, _, _⟩ := hRoHeld g hg hgc hgtc mbs hmbs
+  have hholds' : Heaplet.Holds σ.g σ.m (Heaplet.op hRo H) := by
+    rwa [Heaplet.op_comm hRo H (Heaplet.compat_symm _ _ hcH)]
+  obtain ⟨gty, hgl⟩ := hholds'.2.2.2.2.2.1 g.sym b (by simp [Heaplet.op, Heaplet.optOp, hga])
+  obtain ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase, hbRo⟩ :=
+    hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, hbm])
+  obtain ⟨hcAll, hholdsNew⟩ := holds_add_roGlobalMeta hholds hgl hblk hbSz hbAl
+    (hbPerm.trans hperm) hperm hbBase hbRo
+  obtain ⟨hc1, hc2⟩ := PcmR.compat_assoc_rev (H := Heaplet) hcH hcAll
+  imod at_alloc _ H (ofRoGlobalMeta g.sym b bm) hc1 $$ Ha with ⟨Ha, Hf⟩
+  imodintro
+  iexists b, bm
+  isplitr; · (ipureintro; exact ⟨hsz, hperm⟩)
+  isplitl [Hf]; · iexact Hf
+  iexists (Heaplet.op (ofRoGlobalMeta g.sym b bm) H), D, hRo
+  iframe; ipureintro
+  refine ⟨hc2, ?_, hRoHeld, hns, hsd, hstat, herrno⟩
+  rwa [Heaplet.op_assoc _ _ _ hc1 hc2]
+
+/-- Mint ownership of a read-only `const` global's address & metadata fragment `ofRoGlobalMeta`
+directly from the state interpretation (via `RoGlobalsHeld`). -/
+theorem stInterp_alloc_roGlobal {prog : Program} {g : GlobalDef} {ubs : List UInt8}
+    (hg : g ∈ prog.globals) (hgc : g.isConst = true) (hgtc : g.ty.isConst = false)
+    (hubs : evalPureConstBytes prog.tags g = some ubs) (σ : CState prog) :
+    stInterp (GF := GF) σ ⊢
+      iprop(|==> ∃ (b : BlockId) (bm : BlockMeta),
+        ⌜bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro⌝ ∗
+        ownFrag (ofRoGlobalMeta g.sym b bm) ∗ stInterp σ) :=
+  stInterp_alloc_roMemGlobal hg hgc hgtc (evalPureConstBytes_to_memBytes hubs) σ
 
 /-! ## Fragments -/
 

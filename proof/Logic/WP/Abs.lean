@@ -87,6 +87,27 @@ theorem stepStmt_store_ok {addr val : Expr} {ty : CTy} {b : BlockId} {so : Int64
       .running .skip (fr :: rest) g m' os := by
   simp [stepStmt, hev, hval, hcast, hwr]
 
+theorem stepStmt_loadBitfield_ok {dst : String} {base : Expr} {tag fld : String}
+    {b : BlockId} {so : Int64} {sub : SubObj} {fl : FieldLayout} {sv : Val} {loc' : LocalEnv}
+    (hev : Eval.evalExpr prog fr.locals fr.addrLocals g m base = some (.ptr b so sub))
+    (hfl : fieldLayout? prog.tags tag fld = some fl)
+    (hrd : m.readBitfield b so sub fl = some sv)
+    (hset : Eval.setLocalTyped fr.localTys fr.locals dst sv = some loc') :
+    stepStmt prog ext o (.loadBitfield dst base tag fld) fr rest g m os =
+      .running .skip ({ fr with locals := loc' } :: rest) g m os := by
+  simp [stepStmt, hev, hfl, hrd, hset]
+
+theorem stepStmt_storeBitfield_ok {base val : Expr} {tag fld : String}
+    {b : BlockId} {so : Int64} {sub : SubObj} {fl : FieldLayout} {sv sv' : Val} {m' : Mem}
+    (hev : Eval.evalExpr prog fr.locals fr.addrLocals g m base = some (.ptr b so sub))
+    (hfl : fieldLayout? prog.tags tag fld = some fl)
+    (hval : Eval.evalExpr prog fr.locals fr.addrLocals g m val = some sv)
+    (hcast : Eval.evalCast fl.ty sv = some sv')
+    (hwr : m.writeBitfield b so sub fl sv' = some m') :
+    stepStmt prog ext o (.storeBitfield base tag fld val) fr rest g m os =
+      .running .skip (fr :: rest) g m' os := by
+  simp [stepStmt, hev, hfl, hval, hcast, hwr]
+
 /-- A value that abstracts to a pointer is that pointer. -/
 theorem toAbsVal_ptr {sv : Val} {b : Nat} {off : Int} {lo hi : Nat}
     (h : toAbsVal sv = some (.ptr b off lo hi)) :
@@ -239,6 +260,33 @@ theorem wpA_continue_loop {cond : Expr} {b : Stmt} :
     iprop(▷ wpA prog ext K c (.whileLoop cond b) k tysL env blks Q)
     ⊢ wpA prog ext K c .continueStmt (.loop cond b :: k) tysL env blks Q :=
   wpA_mono_later fun _ => wpC_continue_loop
+
+theorem wpA_goto_stmt {lbl : String} {s : Stmt} :
+    wpA prog ext K c (.gotoStmt lbl) k tysL env blks Q
+    ⊢ wpA prog ext K c (.gotoStmt lbl) (.stmt s :: k) tysL env blks Q :=
+  wpA_mono fun _ => wpC_goto_stmt
+
+theorem wpA_goto_loop {lbl : String} {cond : Expr} {b : Stmt} :
+    wpA prog ext K c (.gotoStmt lbl) k tysL env blks Q
+    ⊢ wpA prog ext K c (.gotoStmt lbl) (.loop cond b :: k) tysL env blks Q :=
+  wpA_mono fun _ => wpC_goto_loop
+
+theorem wpA_goto_switch {lbl : String} :
+    wpA prog ext K c (.gotoStmt lbl) k tysL env blks Q
+    ⊢ wpA prog ext K c (.gotoStmt lbl) (.switchBreak :: k) tysL env blks Q :=
+  wpA_mono fun _ => wpC_goto_switch
+
+/-- Resolve `goto lbl` at function top level (`K = []`, `k = []`) via pure label search. -/
+theorem wpA_goto_fn {lbl : String} {fn : FnDef} {target : Stmt} {k' : List ContItem}
+    (hfn : prog.findFn? c.fnSym = some fn)
+    (hfl : findLabelPure lbl fn.body [] = some (target, k')) :
+    iprop(▷ wpA prog ext [] c target k' tysL env blks Q)
+    ⊢ wpA prog ext [] c (.gotoStmt lbl) [] tysL env blks Q := by
+  unfold wpA
+  iintro H %loc %addr %tys %sblks %hl
+  iapply wpC_goto_fn (fr := mkFrame c loc addr tys sblks) hfn hfl
+  iintro !>
+  iapply H $$ %loc %addr %tys %sblks %hl
 
 /-- **Löb induction at a program point**, with an invariant on the abstract environment. -/
 theorem wpA_loeb {s : Stmt} (I : AbsEnv → IProp GF) :
@@ -511,7 +559,8 @@ theorem wpA_load {dst : String} {addr : Expr} {ty : CTy} {b : Nat} {off : Int}
 /-- Typed store through a pointer. -/
 theorem wpA_store {addr val : Expr} {ty : CTy} {b : Nat} {off : Int}
     {old? : Option AbsVal} {v v' : AbsVal}
-    (hcast : Interface.PureEval.evalCast ty v = some v') (hnf : ∀ bits, v' ≠ .flt .f32 bits)
+    (hcast : Interface.PureEval.evalCast ty v = some v')
+    (hnf : ∀ bits, v' ≠ .flt .f32 bits) (hna : ∀ bs, v' ≠ .agg bs)
     (hnc : !ty.isConst = true) :
     iprop((Reads (AddrA prog env addr b off (sizeofTy prog.tags ty.unqual)) ∧
         evalA prog env val v) ∧
@@ -527,7 +576,7 @@ theorem wpA_store {addr val : Expr} {ty : CTy} {b : Nat} {off : Int}
   rcases hPT with ⟨hoff, hszPos, bm, oldBs, hlenOld, hhiBm, halMod, hpermRw, _, rfl⟩
   obtain ⟨hcF, hholds, hns, hstat, herrno⟩ := hop
   obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoV hcast
-  obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoV hcastSv
+  obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoSv' hna hcastSv
   have hposOld : 0 < oldBs.length := by omega
   have hlenNew : newBs.length = oldBs.length :=
     (encodeVal_length prog.tags henc).trans hlenOld.symm

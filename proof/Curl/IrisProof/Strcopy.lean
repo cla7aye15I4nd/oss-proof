@@ -49,17 +49,17 @@ def strcopySpec (bd bs dsz ssz : Nat) (doff soff : Int)
 
 private theorem strcopy_slice_lt {dstOld srcBs : List (Option UInt8)}
     (hlt : srcBs.length < dstOld.length) :
-    (srcBs ++ dstOld.drop srcBs.length).take srcBs.length ++ [some 0] ++
-        (srcBs ++ dstOld.drop srcBs.length).drop (srcBs.length + 1) =
+    (srcBs ++ dstOld.drop srcBs.length).set srcBs.length (some 0) =
       strcopyResult dstOld srcBs := by
+  rw [Logic.list_set_eq_take_drop (by simp; omega)]
   simp only [strcopyResult, hlt, ↓reduceIte, List.take_left, List.drop_append]
   have h1 : srcBs.length + 1 - srcBs.length = 1 := by omega
   simp [h1, List.drop_drop]
 
 private theorem strcopy_slice_trunc {dstOld srcBs : List (Option UInt8)}
     (hge : ¬ srcBs.length < dstOld.length) (hpos : 0 < dstOld.length) :
-    dstOld.take 0 ++ [some 0] ++ dstOld.drop 1 = strcopyResult dstOld srcBs := by
-  simp [strcopyResult, hge, hpos]
+    dstOld.set 0 (some 0) = strcopyResult dstOld srcBs := by
+  rw [Logic.list_set_eq_take_drop hpos]; simp [strcopyResult, hge, hpos]
 
 /-- `lib/curlx/strcopy.c:curlx_strcopy`. -/
 theorem curlx_strcopy_holds (prog : Program) (ext : ExtFn)

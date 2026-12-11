@@ -229,6 +229,18 @@ theorem stackFuel_split (a b : Nat) :
   · rintro x ⟨h1, h2, _, rfl, rfl, rfl⟩
     exact (Heaplet.stackFuel_split_eq a b).symm
 
+/-- Split off one unit of stack fuel from `stackFuel m` when `n + 1 = m`. -/
+theorem stackFuel_split_one {n m : Nat} (h : n + 1 = m) :
+    stackFuel (GF := GF) m ⊣⊢ iprop(stackFuel 1 ∗ stackFuel n) := by
+  rw [← h, Nat.add_comm]; exact stackFuel_split 1 n
+
+/-- Split off `n ≤ m` frames of stack fuel. -/
+theorem stackFuel_le_split {m n : Nat} (h : n ≤ m) :
+    stackFuel (GF := GF) m ⊣⊢ iprop(stackFuel n ∗ stackFuel (m - n)) := by
+  have hm : m = n + (m - n) := by omega
+  conv => lhs; rw [hm]
+  exact stackFuel_split n (m - n)
+
 /-- The stack blocks `S` are owned in full, so that they may be freed. Nothing is asked for an
 empty list. -/
 def stackRes (S : List Nat) : IProp GF := iprop(⌜S = []⌝ ∨ lift (stackOwned S))
@@ -391,6 +403,28 @@ theorem fnHolds_rec {fn : FnDef} {S : FnSpec GF} :
   iintro #H
   iloeb as IH
   iapply H $$ IH
+
+/-- Frame and consequence rule for `fnHolds`: adapts a verified function spec to a stronger
+precondition / weaker postcondition while framing `F` across the call. -/
+theorem fnHolds_frame_conseq {fn : FnDef} {S1 S2 : FnSpec GF} {F : IProp GF}
+    (h1 : ⊢ fnHolds (GF := GF) prog ext fn S1)
+    (hpre : ∀ args, S2.pre args ⊢ iprop(S1.pre args ∗ F))
+    (hpost : ∀ args rv, iprop(S1.post args rv ∗ F) ⊢ S2.post args rv) :
+    ⊢ fnHolds (GF := GF) prog ext fn S2 := by
+  unfold fnHolds at h1 ⊢
+  iintro !> %args %c %newBlks %hc Hpre Hstk
+  icases hpre args $$ Hpre with ⟨Hp1, HF⟩
+  ihave Hwp := h1 $$ %args %c %newBlks %hc Hp1 Hstk
+  unfold wpA; iintro %loc %addr %tys %sblks %hl
+  iapply wpC_wand; isplitr [HF]
+  · iapply Hwp $$ %loc %addr %tys %sblks %hl
+  · iintro %t %fr Hfn; unfold fnPost
+    icases Hfn with ⟨%av, %S, %hS, Hrd⟩
+    iexists av, S; isplitr; · (ipureintro; exact hS)
+    isplit
+    · icases Hrd with ⟨Hr, -⟩; iexact Hr
+    · icases Hrd with ⟨-, Hsr, Hr1⟩; isplitl [Hsr]; · iexact Hsr
+      iapply hpost args av; iframe
 
 /-! ## Returning -/
 

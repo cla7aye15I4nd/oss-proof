@@ -107,11 +107,9 @@ def strzeroSpec (bd dsz : Nat) (doff : Int) (str : List UInt8) (M : Heaplet → 
     | _ => iprop(False)
 
 private theorem memdup0_slice_pos (srcBs : List (Option UInt8)) :
-    (srcBs ++ (List.replicate (srcBs.length + 1) (none : Option UInt8)).drop srcBs.length).take srcBs.length ++
-      [some 0] ++
-      (srcBs ++ (List.replicate (srcBs.length + 1) (none : Option UInt8)).drop srcBs.length).drop (srcBs.length + 1) =
+    (srcBs ++ (List.replicate (srcBs.length + 1) (none : Option UInt8)).drop srcBs.length).set srcBs.length (some 0) =
     srcBs ++ [some 0] := by
-  simp [List.drop_replicate, List.drop_append]
+  rw [Logic.list_set_eq_take_drop (by simp)]; simp [List.drop_replicate, List.drop_append]
 
 /-- `musl/src/string/explicit_bzero.c:explicit_bzero`. -/
 theorem explicit_bzero_holds (prog : Program) (ext : ExtFn)
@@ -184,8 +182,7 @@ theorem curlx_memdup0_holds (prog : Program) (ext : ExtFn)
         isplitr; · (ipureintro; rfl)
         isplitl [Hown]; · iexact Hown
         rw [show ([] : List (Option UInt8)) ++ [some 0] =
-          List.take 0 (List.replicate (([]: List (Option UInt8)).length + 1) none) ++ [some 0] ++
-          List.drop (0 + 1) (List.replicate (([]: List (Option UInt8)).length + 1) none) from rfl]
+          (List.replicate (([]: List (Option UInt8)).length + 1) none).set 0 (some 0) from rfl]
         iexact Hdst
       · wp_post
     · wp_straight

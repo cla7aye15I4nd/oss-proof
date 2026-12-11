@@ -24,7 +24,8 @@ def toAbsVal : Semantics.Val → Option AbsVal
   | .ptr b off sub => some (.ptr b off.toInt sub.lo sub.hi)
   | .fnPtr sym sig => some (.fnPtr sym sig)
   | .null => some .null
-  | .undef | .agg _ => none
+  | .agg raw => some (.agg (raw.map fun | .byte u => some u | _ => none))
+  | .undef => none
 
 /-- Abstract local environment agrees with concrete `Semantics.LocalEnv` (and `LocalAddrEnv`). -/
 def EnvAgree (absEnv : AbsEnv) (locals : LocalEnv) : Prop :=
@@ -153,8 +154,8 @@ theorem asInt_sound {sv : Val} {av : AbsVal} {k : IntKind} {iv : Int}
   | int k' bv =>
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval
     simpa [PureEval.asInt?, Eval.valAsInt?] using ha
-  | undef | agg _ => cases hval
-  | void | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
+  | undef => cases hval
+  | void | flt _ | ptr _ _ _ | null | fnPtr _ _ | agg _ =>
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases ha
 
 private theorem bv_toInt_eq_zero_iff {w : Nat} (bv : BitVec w) :
@@ -203,8 +204,8 @@ theorem isTruthy_sound {sv : Val} {av : AbsVal} {b : Bool}
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval; exact ht
   | null =>
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval; exact ht
-  | undef | agg _ => cases hval
-  | void | flt _ =>
+  | undef => cases hval
+  | void | flt _ | agg _ =>
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases ht
 
 private theorem bv_toInt_eq_one {k : IntKind} (bv : BitVec k.bits) (h : bv.toInt = 1) : bv.toNat = 1 := by
@@ -239,8 +240,8 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
         simp only [toAbsVal, Option.some.injEq] at hval; subst hval
         simp only [Option.some.injEq] at hc; subst hc
         exact ⟨_, rfl, by simp [toAbsVal]⟩
-      | undef | agg _ => cases hval
-      | void | flt _ | ptr _ _ _ | fnPtr _ _ =>
+      | undef => cases hval
+      | void | flt _ | ptr _ _ _ | fnPtr _ _ | agg _ =>
         simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
     | none =>
       simp only [hik] at hc ⊢
@@ -260,8 +261,8 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
             have heq : f.kind = fk := (eq_of_beq hfk).symm
             exact ⟨.flt f, by simp [heq], rfl⟩
           · cases hc
-        | undef | agg _ => cases hval
-        | void | bool _ | int _ _ | ptr _ _ _ | null | fnPtr _ _ =>
+        | undef => cases hval
+        | void | bool _ | int _ _ | ptr _ _ _ | null | fnPtr _ _ | agg _ =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · cases sv with
         | null =>
@@ -282,14 +283,14 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
               | true => simp [hs] at h0'; exact (bv_toInt_eq_zero_iff bv).mp h0'
             exact ⟨.null, by simp [hz], rfl⟩
           · simp only [h0] at hc; cases hc
-        | undef | agg _ => cases hval
+        | undef => cases hval
         | fnPtr sym sig =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval
           dsimp only at hc ⊢
           split at hc
           · rename_i hv; cases hc; exact ⟨.fnPtr sym sig, by simp [hv], rfl⟩
           · cases hc
-        | void | bool _ | flt _ =>
+        | void | bool _ | flt _ | agg _ =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · rename_i r ps va
         cases sv with
@@ -342,12 +343,24 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
                     by simp [hne0, hne1, hneg], rfl⟩
                 · simp only [hm1, Bool.false_eq_true, ↓reduceIte] at hc; cases hc
             · simp only [hsig, Bool.false_eq_true, ↓reduceIte] at hc; cases hc
-        | undef | agg _ => cases hval
-        | void | bool _ | flt _ | ptr _ _ _ =>
+        | undef => cases hval
+        | void | bool _ | flt _ | ptr _ _ _ | agg _ =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
-      · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
-      · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
+      · cases sv with
+        | agg raw =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
+          exact ⟨.agg raw, rfl, rfl⟩
+        | undef => cases hval
+        | void | bool _ | int _ _ | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
+      · cases sv with
+        | agg raw =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
+          exact ⟨.agg raw, rfl, rfl⟩
+        | undef => cases hval
+        | void | bool _ | int _ _ | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
 
 theorem castLocal_sound {localTys : LocalTyEnv} {localTysL : List (String × CTy)} {locals : LocalEnv} {name : String}
@@ -536,11 +549,11 @@ theorem pureEval_sound {prog : Program} {absEnv : AbsEnv}
         | bool _ | int _ _ =>
           cases svr with
           | bool _ | int _ _ => exact intBin_sound htol htor h
-          | undef | agg _ => cases htor
-          | void | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
+          | undef => cases htor
+          | void | flt _ | ptr _ _ _ | null | fnPtr _ _ | agg _ =>
             simp only [toAbsVal, Option.some.injEq] at htor; subst htor; cases ha2
-        | undef | agg _ => cases htol
-        | void | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
+        | undef => cases htol
+        | void | flt _ | ptr _ _ _ | null | fnPtr _ _ | agg _ =>
           simp only [toAbsVal, Option.some.injEq] at htol; subst htol; cases ha1
   | .cast target arg, av, h => by
     have hcm : ∀ {t : CTy} {s s' : Val} {a a' : AbsVal},

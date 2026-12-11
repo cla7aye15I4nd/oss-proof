@@ -185,11 +185,11 @@ private theorem unqual_ne_const : ∀ (t : CTy) (inner : CTy), t.unqual ≠ .con
   | .structTy _, _ => fun h => by cases h
   | .unionTy _, _ => fun h => by cases h
 
-/-- A value that has an abstract value, cast to a sized type, has a scalar encoding. (A struct or
-union value casts to its own type but has no abstract value and no scalar encoding.) -/
-theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val} {av : AbsVal}
+/-- A non-aggregate value that has an abstract value, cast to a sized type, has a scalar encoding. -/
+theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val} {av' : AbsVal}
     (hsz : sizeofTy tags ty.unqual > 0)
-    (hval : toAbsVal sv = some av)
+    (hto' : toAbsVal sv' = some av')
+    (hnotAgg : ∀ bs, av' ≠ .agg bs)
     (hc : Eval.evalCast ty sv = some sv') :
     ∃ bs, encodeVal ty sv' = some bs := by
   unfold Eval.evalCast at hc
@@ -312,7 +312,12 @@ theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val} {av : AbsV
     simp [hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc
   | structTy _ | unionTy _ =>
     cases sv with
-    | agg _ => cases hval
+    | agg raw =>
+      simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte,
+        Option.some.injEq] at hc
+      subst hc
+      simp only [toAbsVal, Option.some.injEq] at hto'
+      exact absurd hto'.symm (hnotAgg _)
     | _ => simp [hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc
   | const_ inner =>
     exact False.elim (unqual_ne_const ty inner hu)
@@ -1157,6 +1162,88 @@ def evalPureConstBytes (tags : TypeEnv) (g : GlobalDef) : Option (List UInt8) :=
   | none, none => some (List.replicate (max 1 (sizeofTy tags g.ty)) 0)
   | none, some bs => some ((List.range (max 1 (sizeofTy tags g.ty))).map fun i => bs.getD i 0)
 
+mutual
+/-- Pure `MemByte` evaluator for `const` global tables (byte arrays, structs, `NULL`, integers,
+and function pointers such as `const struct hash_functions hash_functions[2]` or vtables). -/
+def evalPureConstMemInit (tags : TypeEnv) (ty : CTy) : GlobalInit → Option (List MemByte)
+  | .zero | .nil => some (List.replicate (sizeofTy tags ty.unqual) (.byte 0))
+  | .expr (.strLit bs) =>
+    match ty.unqual with
+    | .array e n =>
+      if e.unqual == .int .i8 || e.unqual == .int .u8 then
+        some ((List.range n).map fun i => .byte (bs.getD i 0))
+      else none
+    | _ => none
+  | .expr (.intLit k v) => do
+    let v' ← Eval.ofIntExact k v
+    Mem.encodeVal ty (← Eval.evalCast ty v')
+  | .expr (.nullPtr _) => do
+    Mem.encodeVal ty (← Eval.evalCast ty .null)
+  | .expr (.addrOfFn sym r ps va) => do
+    Mem.encodeVal ty (← Eval.evalCast ty (.fnPtr sym (.fnPtr r ps va)))
+  | .cons h t =>
+    match ty.unqual with
+    | .array elemTy n =>
+      match pureBracedStrLit? h t with
+      | some bs =>
+        if elemTy.unqual == .int .i8 || elemTy.unqual == .int .u8 then
+          some ((List.range n).map fun i => .byte (bs.getD i 0))
+        else match n with
+          | 0 => some []
+          | n' + 1 => do
+            let a ← evalPureConstMemInit tags elemTy h
+            let b ← evalPureArrayMemInit tags elemTy n' t
+            return a ++ b
+      | none =>
+        match n with
+        | 0 => some []
+        | n' + 1 => do
+          let a ← evalPureConstMemInit tags elemTy h
+          let b ← evalPureArrayMemInit tags elemTy n' t
+          return a ++ b
+    | .structTy tag => do
+      let rec_ ← lookupRecord? tags tag
+      evalPureStructMemInit tags rec_.fields (.cons h t) (List.replicate rec_.size (.byte 0))
+    | _ => none
+  | _ => none
+
+def evalPureArrayMemInit (tags : TypeEnv) (elemTy : CTy) : Nat → GlobalInit → Option (List MemByte)
+  | 0, _ => some []
+  | n + 1, .nil | n + 1, .zero => some (List.replicate ((n + 1) * sizeofTy tags elemTy.unqual) (.byte 0))
+  | n + 1, .cons g gs => do
+    let a ← evalPureConstMemInit tags elemTy g
+    let b ← evalPureArrayMemInit tags elemTy n gs
+    return a ++ b
+  | _, _ => none
+
+def evalPureStructMemInit (tags : TypeEnv) : List FieldLayout → GlobalInit → List MemByte → Option (List MemByte)
+  | [], _, acc | _, .nil, acc | _, .zero, acc => some acc
+  | _ :: fs, .cons .zero gs, acc => evalPureStructMemInit tags fs gs acc
+  | fl :: fs, .cons g gs, acc =>
+    match fl.bitOffset? with
+    | some _ => none
+    | none => do
+      let fbs ← evalPureConstMemInit tags fl.ty g
+      evalPureStructMemInit tags fs gs (Eval.spliceBytes acc fl.offset fbs)
+  | _, _, _ => none
+end
+
+private theorem evalPureMemCons_eq_array (tags : TypeEnv) (elemTy : CTy) (n : Nat) (h t : GlobalInit) :
+    (match n with
+      | 0 => some []
+      | n' + 1 => do
+        let a ← evalPureConstMemInit tags elemTy h
+        let b ← evalPureArrayMemInit tags elemTy n' t
+        return a ++ b) = evalPureArrayMemInit tags elemTy n (.cons h t) := by
+  cases n <;> simp [evalPureArrayMemInit]
+
+/-- Pure `MemByte` contents of a `const` global definition (`init?`, `initBytes?`, or zero-init). -/
+def evalPureConstMemBytes (tags : TypeEnv) (g : GlobalDef) : Option (List MemByte) :=
+  match g.init?, g.initBytes? with
+  | some gi, _ => evalPureConstMemInit tags g.ty gi
+  | none, none => some (List.replicate (max 1 (sizeofTy tags g.ty)) (.byte 0))
+  | none, some bs => some ((List.range (max 1 (sizeofTy tags g.ty))).map fun i => .byte (bs.getD i 0))
+
 private theorem evalPureByteLit_sound {prog : Program} {globals : GlobalAddrEnv} {m : Mem}
     {ty : CTy} {k k' : IntKind} {v : Int} {b : UInt8}
     (hu : ty.unqual = .int k') (h : evalPureByteLit k v k' = some b) :
@@ -1297,6 +1384,228 @@ theorem evalPureArrayInit_sound (prog : Program) (globals : GlobalAddrEnv) (m : 
 termination_by _ _ gi _ _ => 2 * sizeOf gi
 end
 
+mutual
+theorem evalPureConstMemInit_sound (prog : Program) (globals : GlobalAddrEnv) (m : Mem) :
+    ∀ (ty : CTy) (gi : GlobalInit) (bs : List MemByte),
+      evalPureConstMemInit prog.tags ty gi = some bs →
+      Eval.evalGlobalInit prog globals m ty gi = some bs
+  | ty, .zero, bs, h => by simp only [evalPureConstMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalGlobalInit]
+  | ty, .nil, bs, h => by simp only [evalPureConstMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalGlobalInit]
+  | ty, .expr (.strLit sbs), bs, h => by
+    simp only [evalPureConstMemInit] at h; simp only [Eval.evalGlobalInit]
+    cases hu : ty.unqual with
+    | array e n =>
+      simp only [hu] at h ⊢
+      by_cases he : (e.unqual == .int .i8 || e.unqual == .int .u8) = true
+      · simp only [he, ↓reduceIte, Option.some.injEq] at h ⊢; subst h; rfl
+      · simp [he] at h
+    | _ => simp [hu] at h
+  | ty, .expr (.intLit k v), bs, h => by
+    simpa [evalPureConstMemInit, Eval.evalGlobalInit, Eval.evalExpr] using h
+  | ty, .expr (.nullPtr _), bs, h => by
+    simpa [evalPureConstMemInit, Eval.evalGlobalInit, Eval.evalExpr] using h
+  | ty, .expr (.addrOfFn sym r ps va), bs, h => by
+    simpa [evalPureConstMemInit, Eval.evalGlobalInit, Eval.evalExpr] using h
+  | ty, .cons hd tl, bs, h => by
+    simp only [evalPureConstMemInit] at h
+    cases hu : ty.unqual with
+    | array elemTy n =>
+      simp only [hu] at h; unfold Eval.evalGlobalInit; simp only [hu]
+      cases hd with
+      | expr e =>
+        cases e with
+        | strLit sbs =>
+          cases tl with
+          | nil =>
+            dsimp only [pureBracedStrLit?] at h
+            by_cases he : (elemTy.unqual == .int .i8 || elemTy.unqual == .int .u8) = true
+            · simp only [he, ↓reduceIte, Option.some.injEq] at h; subst h; simp only [he, ↓reduceIte]; rfl
+            · simp only [he, Bool.false_eq_true, ↓reduceIte, evalPureMemCons_eq_array] at h ⊢
+              exact evalPureArrayMemInit_sound prog globals m elemTy n (.cons (.expr (.strLit sbs)) .nil) bs h
+          | zero | expr _ | cons _ _ | unionField _ _ =>
+            dsimp only [pureBracedStrLit?] at h; rw [evalPureMemCons_eq_array] at h
+            exact evalPureArrayMemInit_sound prog globals m elemTy n (.cons (.expr (.strLit sbs)) _) bs h
+        | intLit _ _ | fltLit _ _ | nullPtr _ | var _ _ | addrOfLocal _ _ | addrOfGlobal _ _
+        | addrOfFn _ _ _ _ | unary _ _ _ | binary _ _ _ _ | cast _ _ | ptrAdd _ _ _ | ptrDiff _ _ _
+        | fieldAddr _ _ _ | vaArg _ _ =>
+          dsimp only [pureBracedStrLit?] at h; rw [evalPureMemCons_eq_array] at h
+          exact evalPureArrayMemInit_sound prog globals m elemTy n (.cons (.expr _) tl) bs h
+      | zero | nil | cons _ _ | unionField _ _ =>
+        dsimp only [pureBracedStrLit?] at h; rw [evalPureMemCons_eq_array] at h
+        exact evalPureArrayMemInit_sound prog globals m elemTy n (.cons _ tl) bs h
+    | structTy tag =>
+      simp only [hu, bind, Option.bind] at h; unfold Eval.evalGlobalInit; simp only [hu, bind, Option.bind]
+      cases hrec : lookupRecord? prog.tags tag with
+      | none => simp [hrec] at h
+      | some rec_ =>
+        simp only [hrec] at h ⊢
+        exact evalPureStructMemInit_sound prog globals m rec_.fields (.cons hd tl) (List.replicate rec_.size (.byte 0)) bs h
+    | _ => simp [hu] at h
+  | _, .expr (.fltLit _ _), _, h | _, .expr (.var _ _), _, h | _, .expr (.addrOfLocal _ _), _, h
+  | _, .expr (.addrOfGlobal _ _), _, h | _, .expr (.unary _ _ _), _, h | _, .expr (.binary _ _ _ _), _, h
+  | _, .expr (.cast _ _), _, h | _, .expr (.ptrAdd _ _ _), _, h | _, .expr (.ptrDiff _ _ _), _, h
+  | _, .expr (.fieldAddr _ _ _), _, h | _, .expr (.vaArg _ _), _, h | _, .unionField _ _, _, h => by
+    simp [evalPureConstMemInit] at h
+termination_by _ gi _ _ => 2 * sizeOf gi + 1
+
+theorem evalPureArrayMemInit_sound (prog : Program) (globals : GlobalAddrEnv) (m : Mem) :
+    ∀ (elemTy : CTy) (n : Nat) (gi : GlobalInit) (bs : List MemByte),
+      evalPureArrayMemInit prog.tags elemTy n gi = some bs →
+      Eval.evalArrayInit prog globals m elemTy n gi = some bs
+  | _, 0, _, bs, h => by simp only [evalPureArrayMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalArrayInit]
+  | _, _ + 1, .nil, bs, h => by simp only [evalPureArrayMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalArrayInit]
+  | _, _ + 1, .zero, bs, h => by simp only [evalPureArrayMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalArrayInit]
+  | elemTy, n + 1, .cons g gs, bs, h => by
+    simp only [evalPureArrayMemInit, bind, Option.bind, pure, Pure.pure] at h
+    cases hg : evalPureConstMemInit prog.tags elemTy g with
+    | none => simp [hg] at h
+    | some a =>
+      simp only [hg] at h
+      cases hgs : evalPureArrayMemInit prog.tags elemTy n gs with
+      | none => simp [hgs] at h
+      | some b =>
+        simp only [hgs, Option.some.injEq] at h; subst h
+        simp [Eval.evalArrayInit, evalPureConstMemInit_sound prog globals m elemTy g a hg,
+          evalPureArrayMemInit_sound prog globals m elemTy n gs b hgs]
+  | _, _ + 1, .expr _, _, h | _, _ + 1, .unionField _ _, _, h => by simp [evalPureArrayMemInit] at h
+termination_by _ _ gi _ _ => 2 * sizeOf gi
+
+theorem evalPureStructMemInit_sound (prog : Program) (globals : GlobalAddrEnv) (m : Mem) :
+    ∀ (fs : List FieldLayout) (gi : GlobalInit) (acc bs : List MemByte),
+      evalPureStructMemInit prog.tags fs gi acc = some bs →
+      Eval.evalStructInit prog globals m fs gi acc = some bs
+  | [], _, acc, bs, h => by simp only [evalPureStructMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalStructInit]
+  | _ :: _, .nil, acc, bs, h => by simp only [evalPureStructMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalStructInit]
+  | _ :: _, .zero, acc, bs, h => by simp only [evalPureStructMemInit, Option.some.injEq] at h; subst h; simp [Eval.evalStructInit]
+  | _ :: fs, .cons .zero gs, acc, bs, h => by
+    simp only [evalPureStructMemInit] at h; simp only [Eval.evalStructInit]
+    exact evalPureStructMemInit_sound prog globals m fs gs acc bs h
+  | fl :: fs, .cons (.expr e) gs, acc, bs, h => by
+    simp only [evalPureStructMemInit] at h; simp only [Eval.evalStructInit]
+    cases hbf : fl.bitOffset? with
+    | some _ => simp [hbf] at h
+    | none =>
+      simp only [hbf, bind, Option.bind] at h ⊢
+      cases hf : evalPureConstMemInit prog.tags fl.ty (.expr e) with
+      | none => simp [hf] at h
+      | some fbs =>
+        simp only [hf] at h
+        rw [evalPureConstMemInit_sound prog globals m fl.ty (.expr e) fbs hf]
+        exact evalPureStructMemInit_sound prog globals m fs gs (Eval.spliceBytes acc fl.offset fbs) bs h
+  | fl :: fs, .cons .nil gs, acc, bs, h => by
+    simp only [evalPureStructMemInit] at h; simp only [Eval.evalStructInit]
+    cases hbf : fl.bitOffset? with
+    | some _ => simp [hbf] at h
+    | none =>
+      simp only [hbf, bind, Option.bind] at h ⊢
+      cases hf : evalPureConstMemInit prog.tags fl.ty .nil with
+      | none => simp [hf] at h
+      | some fbs =>
+        simp only [hf] at h
+        rw [evalPureConstMemInit_sound prog globals m fl.ty .nil fbs hf]
+        exact evalPureStructMemInit_sound prog globals m fs gs (Eval.spliceBytes acc fl.offset fbs) bs h
+  | fl :: fs, .cons (.cons a b) gs, acc, bs, h => by
+    simp only [evalPureStructMemInit] at h; simp only [Eval.evalStructInit]
+    cases hbf : fl.bitOffset? with
+    | some _ => simp [hbf] at h
+    | none =>
+      simp only [hbf, bind, Option.bind] at h ⊢
+      cases hf : evalPureConstMemInit prog.tags fl.ty (.cons a b) with
+      | none => simp [hf] at h
+      | some fbs =>
+        simp only [hf] at h
+        rw [evalPureConstMemInit_sound prog globals m fl.ty (.cons a b) fbs hf]
+        exact evalPureStructMemInit_sound prog globals m fs gs (Eval.spliceBytes acc fl.offset fbs) bs h
+  | fl :: fs, .cons (.unionField fn gi') gs, acc, bs, h => by
+    simp only [evalPureStructMemInit] at h
+    cases hbf : fl.bitOffset? <;> simp [hbf, evalPureConstMemInit] at h
+  | _ :: _, .expr _, _, _, h | _ :: _, .unionField _ _, _, _, h => by simp [evalPureStructMemInit] at h
+termination_by _ gi _ _ _ => 2 * sizeOf gi
+end
+
+mutual
+private theorem evalPureConstInit_to_mem (tags : TypeEnv) :
+    ∀ (ty : CTy) (gi : GlobalInit) (bs : List UInt8),
+      evalPureConstInit tags ty gi = some bs →
+      evalPureConstMemInit tags ty gi = some (bs.map .byte)
+  | ty, .zero, bs, h => by simp only [evalPureConstInit, Option.some.injEq] at h; subst h; simp [evalPureConstMemInit]
+  | ty, .nil, bs, h => by simp only [evalPureConstInit, Option.some.injEq] at h; subst h; simp [evalPureConstMemInit]
+  | ty, .expr (.strLit sbs), bs, h => by
+    simp only [evalPureConstInit] at h; simp only [evalPureConstMemInit]
+    cases hu : ty.unqual with
+    | array e n =>
+      simp only [hu] at h ⊢
+      by_cases he : (e.unqual == .int .i8 || e.unqual == .int .u8) = true
+      · simp only [he, ↓reduceIte, Option.some.injEq] at h ⊢; subst h; simp [List.map_map]
+      · simp [he] at h
+    | _ => simp [hu] at h
+  | ty, .expr (.intLit k v), bs, h => by
+    simp only [evalPureConstInit] at h
+    cases hu : ty.unqual with
+    | int k' =>
+      simp only [hu, Option.map_eq_some_iff] at h; obtain ⟨b, hb, rfl⟩ := h
+      have hs := evalPureByteLit_sound (prog := { tags := tags })
+        (globals := {}) (m := Mem.empty) hu hb
+      simpa [evalPureConstMemInit, Eval.evalGlobalInit, Eval.evalExpr] using hs
+    | _ => simp [hu] at h
+  | ty, .cons hd tl, bs, h => by
+    simp only [evalPureConstInit] at h
+    cases hu : ty.unqual with
+    | array elemTy n =>
+      simp only [hu] at h; unfold evalPureConstMemInit; simp only [hu]
+      cases hbr : pureBracedStrLit? hd tl with
+      | some sbs =>
+        simp only [hbr] at h ⊢
+        by_cases he : (elemTy.unqual == .int .i8 || elemTy.unqual == .int .u8) = true
+        · simp only [he, ↓reduceIte, Option.some.injEq] at h ⊢; subst h; simp [List.map_map]
+        · simp only [he, Bool.false_eq_true, ↓reduceIte, evalPureCons_eq_array, evalPureMemCons_eq_array] at h ⊢
+          exact evalPureArrayInit_to_mem tags elemTy n (.cons hd tl) bs h
+      | none =>
+        simp only [hbr, evalPureCons_eq_array, evalPureMemCons_eq_array] at h ⊢
+        exact evalPureArrayInit_to_mem tags elemTy n (.cons hd tl) bs h
+    | _ => simp [hu] at h
+  | _, .expr (.fltLit _ _), _, h | _, .expr (.nullPtr _), _, h | _, .expr (.var _ _), _, h
+  | _, .expr (.addrOfLocal _ _), _, h | _, .expr (.addrOfGlobal _ _), _, h | _, .expr (.addrOfFn _ _ _ _), _, h
+  | _, .expr (.unary _ _ _), _, h | _, .expr (.binary _ _ _ _), _, h | _, .expr (.cast _ _), _, h
+  | _, .expr (.ptrAdd _ _ _), _, h | _, .expr (.ptrDiff _ _ _), _, h | _, .expr (.fieldAddr _ _ _), _, h
+  | _, .expr (.vaArg _ _), _, h | _, .unionField _ _, _, h => by simp [evalPureConstInit] at h
+termination_by _ gi _ _ => 2 * sizeOf gi + 1
+
+private theorem evalPureArrayInit_to_mem (tags : TypeEnv) :
+    ∀ (elemTy : CTy) (n : Nat) (gi : GlobalInit) (bs : List UInt8),
+      evalPureArrayInit tags elemTy n gi = some bs →
+      evalPureArrayMemInit tags elemTy n gi = some (bs.map .byte)
+  | _, 0, _, bs, h => by simp only [evalPureArrayInit, Option.some.injEq] at h; subst h; simp [evalPureArrayMemInit]
+  | _, _ + 1, .nil, bs, h => by simp only [evalPureArrayInit, Option.some.injEq] at h; subst h; simp [evalPureArrayMemInit]
+  | _, _ + 1, .zero, bs, h => by simp only [evalPureArrayInit, Option.some.injEq] at h; subst h; simp [evalPureArrayMemInit]
+  | elemTy, n + 1, .cons g gs, bs, h => by
+    simp only [evalPureArrayInit, bind, Option.bind, pure, Pure.pure] at h
+    cases hg : evalPureConstInit tags elemTy g with
+    | none => simp [hg] at h
+    | some a =>
+      simp only [hg] at h
+      cases hgs : evalPureArrayInit tags elemTy n gs with
+      | none => simp [hgs] at h
+      | some b =>
+        simp only [hgs, Option.some.injEq] at h; subst h
+        simp [evalPureArrayMemInit, evalPureConstInit_to_mem tags elemTy g a hg,
+          evalPureArrayInit_to_mem tags elemTy n gs b hgs, List.map_append]
+  | _, _ + 1, .expr _, _, h | _, _ + 1, .unionField _ _, _, h => by simp [evalPureArrayInit] at h
+termination_by _ _ gi _ _ => 2 * sizeOf gi
+end
+
+theorem evalPureConstBytes_to_memBytes {tags : TypeEnv} {g : GlobalDef} {ubs : List UInt8}
+    (h : evalPureConstBytes tags g = some ubs) :
+    evalPureConstMemBytes tags g = some (ubs.map .byte) := by
+  unfold evalPureConstBytes at h; unfold evalPureConstMemBytes
+  cases hgi : g.init? with
+  | some gi => simp only [hgi] at h ⊢; exact evalPureConstInit_to_mem tags g.ty gi ubs h
+  | none =>
+    simp only [hgi] at h ⊢
+    cases hib : g.initBytes? with
+    | none => simp only [hib, Option.some.injEq] at h ⊢; subst h; simp
+    | some ibs => simp only [hib, Option.some.injEq] at h ⊢; subst h; simp [List.map_map]
+
 /-- Agreement-only read-only global heaplet (`roBytes` + `blkMeta` + `globAddrs`). -/
 def Heaplet.ofRoGlobal (sym : SymRef) (b : BlockId) (bs : List MemByte) (bm : BlockMeta) : Heaplet :=
   { Heaplet.empty with
@@ -1307,15 +1616,15 @@ def Heaplet.ofRoGlobal (sym : SymRef) (b : BlockId) (bs : List MemByte) (bm : Bl
 /-- Permanent read-only `const` global tables carried by the Iris state interpretation. -/
 def RoGlobalsHeld (prog : Program) (hRo : Heaplet) : Prop :=
   ∀ g ∈ prog.globals, g.isConst = true → g.ty.isConst = false →
-    ∀ ubs, evalPureConstBytes prog.tags g = some ubs →
+    ∀ mbs, evalPureConstMemBytes prog.tags g = some mbs →
       ∃ b bm,
         hRo.globAddrs g.sym = some b ∧
         hRo.blkMeta b = some bm ∧
         bm.size = max 1 (sizeofTy prog.tags g.ty) ∧
         bm.perm = .ro ∧
         bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧
-        ubs.length ≤ bm.size ∧
-        ∀ i (hi : i < ubs.length), hRo.roBytes (b, i) = some (.byte (ubs[i]'hi))
+        mbs.length ≤ bm.size ∧
+        ∀ i (hi : i < mbs.length), hRo.roBytes (b, i) = some (mbs[i]'hi)
 
 private theorem roGlobal_entry_ok {prog : Program} {globals : GlobalAddrEnv} {m : Mem}
     {g : GlobalDef} {b : BlockId}
@@ -1335,11 +1644,11 @@ private theorem roGlobal_entry_ok {prog : Program} {globals : GlobalAddrEnv} {m 
       (∀ sym bid, hRo.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
       (∀ bid i byte, hRo.roBytes (bid, i) = some byte →
         bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.domain = .global ∧ i < blk.size ∧ blk.bytes i = byte) ∧
-      (∀ ubs, evalPureConstBytes prog.tags g = some ubs →
+      (∀ mbs, evalPureConstMemBytes prog.tags g = some mbs →
         hRo.globAddrs g.sym = some b ∧ hRo.blkMeta b = some bm ∧
         bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro ∧
-        bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧ ubs.length ≤ bm.size ∧
-        ∀ i (hi : i < ubs.length), hRo.roBytes (b, i) = some (.byte (ubs[i]'hi))) := by
+        bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧ mbs.length ≤ bm.size ∧
+        ∀ i (hi : i < mbs.length), hRo.roBytes (b, i) = some (mbs[i]'hi)) := by
   rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hroRanges, hszEq, halEq, hbaseMod, hvalOk⟩
   let bm : BlockMeta := ⟨blk.size, blk.align, blk.perm, blk.baseAddr, blk.roRanges⟩
   let rawBs : List MemByte := (List.range blk.size).map blk.bytes
@@ -1368,36 +1677,35 @@ private theorem roGlobal_entry_ok {prog : Program} {globals : GlobalAddrEnv} {m 
       rw [hrawI] at hrget; subst hrget
       exact ⟨rfl, blk, hblk, hdom, hiSz, rfl⟩
     · cases hrget
-  · intro ubs hubs
+  · intro mbs hmbs
     have hpermRo : bm.perm = .ro := by dsimp [bm]; simp [hperm, hc]
     have hbase : bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 := by
       dsimp [bm]; rw [← halEq]; exact hbaseMod
-    have hlenLe : ubs.length ≤ blk.size ∧ ∀ i (hi : i < ubs.length), blk.bytes i = .byte (ubs[i]'hi) := by
-      unfold evalPureConstBytes at hubs
+    have hlenLe : mbs.length ≤ blk.size ∧ ∀ i (hi : i < mbs.length), blk.bytes i = mbs[i]'hi := by
+      unfold evalPureConstMemBytes at hmbs
       simp only [Bool.false_eq_true, ↓reduceIte] at hvalOk
       cases hgi : g.init? with
       | some gi =>
-        simp only [hgi] at hubs hvalOk
+        simp only [hgi] at hmbs hvalOk
         rcases hvalOk with ⟨bs, heval, hlenBs, hbytes⟩
-        have hsound := evalPureConstInit_sound prog globals m g.ty gi ubs hubs
+        have hsound := evalPureConstMemInit_sound prog globals m g.ty gi mbs hmbs
         rw [hsound, Option.some.injEq] at heval; subst heval
-        have hlen' : ubs.length ≤ blk.size := by simpa using hlenBs
-        refine ⟨hlen', fun i hi => ?_⟩
+        refine ⟨hlenBs, fun i hi => ?_⟩
         have hb := hbytes i (by omega)
         simpa [List.getD, List.getElem?_eq_getElem, hi] using hb
       | none =>
-        simp only [hgi] at hubs hvalOk
+        simp only [hgi] at hmbs hvalOk
         cases hib : g.initBytes? with
         | none =>
-          simp only [hib, Option.some.injEq] at hubs hvalOk
-          subst hubs
+          simp only [hib, Option.some.injEq] at hmbs hvalOk
+          subst hmbs
           refine ⟨by simp [hszEq], fun i hi => ?_⟩
           have hiSz : i < blk.size := by simp [hszEq] at hi ⊢; omega
           have hb := hvalOk i hiSz
           simpa [List.getElem_replicate] using hb
         | some ibs =>
-          simp only [hib, Option.some.injEq] at hubs hvalOk
-          subst hubs
+          simp only [hib, Option.some.injEq] at hmbs hvalOk
+          subst hmbs
           refine ⟨by simp [hszEq], fun i hi => ?_⟩
           have hiSz : i < blk.size := by simp [hszEq] at hi ⊢; omega
           have hb := hvalOk i hiSz
@@ -1456,11 +1764,11 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.domain = .global ∧ i < blk.size ∧ blk.bytes i = byte) ∧
         (∀ i (hi : i < gs.length), isStdioFn i = false →
           (gs[i]'hi).isConst = true → (gs[i]'hi).ty.isConst = false →
-          ∀ ubs, evalPureConstBytes prog.tags (gs[i]'hi) = some ubs →
+          ∀ mbs, evalPureConstMemBytes prog.tags (gs[i]'hi) = some mbs →
             ∃ b bm, hRo.globAddrs (gs[i]'hi).sym = some b ∧ hRo.blkMeta b = some bm ∧
               bm.size = max 1 (sizeofTy prog.tags (gs[i]'hi).ty) ∧ bm.perm = .ro ∧
-              bm.baseAddr % max 1 (alignofTy prog.tags (gs[i]'hi).ty) = 0 ∧ ubs.length ≤ bm.size ∧
-              ∀ j (hj : j < ubs.length), hRo.roBytes (b, j) = some (.byte (ubs[j]'hj)))
+              bm.baseAddr % max 1 (alignofTy prog.tags (gs[i]'hi).ty) = 0 ∧ mbs.length ≤ bm.size ∧
+              ∀ j (hj : j < mbs.length), hRo.roBytes (b, j) = some (mbs[j]'hj))
   | [], [], _, _, _, _ =>
     ⟨Heaplet.empty, Heaplet.empty, rfl, Heaplet.compat_emp_left _, rfl, rfl,
      (fun _ _ _ h => by cases h), (fun _ => rfl), (fun _ => rfl), (fun _ _ h => by cases h),
@@ -1503,11 +1811,11 @@ private theorem build_ro_globals_list {prog : Program} {globals : GlobalAddrEnv}
         (∀ bid i byte, hRo1.roBytes (bid, i) = some byte →
           bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.domain = .global ∧ i < blk.size ∧ blk.bytes i = byte) ∧
         (isStdioFn 0 = false → g.isConst = true → g.ty.isConst = false →
-          ∀ ubs, evalPureConstBytes prog.tags g = some ubs →
+          ∀ mbs, evalPureConstMemBytes prog.tags g = some mbs →
             ∃ bm, hRo1.globAddrs g.sym = some b ∧ hRo1.blkMeta b = some bm ∧
               bm.size = max 1 (sizeofTy prog.tags g.ty) ∧ bm.perm = .ro ∧
-              bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧ ubs.length ≤ bm.size ∧
-              ∀ j (hj : j < ubs.length), hRo1.roBytes (b, j) = some (.byte (ubs[j]'hj))) := by
+              bm.baseAddr % max 1 (alignofTy prog.tags g.ty) = 0 ∧ mbs.length ≤ bm.size ∧
+              ∀ j (hj : j < mbs.length), hRo1.roBytes (b, j) = some (mbs[j]'hj)) := by
       by_cases hroCase : isStdioFn 0 = false ∧ g.isConst = true ∧ g.ty.isConst = false
       · rcases hroCase with ⟨hns0, hc0, htc0⟩
         rw [hns0] at h0
@@ -3054,5 +3362,698 @@ theorem localsFit_of_none_taken {tags : TypeEnv} {decls : List LocalDecl}
   | cons d rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at hna ⊢
     exact ⟨by simp [hna.1], ih hna.2⟩
+
+/-! ## Raw Byte Slices, Bit-field Operations & Struct-by-Value (`Val.agg`) Soundness -/
+
+/-- Exclusive raw `MemByte` slice (tracks `.undef`, `.bits`, `.byte` directly; composes freely with
+`c99BlockOwned`, `c99SharedBlock`, `c99BlkSizeGe`, `fieldPt`). -/
+def c99RawBytes (b : Nat) (off : Int) (raw : List MemByte) : IProp Heaplet :=
+  fun h => 0 ≤ off ∧ h = Heaplet.ofBytesOnly b off.toNat raw
+
+theorem c99RawBytes_of_byteSlice (b : Nat) (off : Int) (bs : List (Option UInt8)) :
+    IProp.entails (c99ByteSlice b off bs)
+      (fun h => ∃ raw : List MemByte, bytesMatch bs raw ∧ c99RawBytes b off raw h) := by
+  intro h hIn
+  rcases hIn with ⟨hoff, raw, hm, rfl⟩
+  exact ⟨raw, hm, hoff, rfl⟩
+
+theorem c99ByteSlice_of_rawBytes (b : Nat) (off : Int) (bs : List (Option UInt8)) (raw : List MemByte)
+    (hm : bytesMatch bs raw) :
+    IProp.entails (c99RawBytes b off raw) (c99ByteSlice b off bs) := by
+  intro h hIn
+  rcases hIn with ⟨hoff, rfl⟩
+  exact ⟨hoff, raw, hm, rfl⟩
+
+theorem c99RawBytes_to_byteSlice_none (b : Nat) (off : Int) (raw : List MemByte) :
+    IProp.entails (c99RawBytes b off raw)
+      (c99ByteSlice b off (List.replicate raw.length none)) :=
+  c99ByteSlice_of_rawBytes b off _ raw ⟨by simp, fun i hi => by simp⟩
+
+/-- Pure byte-level mirror of `Mem.readBitfield` on a raw byte slice `raw`. -/
+def decodeBitfieldRaw (fl : FieldLayout) (raw : List MemByte) : Option Val := do
+  let (bs, bw) ← fl.bitOffset?
+  guard (bw > 0 && bw ≤ 64)
+  let fullMask := ((1 <<< bw) - 1) <<< bs
+  let u := ((← Mem.readBitfield.acc fullMask 0 0 raw) >>> bs) &&& ((1 <<< bw) - 1)
+  match fl.ty.unqual with
+  | .bool => some (.bool (u != 0))
+  | .int k => some (.int k (BitVec.ofInt k.bits (if k.signed && ((u >>> (bw - 1)) &&& 1 == 1)
+      then (u : Int) - (1 <<< bw : Int) else (u : Int))))
+  | _ => none
+
+/-- Pure byte-level mirror of `Mem.writeBitfield` on a raw byte slice `raw`. -/
+def updateBitfieldRaw (fl : FieldLayout) (raw : List MemByte) (v : Val) : Option (List MemByte) := do
+  guard (!fl.ty.isConst)
+  let (bs, bw) ← fl.bitOffset?
+  guard (bw > 0 && bw ≤ 64)
+  let nBytes := (bs + bw + 7) / 8
+  let rawVal : Nat ← match v with
+    | .bool x => some (if x then 1 else 0)
+    | .int _ bv => some bv.toNat
+    | _ => none
+  let (mask, shifted) := (((1 <<< bw) - 1) <<< bs, (rawVal &&& ((1 <<< bw) - 1)) <<< bs)
+  some ((List.range nBytes).map fun i =>
+    let wMask := (mask >>> (8 * i)) &&& 0xFF
+    let (oldK, oldV) : Nat × Nat := match raw[i]? with
+      | some (MemByte.byte x) => (0xFF, x.toNat)
+      | some (MemByte.bits km xv) => (km.toNat, xv.toNat)
+      | _ => (0, 0)
+    let newK := oldK ||| wMask
+    let newV := (oldV &&& (0xFF - wMask)) ||| ((shifted >>> (8 * i)) &&& wMask)
+    if newK == 0xFF then MemByte.byte (UInt8.ofNat newV)
+    else MemByte.bits (UInt8.ofNat newK) (UInt8.ofNat newV))
+
+theorem updateBitfieldRaw_length {fl : FieldLayout} {bs bw : Nat} {raw raw' : List MemByte} {v : Val}
+    (hbo : fl.bitOffset? = some (bs, bw)) (hu : updateBitfieldRaw fl raw v = some raw') :
+    raw'.length = (bs + bw + 7) / 8 := by
+  unfold updateBitfieldRaw at hu
+  simp only [hbo, bind, Option.bind, guard, pure, Pure.pure] at hu
+  split at hu <;> try cases hu
+  split at hu <;> try cases hu
+  cases v <;> simp at hu <;> (subst hu; simp)
+
+theorem readBitfield_of_rawBytes {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
+    {b : BlockId} {so : Int64} {sub : SubObj} {blk : Block} {fl : FieldLayout}
+    {bs bw : Nat} {raw : List MemByte} {sv : Val}
+    (hblk : m.blocks b = some blk)
+    (hh : Heaplet.Holds globals m (Heaplet.op h F))
+    (hraw : c99RawBytes b ((so.toInt.toNat + fl.offset : Nat) : Int) raw h)
+    (hbo : fl.bitOffset? = some (bs, bw))
+    (hbw0 : 0 < bw) (hbw64 : bw ≤ 64) (hso : 0 ≤ so.toInt)
+    (hlo : sub.lo ≤ so.toInt.toNat + fl.offset)
+    (hhi : so.toInt.toNat + fl.offset + (bs + bw + 7) / 8 ≤ sub.hi)
+    (hsz : sub.hi ≤ blk.size)
+    (hlen : raw.length = (bs + bw + 7) / 8)
+    (hdec : decodeBitfieldRaw fl raw = some sv) :
+    m.readBitfield b so sub fl = some sv := by
+  rcases hraw with ⟨_, rfl⟩
+  rw [Int.toNat_natCast] at hh
+  have hbyteOff : Int64.ofInt (so.toInt + ↑fl.offset) = Int64.ofInt ↑(so.toInt.toNat + fl.offset) := by
+    congr 1; omega
+  have hrd : m.readBytes b (Int64.ofInt (so.toInt + ↑fl.offset)) sub ((bs + bw + 7) / 8) = some raw := by
+    rw [hbyteOff, ← hlen]
+    exact Heaplet.readBytes_ofBytesOnly hblk hh hlo (by omega) hsz
+  unfold Mem.readBitfield
+  have hg1 : (decide (bw > 0) && decide (bw ≤ 64) && decide (0 ≤ so.toInt)) = true := by
+    simp [hbw0, hbw64, hso]
+  simp only [hbo, bind, Option.bind, guard, pure, Pure.pure, hg1, hhi, ↓reduceIte, hrd]
+  unfold decodeBitfieldRaw at hdec
+  have hg0 : (decide (bw > 0) && decide (bw ≤ 64)) = true := by simp [hbw0, hbw64]
+  simp only [hbo, bind, Option.bind, guard, pure, Pure.pure, hg0, ↓reduceIte] at hdec
+  exact hdec
+
+theorem writeBitfield_of_rawBytes {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
+    {b : BlockId} {so : Int64} {sub : SubObj} {blk : Block} {fl : FieldLayout}
+    {bs bw : Nat} {raw raw' : List MemByte} {sv : Val}
+    (hblk : m.blocks b = some blk) (hrw : blk.perm = .rw) (hro : blk.roRanges = [])
+    (hcf : Heaplet.compat h F)
+    (hh : Heaplet.Holds globals m (Heaplet.op h F))
+    (hraw : c99RawBytes b ((so.toInt.toNat + fl.offset : Nat) : Int) raw h)
+    (hbo : fl.bitOffset? = some (bs, bw))
+    (hbw0 : 0 < bw) (hbw64 : bw ≤ 64) (hso : 0 ≤ so.toInt)
+    (hlo : sub.lo ≤ so.toInt.toNat + fl.offset)
+    (hhi : so.toInt.toNat + fl.offset + (bs + bw + 7) / 8 ≤ sub.hi)
+    (hsz : sub.hi ≤ blk.size)
+    (hlen : raw.length = (bs + bw + 7) / 8)
+    (hupd : updateBitfieldRaw fl raw sv = some raw') :
+    ∃ m' h',
+      m.writeBitfield b so sub fl sv = some m' ∧
+      c99RawBytes b ((so.toInt.toNat + fl.offset : Nat) : Int) raw' h' ∧
+      Heaplet.compat h' F ∧
+      Heaplet.Holds globals m' (Heaplet.op h' F) ∧
+      m'.stackDepth = m.stackDepth ∧
+      (∀ b' rbs, m.hasRoCStr b' rbs → m'.hasRoCStr b' rbs) := by
+  rcases hraw with ⟨_, rfl⟩
+  rw [Int.toNat_natCast] at hcf hh
+  have hlen' : raw'.length = raw.length := (updateBitfieldRaw_length hbo hupd).trans hlen.symm
+  have hbyteOff : Int64.ofInt (so.toInt + ↑fl.offset) = Int64.ofInt ↑(so.toInt.toNat + fl.offset) := by
+    congr 1; omega
+  have hrd : m.readBytes b (Int64.ofInt (so.toInt + ↑fl.offset)) sub ((bs + bw + 7) / 8) = some raw := by
+    rw [hbyteOff, ← hlen]
+    exact Heaplet.readBytes_ofBytesOnly hblk hh hlo (by omega) hsz
+  obtain ⟨m', hwr, hc', hh', hsd', hro'⟩ :=
+    Heaplet.writeBytes_ofBytesOnly hblk hrw hro hcf hh hlen' hlo (by omega) hsz
+  have hwr' : m.writeBitfield b so sub fl sv = some m' := by
+    unfold Mem.writeBitfield
+    unfold updateBitfieldRaw at hupd
+    have hg0 : (decide (bw > 0) && decide (bw ≤ 64)) = true := by simp [hbw0, hbw64]
+    have hg1 : (decide (bw > 0) && decide (bw ≤ 64) && decide (0 ≤ so.toInt)) = true := by
+      simp [hbw0, hbw64, hso]
+    have hnc : fl.ty.isConst = false := by
+      cases hc : fl.ty.isConst with
+      | false => rfl
+      | true => simp [hc, guard, bind, Option.bind, failure, Alternative.failure] at hupd
+    cases sv with
+    | bool x =>
+      simp only [hnc, Bool.not_false, hbo, bind, Option.bind, guard, pure, Pure.pure, hg0, ↓reduceIte,
+        Option.some.injEq] at hupd
+      simp only [hnc, Bool.not_false, hbo, bind, Option.bind, guard, pure, Pure.pure, hg1, hhi, ↓reduceIte, hrd]
+      rw [hbyteOff, ← hwr]; congr 1
+    | int k bv =>
+      simp only [hnc, Bool.not_false, hbo, bind, Option.bind, guard, pure, Pure.pure, hg0, ↓reduceIte,
+        Option.some.injEq] at hupd
+      simp only [hnc, Bool.not_false, hbo, bind, Option.bind, guard, pure, Pure.pure, hg1, hhi, ↓reduceIte, hrd]
+      rw [hbyteOff, ← hwr]; congr 1
+    | void | flt _ | ptr _ _ _ | fnPtr _ _ | null | undef | agg _ =>
+      simp [hnc, hbo, bind, Option.bind, guard, pure, Pure.pure, hbw0, hbw64] at hupd
+  exact ⟨m', Heaplet.ofBytesOnly b (so.toInt.toNat + fl.offset) raw', hwr',
+    ⟨Int.natCast_nonneg _, by rw [Int.toNat_natCast]⟩, hc', hh', hsd', hro'⟩
+
+private theorem mask_sub_and_zero : ∀ bs < 8, (0xFF - 2 ^ bs) &&& 2 ^ bs = 0 := by decide
+
+private theorem bitfield_u1_extract (bs bit ov : Nat) (hbs : bs < 8) (hbit : bit < 2) (hov : ov < 256) :
+    let newV := (ov &&& (0xFF - 2 ^ bs)) ||| (bit * 2 ^ bs)
+    newV < 256 ∧
+    (newV &&& 2 ^ bs) = bit * 2 ^ bs ∧
+    ((newV >>> bs) &&& 1) = bit := by
+  have hmaskLt : 2 ^ bs < 256 := by
+    have : 2 ^ bs ≤ 2 ^ 7 := Nat.pow_le_pow_right (n := 2) (by decide) (by omega)
+    omega
+  have hbitShLt : bit * 2 ^ bs < 256 := by
+    rcases (by omega : bit = 0 ∨ bit = 1) with rfl | rfl <;> omega
+  have hlt : ((ov &&& (0xFF - 2 ^ bs)) ||| (bit * 2 ^ bs)) < 256 :=
+    Nat.lt_of_lt_of_le (Nat.or_lt_two_pow (n := 8)
+      (Nat.lt_of_le_of_lt Nat.and_le_left hov) hbitShLt) (by decide)
+  have hand : ((ov &&& (0xFF - 2 ^ bs)) ||| (bit * 2 ^ bs)) &&& 2 ^ bs = bit * 2 ^ bs := by
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_and, Nat.testBit_two_pow]
+    by_cases hi : bs = i
+    · subst hi
+      have hz : (0xFF - 2 ^ bs).testBit bs = false := by
+        have h0 := congrArg (fun n => n.testBit bs) (mask_sub_and_zero bs hbs)
+        rw [Nat.testBit_and, Nat.testBit_two_pow] at h0
+        simpa using h0
+      rw [hz]; rcases (by omega : bit = 0 ∨ bit = 1) with rfl | rfl <;> simp
+    · rcases (by omega : bit = 0 ∨ bit = 1) with rfl | rfl <;> simp [hi]
+  have hsh : (((ov &&& (0xFF - 2 ^ bs)) ||| (bit * 2 ^ bs)) >>> bs) &&& 1 = bit := by
+    have htest : ∀ a : Nat, ((a >>> bs) &&& 1) = (a &&& 2 ^ bs) / 2 ^ bs := by
+      intro a
+      rw [Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow]
+      apply Nat.eq_of_testBit_eq; intro i
+      cases i with
+      | zero =>
+        rw [show (2 : Nat) = 2 ^ 1 from rfl, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow,
+          Nat.testBit_div_two_pow, Nat.testBit_and, Nat.testBit_two_pow]
+        simp
+      | succ i' =>
+        have hlt1 : a / 2 ^ bs % 2 < 2 := Nat.mod_lt _ (by decide)
+        have hlt2 : (a &&& 2 ^ bs) / 2 ^ bs < 2 := by
+          have hle := Nat.and_le_right (n := a) (m := 2 ^ bs)
+          have hpos : 0 < 2 ^ bs := Nat.two_pow_pos bs
+          have hdiv := Nat.div_le_div_right (c := 2 ^ bs) hle
+          rw [Nat.div_self hpos] at hdiv; omega
+        have h2pow : 2 ≤ 2 ^ (i' + 1) := by
+          have : 2 ^ 1 ≤ 2 ^ (i' + 1) := Nat.pow_le_pow_right (n := 2) (by decide) (by omega)
+          simpa using this
+        rw [Nat.testBit_lt_two_pow (by omega), Nat.testBit_lt_two_pow (by omega)]
+    rw [htest, hand, Nat.mul_div_cancel _ (Nat.two_pow_pos bs)]
+  exact ⟨hlt, hand, hsh⟩
+
+/-- Writing a 1-bit unsigned bitfield `(bs, 1)` (`bs < 8`) to any 1-byte `raw = [mb]` produces
+`raw' = [mb']` that immediately decodes back to `(bv.toNat % 2)`. -/
+theorem decodeBitfieldRaw_updateBitfieldRaw_u1 {fl : FieldLayout} {bs : Nat} {k : IntKind}
+    {mb : MemByte} {bv : BitVec k.bits}
+    (hbo : fl.bitOffset? = some (bs, 1)) (hbs : bs < 8)
+    (hty : fl.ty.unqual = .int k) (hu : k.signed = false) (hnc : !fl.ty.isConst = true) :
+    ∃ mb' : MemByte,
+      updateBitfieldRaw fl [mb] (.int k bv) = some [mb'] ∧
+      decodeBitfieldRaw fl [mb'] = some (.int k (BitVec.ofInt k.bits ((bv.toNat % 2 : Nat) : Int))) := by
+  have hncF : fl.ty.isConst = false := by cases hc : fl.ty.isConst <;> simp [hc] at hnc ⊢
+  have hnb : (bs + 1 + 7) / 8 = 1 := by omega
+  have hbit : bv.toNat &&& 1 = bv.toNat % 2 := Nat.and_one_is_mod bv.toNat
+  have hbitLt : bv.toNat % 2 < 2 := Nat.mod_lt _ (by decide)
+  have hshMask : (((1 <<< 1) - 1) <<< bs) = 2 ^ bs := by rw [Nat.shiftLeft_eq]; simp
+  have hmaskLt : 2 ^ bs < 256 := by
+    have : 2 ^ bs ≤ 2 ^ 7 := Nat.pow_le_pow_right (n := 2) (by decide) (by omega)
+    omega
+  have hwMask : (((1 <<< 1) - 1) <<< bs) &&& 0xFF = 2 ^ bs := by
+    rw [hshMask, show (0xFF : Nat) = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.mod_eq_of_lt hmaskLt]
+  have hbitSh : ((bv.toNat &&& ((1 <<< 1) - 1)) <<< bs) = (bv.toNat % 2) * 2 ^ bs := by
+    rw [show (1 <<< 1) - 1 = 1 by decide, hbit, Nat.shiftLeft_eq]
+  have hbitShMod : ((bv.toNat % 2) * 2 ^ bs) &&& (2 ^ bs) = (bv.toNat % 2) * 2 ^ bs := by
+    rcases Nat.mod_two_eq_zero_or_one bv.toNat with h0 | h1
+    · simp [h0]
+    · simp [h1]
+  let oldKV : Nat × Nat := match mb with
+    | .byte x => (0xFF, x.toNat)
+    | .bits km xv => (km.toNat, xv.toNat)
+    | _ => (0, 0)
+  let newK : Nat := oldKV.1 ||| 2 ^ bs
+  let newV : Nat := (oldKV.2 &&& (0xFF - 2 ^ bs)) ||| ((bv.toNat % 2) * 2 ^ bs)
+  let mb' : MemByte := if newK == 0xFF then .byte (UInt8.ofNat newV) else .bits (UInt8.ofNat newK) (UInt8.ofNat newV)
+  have hmb' : updateBitfieldRaw fl [mb] (.int k bv) = some [mb'] := by
+    unfold updateBitfieldRaw
+    simp only [hncF, Bool.not_false, hbo, hnb, bind, Option.bind, guard, pure, Pure.pure,
+      ↓reduceIte, List.range_one, List.map_cons, List.map_nil, Nat.mul_zero, Nat.shiftRight_zero,
+      List.getElem?_cons_zero, hwMask, hbitSh, hbitShMod]
+    cases mb <;> rfl
+  refine ⟨mb', hmb', ?_⟩
+  have holdK : oldKV.1 < 256 := by
+    cases mb with
+    | byte _ => simp [oldKV]
+    | bits km _ => exact km.toBitVec.isLt
+    | _ => simp [oldKV]
+  have holdV : oldKV.2 < 256 := by
+    cases mb with
+    | byte x => exact x.toBitVec.isLt
+    | bits _ xv => exact xv.toBitVec.isLt
+    | _ => simp [oldKV]
+  have hnewKLt : newK < 256 :=
+    Nat.lt_of_lt_of_le (Nat.or_lt_two_pow (n := 8) (by omega) (by omega)) (by decide)
+  obtain ⟨hnewVLt, hvVal, hvBit⟩ := bitfield_u1_extract bs (bv.toNat % 2) oldKV.2 hbs hbitLt holdV
+  have hmaskOk : (newK &&& 2 ^ bs) = 2 ^ bs := by
+    apply Nat.eq_of_testBit_eq; intro i
+    change ((oldKV.1 ||| 2 ^ bs) &&& 2 ^ bs).testBit i = (2 ^ bs).testBit i
+    rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow]
+    cases decide (bs = i) <;> simp
+  have hreqNz : (2 ^ bs == 0) = false := beq_false_of_ne (Nat.ne_of_gt (Nat.two_pow_pos bs))
+  have hdiv : (((bv.toNat % 2) * 2 ^ bs) >>> bs) &&& 1 = bv.toNat % 2 := by
+    rw [Nat.shiftRight_eq_div_pow, Nat.mul_div_cancel _ (Nat.two_pow_pos bs), Nat.and_one_is_mod,
+      Nat.mod_eq_of_lt hbitLt]
+  have hwMask1 : (1 <<< bs) &&& 0xFF = 2 ^ bs := by
+    simpa [show (1 <<< 1) - 1 = 1 by decide] using hwMask
+  have haccByte : ∀ x : UInt8,
+      Mem.readBitfield.acc (1 <<< bs) 0 0 [.byte x] = some x.toNat := by
+    intro x
+    unfold Mem.readBitfield.acc; dsimp only
+    simp only [Nat.shiftRight_zero, hwMask1, hreqNz, Bool.false_eq_true, ↓reduceIte,
+      Nat.zero_or, Nat.shiftLeft_zero]
+    rfl
+  have haccBits : ∀ km xv : UInt8, (km.toNat &&& 2 ^ bs) = 2 ^ bs →
+      Mem.readBitfield.acc (1 <<< bs) 0 0 [.bits km xv] = some (xv.toNat &&& 2 ^ bs) := by
+    intro km xv hkm
+    unfold Mem.readBitfield.acc; dsimp only
+    simp only [Nat.shiftRight_zero, hwMask1, hreqNz, Bool.false_eq_true, ↓reduceIte,
+      hkm, beq_self_eq_true, Nat.zero_or, Nat.shiftLeft_zero]
+    rfl
+  have hg1 : (decide (1 > 0) && decide (1 ≤ 64)) = true := by decide
+  unfold decodeBitfieldRaw
+  simp only [hbo, bind, Option.bind, guard, pure, Pure.pure, hg1, ↓reduceIte, hty, hu,
+    Bool.false_and, Bool.false_eq_true, show (1 <<< 1) - 1 = 1 by decide]
+  have hnewVMod : (UInt8.ofNat newV).toNat = newV := by
+    rw [UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt hnewVLt
+  have hnewKMod : (UInt8.ofNat newK).toNat = newK := by
+    rw [UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt hnewKLt
+  dsimp only [mb']
+  by_cases hk255 : (newK == 255) = true
+  · simp only [hk255, ↓reduceIte]
+    rw [haccByte]; simp only [hnewVMod]; dsimp only [newV]; rw [hvBit]
+  · have hkF : (newK == 255) = false := Bool.eq_false_iff.mpr hk255
+    simp only [hkF, Bool.false_eq_true, ↓reduceIte]
+    rw [haccBits _ _ (by rw [hnewKMod]; exact hmaskOk)]
+    simp only [hnewVMod]; dsimp only [newV]; rw [hvVal, hdiv]
+
+/-- Decoding any bitfield from concrete bytes `us.map MemByte.byte` always succeeds. -/
+theorem decodeBitfieldRaw_concrete {fl : FieldLayout} {bs bw : Nat} {us : List UInt8}
+    (hbo : fl.bitOffset? = some (bs, bw)) (hbw0 : 0 < bw) (hbw64 : bw ≤ 64)
+    (hty : fl.ty.unqual = .bool ∨ ∃ k, fl.ty.unqual = .int k) :
+    ∃ sv av, decodeBitfieldRaw fl (us.map MemByte.byte) = some sv ∧ toAbsVal sv = some av := by
+  have hacc : ∀ (fullMask v sh : Nat) (l : List UInt8),
+      ∃ res, Mem.readBitfield.acc fullMask v sh (l.map MemByte.byte) = some res := by
+    intro fullMask v sh l
+    induction l generalizing v sh with
+    | nil => exact ⟨v, rfl⟩
+    | cons x r ih =>
+      simp only [List.map_cons]
+      unfold Mem.readBitfield.acc; dsimp only
+      split
+      · exact ih v (sh + 8)
+      · exact ih (v ||| (x.toNat <<< sh)) (sh + 8)
+  obtain ⟨res, hres⟩ := hacc (((1 <<< bw) - 1) <<< bs) 0 0 us
+  unfold decodeBitfieldRaw
+  have hg : (decide (bw > 0) && decide (bw ≤ 64)) = true := by simp [hbw0, hbw64]
+  simp only [hbo, bind, Option.bind, guard, pure, Pure.pure, hg, ↓reduceIte, hres]
+  rcases hty with hb | ⟨k, hk⟩
+  · simp only [hb]; exact ⟨_, _, rfl, rfl⟩
+  · simp only [hk]; exact ⟨_, _, rfl, rfl⟩
+
+/-- Updating any bitfield in concrete bytes `us.map MemByte.byte` preserves concreteness. -/
+theorem updateBitfieldRaw_concrete {fl : FieldLayout} {bs bw : Nat} {us : List UInt8} {sv : Val}
+    (hnc : !fl.ty.isConst = true) (hbo : fl.bitOffset? = some (bs, bw))
+    (hbw0 : 0 < bw) (hbw64 : bw ≤ 64) (hlen : us.length = (bs + bw + 7) / 8)
+    (hsv : (∃ x, sv = .bool x) ∨ (∃ k bv, sv = .int k bv)) :
+    ∃ us' : List UInt8, us'.length = us.length ∧
+      updateBitfieldRaw fl (us.map MemByte.byte) sv = some (us'.map MemByte.byte) := by
+  have hncF : fl.ty.isConst = false := by cases hc : fl.ty.isConst <;> simp [hc] at hnc ⊢
+  unfold updateBitfieldRaw
+  have hg : (decide (bw > 0) && decide (bw ≤ 64)) = true := by simp [hbw0, hbw64]
+  simp only [hncF, Bool.not_false, hbo, bind, Option.bind, guard, pure, Pure.pure, hg, ↓reduceIte]
+  let rawVal : Nat := match sv with | .bool x => if x then 1 else 0 | .int _ bv => bv.toNat | _ => 0
+  have hrv : (match sv with | .bool x => some (if x then 1 else 0) | .int _ bv => some bv.toNat | _ => none) =
+      some rawVal := by
+    rcases hsv with ⟨x, rfl⟩ | ⟨k, bv, rfl⟩ <;> rfl
+  let mask := ((1 <<< bw) - 1) <<< bs
+  let shifted := (rawVal &&& ((1 <<< bw) - 1)) <<< bs
+  let us' : List UInt8 := (List.range ((bs + bw + 7) / 8)).map fun i =>
+    let wMask := (mask >>> (8 * i)) &&& 0xFF
+    let oldV := (us.getD i 0).toNat
+    UInt8.ofNat ((oldV &&& (0xFF - wMask)) ||| ((shifted >>> (8 * i)) &&& wMask))
+  refine ⟨us', by simp [us', hlen], ?_⟩
+  have h255 : ∀ wMask : Nat, wMask < 256 → (0xFF ||| wMask) = 0xFF := by
+    intro wMask hw
+    apply Nat.eq_of_testBit_eq; intro j
+    rw [Nat.testBit_or]
+    by_cases hj : j < 8
+    · have : (0xFF : Nat).testBit j = true := by
+        have hlt : ∀ k < 8, (0xFF : Nat).testBit k = true := by decide
+        exact hlt j hj
+      simp [this]
+    · have h2p : 256 ≤ 2 ^ j := by
+        have : 2 ^ 8 ≤ 2 ^ j := Nat.pow_le_pow_right (n := 2) (by decide) (by omega)
+        simpa using this
+      rw [Nat.testBit_lt_two_pow (by omega), Nat.testBit_lt_two_pow (by omega)]; rfl
+  rcases hsv with ⟨x, rfl⟩ | ⟨k, bv, rfl⟩ <;>
+    (simp only [Option.some.injEq]; apply List.ext_getElem (by simp [us']);
+     intro i hi1 hi2; have hiLt : i < us.length := by simp at hi1; omega
+     simp only [us', mask, shifted, rawVal, List.getElem_map, List.getElem_range]
+     rw [List.getElem?_map, List.getElem?_eq_getElem hiLt]
+     have hwLt : ((((1 <<< bw) - 1) <<< bs) >>> (8 * i)) &&& 0xFF < 256 :=
+       Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+     simp [h255 _ hwLt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiLt])
+
+/-- Refinement relation between abstract byte lists: `bs'` preserves every `some u` entry of `bs`. -/
+def bytesRefine (bs bs' : List (Option UInt8)) : Prop :=
+  bs'.length = bs.length ∧ ∀ (i : Nat) (u : UInt8), bs[i]? = some (some u) → bs'[i]? = some (some u)
+
+theorem bytesRefine_refl (bs : List (Option UInt8)) : bytesRefine bs bs :=
+  ⟨rfl, fun _ _ h => h⟩
+
+theorem bytesMatch_of_refine {bs bs' : List (Option UInt8)} {raw : List MemByte}
+    (href : bytesRefine bs bs') (hm : bytesMatch bs' raw) : bytesMatch bs raw := by
+  refine ⟨hm.1.trans href.1, fun i hi => ?_⟩
+  cases hbi : bs[i]'hi with
+  | none => trivial
+  | some u =>
+    have hbi' : bs'[i]? = some (some u) := href.2 i u (by rw [List.getElem?_eq_getElem hi, hbi])
+    have hi' : i < bs'.length := by rw [href.1]; exact hi
+    have hm' := hm.2 i hi'
+    rw [List.getElem?_eq_getElem hi'] at hbi'
+    have hget : bs'[i]'hi' = some u := Option.some.inj hbi'
+    rw [hget] at hm'
+    exact hm'
+
+theorem c99ByteSlice_of_refine (b : Nat) (off : Int) {bs bs' : List (Option UInt8)}
+    (href : bytesRefine bs bs') :
+    IProp.entails (c99ByteSlice b off bs') (c99ByteSlice b off bs) := by
+  intro h hIn
+  rcases hIn with ⟨hoff, raw, hm, rfl⟩
+  exact ⟨hoff, raw, bytesMatch_of_refine href hm, rfl⟩
+
+theorem toAbsVal_agg_bytesMatch {sv : Val} {bs : List (Option UInt8)}
+    (h : toAbsVal sv = some (.agg bs)) :
+    ∃ raw : List MemByte, sv = .agg raw ∧ bytesMatch bs raw := by
+  cases sv with
+  | agg raw =>
+    simp only [toAbsVal, Option.some.injEq, AbsVal.agg.injEq] at h
+    subst h
+    refine ⟨raw, rfl, by simp, fun i hi => ?_⟩
+    have hi' : i < raw.length := by simpa using hi
+    simp only [List.getElem_map]
+    cases hr : raw[i]'hi' with
+    | byte u => simp [List.getElem?_eq_getElem hi', hr]
+    | undef | ptrFrag _ _ _ _ | fnFrag _ _ _ | bits _ _ => simp
+  | void | bool _ | int _ _ | flt _ | ptr _ _ _ | fnPtr _ _ | null | undef =>
+    simp [toAbsVal] at h
+
+theorem bytesRefine_of_bytesMatch {bs : List (Option UInt8)} {raw : List MemByte}
+    (hm : bytesMatch bs raw) :
+    bytesRefine bs (raw.map fun | .byte u => some u | _ => none) := by
+  refine ⟨by simp [hm.1], fun i u h => ?_⟩
+  have hi : i < bs.length := Nat.lt_of_not_ge fun hge => by
+    rw [List.getElem?_eq_none hge] at h; cases h
+  have hbi : bs[i]'hi = some u := by
+    rw [List.getElem?_eq_getElem hi] at h; exact Option.some.inj h
+  have hm' := hm.2 i hi
+  rw [hbi] at hm'
+  rw [List.getElem?_map, hm']
+  rfl
+
+private theorem int64_eq_ofInt_toNat_local {so : Int64} (h : 0 ≤ so.toInt) :
+    so = Int64.ofInt so.toInt.toNat := by
+  apply Int64.toInt_inj.mp
+  have hlt : so.toInt.toNat < 2 ^ 63 := by
+    have := so.toInt_lt; omega
+  rw [Heaplet.int64_ofInt_nat hlt, Int.toNat_of_nonneg h]
+
+theorem readTyped_agg_of_byteSlice {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
+    {tags : TypeEnv} {b : BlockId} {so : Int64} {sub : SubObj} {blk : Block}
+    {ty : CTy} {bs : List (Option UInt8)}
+    (hagg : (∃ tag, ty.unqual = .structTy tag) ∨ (∃ tag, ty.unqual = .unionTy tag))
+    (hblk : m.blocks b = some blk)
+    (hh : Heaplet.Holds globals m (Heaplet.op h F))
+    (hsl : c99ByteSlice b so.toInt bs h)
+    (hlen : bs.length = sizeofTy tags ty.unqual)
+    (hpos : 0 < bs.length)
+    (hal : Mem.isAligned blk so (alignofTy tags ty.unqual) = true)
+    (hlo : sub.lo ≤ so.toInt.toNat) (hhi : so.toInt.toNat + bs.length ≤ sub.hi)
+    (hsz : sub.hi ≤ blk.size) :
+    ∃ (raw : List MemByte) (bs' : List (Option UInt8)),
+      m.readTyped tags b so sub ty = some (.agg raw) ∧
+      toAbsVal (.agg raw) = some (.agg bs') ∧
+      bytesRefine bs bs' := by
+  rcases hsl with ⟨hoff, raw, hm, rfl⟩
+  have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat_local hoff
+  have hrd : m.readBytes b so sub (sizeofTy tags ty.unqual) = some raw := by
+    rw [← hlen, ← hm.1, hsoEq]
+    exact Heaplet.readBytes_ofBytesOnly hblk hh hlo (by rw [hm.1]; exact hhi) hsz
+  have hg : (decide (sizeofTy tags ty.unqual > 0) && Mem.isAligned blk so (alignofTy tags ty.unqual)) = true := by
+    simp [hal]; omega
+  refine ⟨raw, raw.map (fun | .byte u => some u | _ => none), ?_, rfl, bytesRefine_of_bytesMatch hm⟩
+  unfold Mem.readTyped
+  simp only [hblk, bind, Option.bind, guard, pure, Pure.pure, hg, ↓reduceIte, hrd]
+  rcases hagg with ⟨tag, ht⟩ | ⟨tag, ht⟩ <;> simp [ht]
+
+theorem writeTyped_agg_of_byteSlice {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
+    {tags : TypeEnv} {b : BlockId} {so : Int64} {sub : SubObj} {blk : Block}
+    {ty : CTy} {oldBs newBs : List (Option UInt8)} {sv : Val}
+    (hagg : (∃ tag, ty.unqual = .structTy tag) ∨ (∃ tag, ty.unqual = .unionTy tag))
+    (hnc : !ty.isConst = true)
+    (hblk : m.blocks b = some blk) (hrw : blk.perm = .rw) (hro : blk.roRanges = [])
+    (hcf : Heaplet.compat h F)
+    (hh : Heaplet.Holds globals m (Heaplet.op h F))
+    (hsl : c99ByteSlice b so.toInt oldBs h)
+    (hto : toAbsVal sv = some (.agg newBs))
+    (hlenOld : oldBs.length = sizeofTy tags ty.unqual)
+    (hlenNew : newBs.length = sizeofTy tags ty.unqual)
+    (hal : Mem.isAligned blk so (alignofTy tags ty.unqual) = true)
+    (hlo : sub.lo ≤ so.toInt.toNat) (hhi : so.toInt.toNat + newBs.length ≤ sub.hi)
+    (hsz : sub.hi ≤ blk.size) :
+    ∃ m' h',
+      m.writeTyped tags b so sub ty sv = some m' ∧
+      c99ByteSlice b so.toInt newBs h' ∧
+      Heaplet.compat h' F ∧
+      Heaplet.Holds globals m' (Heaplet.op h' F) ∧
+      m'.stackDepth = m.stackDepth ∧
+      (∀ b' rbs, m.hasRoCStr b' rbs → m'.hasRoCStr b' rbs) := by
+  have hncF : ty.isConst = false := by cases hc : ty.isConst <;> simp [hc] at hnc ⊢
+  rcases hsl with ⟨hoff, oldRaw, hmOld, rfl⟩
+  obtain ⟨newRaw, rfl, hmNew⟩ := toAbsVal_agg_bytesMatch hto
+  have hlenEq : newRaw.length = oldRaw.length := by
+    rw [hmNew.1, hmOld.1, hlenNew, hlenOld]
+  have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat_local hoff
+  obtain ⟨m', hwr, hc', hh', hsd', hro'⟩ :=
+    Heaplet.writeBytes_ofBytesOnly hblk hrw hro hcf hh hlenEq hlo (by rw [hmNew.1]; exact hhi) hsz
+  have hwrT : m.writeTyped tags b so sub ty (.agg newRaw) = some m' := by
+    unfold Mem.writeTyped
+    have henc : Mem.encodeVal ty (.agg newRaw) = some newRaw := by
+      unfold Mem.encodeVal
+      rcases hagg with ⟨tag, ht⟩ | ⟨tag, ht⟩ <;> simp [ht]
+    have hbl : (newRaw.length == sizeofTy tags ty.unqual) = true := by
+      rw [hmNew.1, hlenNew]; exact beq_self_eq_true _
+    simp only [bind, Option.bind, guard, pure, Pure.pure, hncF, Bool.not_false, hblk, hal, ↓reduceIte, henc, hbl]
+    rw [hsoEq]; exact hwr
+  exact ⟨m', Heaplet.ofBytesOnly b so.toInt.toNat newRaw, hwrT,
+    ⟨hoff, newRaw, hmNew, rfl⟩, hc', hh', hsd', hro'⟩
+
+/-- `bytesMatch (us.map some) raw` forces `raw = us.map MemByte.byte`. -/
+theorem bytesMatch_map_some_eq {us : List UInt8} {raw : List MemByte}
+    (hm : bytesMatch (us.map some) raw) : raw = us.map MemByte.byte := by
+  apply List.ext_getElem (by simpa using hm.1)
+  intro i hi1 hi2
+  have hi' : i < (us.map some).length := by simpa using hi2
+  have hmi := hm.2 i hi'
+  simp only [List.getElem_map] at hmi ⊢
+  rw [List.getElem?_eq_getElem hi1] at hmi
+  exact Option.some.inj hmi
+
+/-- Convert an initialized concrete byte slice of an owned aligned block into an initialized
+`c99PointsTo` for any value `av` decoded from `us.map MemByte.byte`. -/
+theorem c99ByteSlice_concrete_to_pointsTo_of_owned_aligned {tags : TypeEnv} {b : Nat}
+    {dom : AllocDomain} {sz al : Nat} {off : Int} {ty : CTy} {us : List UInt8}
+    {sv : Val} {av : AbsVal}
+    (hoff : 0 ≤ off) (hszPos : 0 < sizeofTy tags ty.unqual)
+    (hlen : us.length = sizeofTy tags ty.unqual)
+    (hhi : off.toNat + sizeofTy tags ty.unqual ≤ sz)
+    (halDiv : alignofTy tags ty.unqual ∣ al)
+    (hoffAl : off.toNat % alignofTy tags ty.unqual = 0)
+    (hdec : decodeVal ty (us.map MemByte.byte) = some sv)
+    (hto : toAbsVal sv = some av) :
+    IProp.entails
+      (@IProp.sep Heaplet _
+        (@IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+        (c99ByteSlice b off (us.map some)))
+      (@IProp.sep Heaplet _
+        (@IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+        (c99PointsTo tags b off ty (some av))) := by
+  intro h hIn
+  rcases hIn with ⟨hOA, hBS, hc1, rfl, ⟨hO, hA, hcOA, rfl, ⟨bm, hbmSz, hbmRw, hbmRo, halP, hheap, rfl⟩,
+    ⟨bmA, hbaseAl, _, _, rfl⟩⟩, ⟨_, raw, hm, rfl⟩⟩
+  have hrawEq : raw = us.map MemByte.byte := bytesMatch_map_some_eq hm
+  subst hrawEq
+  have hbmEq : bm = bmA := by
+    have hbi := hcOA.2.2.2.2.2.2.2.2 b
+    simp [Heaplet.ofAllocBlk, Heaplet.ofBlkInfo] at hbi
+    exact hbi
+  subst hbmEq
+  have hbaseMod : (bm.baseAddr + off.toNat) % alignofTy tags ty.unqual = 0 := by
+    obtain ⟨k, hk⟩ := halDiv
+    have h1 : bm.baseAddr % alignofTy tags ty.unqual = 0 := by
+      have : bm.baseAddr % (alignofTy tags ty.unqual * k) = 0 := by rwa [← hk]
+      exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_mul_right _ k) (Nat.dvd_of_mod_eq_zero this))
+    rw [Nat.add_mod, h1, hoffAl, Nat.zero_add, Nat.zero_mod]
+  have hc2 : Heaplet.compat (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytes b off.toNat (us.map MemByte.byte) bm) := by
+    rw [Heaplet.ofBytes_eq_op]
+    refine ⟨fun _ => .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.empty]),
+      fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
+      fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩,
+      ⟨fun bid => ⟨.inr rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl, .inr rfl, .inl rfl⟩,
+       fun k => ⟨.inr rfl, .inl rfl⟩,
+       fun bid => ?_⟩⟩
+    by_cases hbe : bid = b
+    · subst hbe; exact .inr (.inr (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytesOnly, Heaplet.empty]))
+    · exact .inl (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.empty, hbe])
+  refine ⟨Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm),
+    Heaplet.ofBytes b off.toNat (us.map MemByte.byte) bm, hc2, ?_,
+    ⟨Heaplet.ofAllocBlk b dom bm, Heaplet.ofBlkInfo b bm, hcOA, rfl,
+      ⟨bm, hbmSz, hbmRw, hbmRo, halP, hheap, rfl⟩, ⟨bm, hbaseAl, hbmRw, hbmRo, rfl⟩⟩,
+    ⟨hoff, hszPos, bm, us.map MemByte.byte, by simpa using hlen, by omega, hbaseMod,
+      fun _ => ⟨hbmRw, hbmRo⟩, ⟨sv, hdec, hto⟩, rfl⟩⟩
+  change Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytesOnly b off.toNat (us.map MemByte.byte)) =
+    Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk b dom bm) (Heaplet.ofBlkInfo b bm))
+      (Heaplet.ofBytes b off.toNat (us.map MemByte.byte) bm)
+  apply Heaplet.ext
+  · simp [Heaplet.op, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty]
+  · intro _; simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty]
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro bid
+    by_cases hbe : bid = b <;> simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty, hbe]
+  · intro bid
+    by_cases hbe : bid = b <;> simp [Heaplet.op, Heaplet.optOp, Heaplet.ofAllocBlk, Heaplet.ofBlkInfo, Heaplet.ofBytes, Heaplet.ofBytesOnly, Heaplet.empty, hbe]
+
+/-- Decoding an integer type from any `k.bytes` concrete bytes always succeeds. -/
+theorem decodeVal_int_concrete {ty : CTy} {k : IntKind} {us : List UInt8}
+    (hty : ty.unqual = .int k) (hlen : us.length = k.bytes) :
+    ∃ sv v, decodeVal ty (us.map MemByte.byte) = some sv ∧ toAbsVal sv = some (.int k v) := by
+  have hgo : ∀ (acc sh : Nat) (l : List UInt8),
+      ∃ res, Mem.decodeInt.go acc sh (l.map MemByte.byte) = some res := by
+    intro acc sh l
+    induction l generalizing acc sh with
+    | nil => exact ⟨acc, rfl⟩
+    | cons u r ih => exact ih (acc ||| (u.toNat <<< sh)) (sh + 8)
+  obtain ⟨res, hres⟩ := hgo 0 0 us
+  unfold decodeVal
+  simp only [hty, Mem.decodeInt, List.length_map, hlen, beq_self_eq_true, guard, pure, Pure.pure,
+    ↓reduceIte, bind, Option.bind, hres, Option.map_some]
+  exact ⟨.int k (BitVec.ofNat k.bits res), _, rfl, rfl⟩
+
+/-- Decoding zero bytes produces `0` for any integer type, `false` for `bool`, and `null` for any
+pointer or function pointer type. -/
+theorem decodeVal_zero_int {ty : CTy} {k : IntKind} (hty : ty.unqual = .int k) :
+    ∃ sv, decodeVal ty ((List.replicate k.bytes (0 : UInt8)).map MemByte.byte) = some sv ∧
+      toAbsVal sv = some (.int k 0) := by
+  have hgo : ∀ (sh n : Nat),
+      Mem.decodeInt.go 0 sh ((List.replicate n (0 : UInt8)).map MemByte.byte) = some 0 := by
+    intro sh n
+    induction n generalizing sh with
+    | zero => rfl
+    | succ m ih =>
+      simp only [List.replicate_succ, List.map_cons, Mem.decodeInt.go, UInt8.toNat_zero,
+        Nat.zero_shiftLeft, Nat.zero_or]
+      exact ih (sh + 8)
+  unfold decodeVal
+  simp only [hty, Mem.decodeInt, List.length_map, List.length_replicate, beq_self_eq_true,
+    guard, pure, Pure.pure, ↓reduceIte, bind, Option.bind, hgo, Option.map_some]
+  refine ⟨.int k (BitVec.ofNat k.bits 0), rfl, ?_⟩
+  simp only [toAbsVal, Option.some.injEq, AbsVal.int.injEq, true_and]
+  cases hk : k.signed <;> simp
+
+theorem decodeVal_zero_ptr {ty pty : CTy} (hty : ty.unqual = .ptr pty) :
+    decodeVal ty ((List.replicate 8 (0 : UInt8)).map MemByte.byte) = some .null := by
+  unfold decodeVal; simp [hty]; rfl
+
+theorem decodeVal_zero_fnPtr {ty rty : CTy} {ptys : List CTy} {va : Bool}
+    (hty : ty.unqual = .fnPtr rty ptys va) :
+    decodeVal ty ((List.replicate 8 (0 : UInt8)).map MemByte.byte) = some .null := by
+  unfold decodeVal; simp [hty]; rfl
+
+theorem decodeVal_zero_bool {ty : CTy} (hty : ty.unqual = .bool) :
+    decodeVal ty ((List.replicate 1 (0 : UInt8)).map MemByte.byte) = some (.bool false) := by
+  unfold decodeVal; simp [hty]
+
+/-- Concrete byte extraction from an initialized integer `c99PointsTo` of any `IntKind`. -/
+theorem c99PointsTo_int_concrete {tags : TypeEnv} {b : Nat} {off : Int} {ty : CTy} {k : IntKind}
+    {v : Int} {h : Heaplet} (hty : ty.unqual = .int k)
+    (hp : c99PointsTo tags b off ty (some (.int k v)) h) :
+    ∃ (us : List UInt8) (sv : Val), us.length = k.bytes ∧
+      decodeVal ty (us.map MemByte.byte) = some sv ∧ toAbsVal sv = some (.int k v) ∧
+      (@IProp.sep Heaplet _ (c99ByteSlice b off (us.map some)) (fun _ => True)) h := by
+  rcases hp with ⟨hoff, _, bm, raw, hlen, _, _, _, ⟨sv, hdec, hto⟩, rfl⟩
+  have hlenK : raw.length = k.bytes := by simpa [hty, sizeofTy] using hlen
+  have hdec' := hdec
+  unfold decodeVal at hdec'
+  simp only [hty, Option.map_eq_some_iff] at hdec'
+  obtain ⟨bv, hdi, _⟩ := hdec'
+  have hconcr : ∀ (acc shift : Nat) (l : List MemByte) (res : Nat),
+      Mem.decodeInt.go acc shift l = some res → ∃ us : List UInt8, l = us.map MemByte.byte := by
+    intro acc shift l
+    induction l generalizing acc shift with
+    | nil => intro _ _; exact ⟨[], rfl⟩
+    | cons mb rest ih =>
+      intro res hgo
+      cases mb with
+      | byte u =>
+        obtain ⟨us, rfl⟩ := ih (acc ||| (u.toNat <<< shift)) (shift + 8) res hgo
+        exact ⟨u :: us, rfl⟩
+      | undef | ptrFrag _ _ _ _ | fnFrag _ _ _ | bits _ => simp [Mem.decodeInt.go] at hgo
+  unfold Mem.decodeInt at hdi
+  simp only [hlenK, beq_self_eq_true, guard, pure, Pure.pure, ↓reduceIte, bind, Option.bind] at hdi
+  cases hgo : Mem.decodeInt.go 0 0 raw with
+  | none => simp [hgo] at hdi
+  | some res =>
+    obtain ⟨us, rfl⟩ := hconcr 0 0 raw res hgo
+    have husLen : us.length = k.bytes := by simpa using hlenK
+    refine ⟨us, sv, husLen, hdec, hto, Heaplet.ofBytesOnly b off.toNat (us.map MemByte.byte),
+      Heaplet.ofBlkInfo b bm, Heaplet.compat_ofBytesOnly_ofBlkInfo b off.toNat _ bm,
+      Heaplet.ofBytes_eq_op b off.toNat _ bm,
+      ⟨hoff, us.map MemByte.byte, ⟨by simp, fun i hi => by
+        have hi' : i < us.length := by simpa using hi
+        simp [hi']⟩, rfl⟩, trivial⟩
+
+/-- Any concrete segment `us.map some` inside a byte list is preserved verbatim by `bytesRefine`. -/
+theorem bytesRefine_drop_take {pre suf bs' : List (Option UInt8)} {us : List UInt8}
+    (href : bytesRefine (pre ++ us.map some ++ suf) bs') :
+    (bs'.drop pre.length).take us.length = us.map some := by
+  have hlen : bs'.length = pre.length + us.length + suf.length := by
+    have := href.1; simp [List.length_append, List.length_map] at this; omega
+  apply List.ext_getElem (by simp [List.length_take, List.length_drop, hlen]; omega)
+  intro i hi1 hi2
+  have hiU : i < us.length := by simpa using hi2
+  have hpi : pre.length + i < (pre ++ us.map some ++ suf).length := by
+    simp [List.length_append]; omega
+  have hsrc : (pre ++ us.map some ++ suf)[pre.length + i]? = some (some (us[i]'hiU)) := by
+    rw [List.getElem?_eq_getElem hpi]
+    simp [hiU]
+  have hdst := href.2 (pre.length + i) (us[i]'hiU) hsrc
+  have hpi' : pre.length + i < bs'.length := by omega
+  rw [List.getElem?_eq_getElem hpi'] at hdst
+  have hval := Option.some.inj hdst
+  simp [List.getElem_take, List.getElem_drop, hval]
 
 end Logic.Soundness

@@ -38,7 +38,7 @@ c_contract "main" (argc : int, argv : char**) -> int
   ensures  no_ub
 ```
 
-- **Front-door theorem:** [proof/Curl/Contract.lean](proof/Curl/Contract.lean) (`Curl.safety`, 63 LOC)
+- **Front-door theorem:** [proof/Curl/Contract.lean](proof/Curl/Contract.lean) (`Curl.safety`, 66 LOC)
 - **Non-vacuity witnesses:** [proof/Curl/NonVacuity.lean](proof/Curl/NonVacuity.lean) (`safety_nonvacuous`, `contract_pre_satisfiable`)
 - **All trusted code in one folder:** [tcb/](tcb/README.md) — everything outside `tcb/` is **0 TCB** and kernel-checked by Lean 4.
 
@@ -50,11 +50,11 @@ c_contract "main" (argc : int, argv : char**) -> int
 |---|---|
 | **Default branch** | `main` (CI runs on `main`) |
 | **Semantics** | One total, executable `Semantics.step` + `Libc.call` ([tcb/Semantics/](tcb/Semantics/), [tcb/Libc/](tcb/Libc/)); asynchronous signals modelled; threads next |
-| **Trusted base (`tcb/`)**, measured by `lake test` | Kernel (`Core` + `Semantics` + `Spec`) **2,072 / 5,000 LOC** · C-to-IR translator (`tcb/c2lean`) **9,532 LOC** · libc/syscall model (`tcb/Libc`) **2,500 LOC** |
+| **Trusted base (`tcb/`)**, measured by `lake test` | Kernel (`Core` + `Semantics` + `Spec`) **2,072 / 5,000 LOC** · C-to-IR translator (`tcb/c2lean`) **9,532 LOC** · libc/syscall model (`tcb/Libc`) **2,503 LOC** |
 | **Translated C codebase (0 TCB)** | All **605** `curl-core` translation units checked into `proof/`: `curl` (**236** in `proof/Curl/Code/All/`), `mbedTLS` (**116** in `proof/Mbedtls/All/`), `zlib` (**15** in `proof/Zlib/All/`), `libpsl` (**2** in `proof/Libpsl/All/`), `musl` (**236** in `proof/Musl/All/` + 3 glibc bridge units) |
-| **Program logic & Proofs** | Iris separation logic (`proof/Logic/`, 12,142 LOC, **1,609 declarations**) + `Curl.safety` (`proof/Curl/IrisProof/`, 4,248 LOC, **3,028 declarations**): **16 TUs / 100 functions** proved (**15 `curl` TUs / 99 functions**: `tool_main`, `tool_stderr`, `timediff`, `strcopy`, all 12 non-variadic `dynbuf` functions, all 18 `warnless` functions, all 4 `strdup` functions, all 7 `bufref` functions, all 6 `strcase` functions, all 12 `llist` functions, `nonblock`, `wait`, all 5 `strequal` functions, all 5 `slist` functions, and all 22 `strparse` functions + **1 `musl` TU / 1 function**: `explicit_bzero`), 4 unlinked `main` callees assumed; **0 `sorry`**, standard axioms only |
+| **Program logic & Proofs** | Iris separation logic (`proof/Logic/`, 17,125 LOC, **2,346 declarations**) + `Curl.safety` (`proof/Curl/IrisProof/`, 6,948 LOC, **2,496 declarations**): **22 TUs / 146 functions** proved (**18 `curl` TUs / 142 functions**: `tool_main`, `tool_stderr`, `timediff`, `strcopy`, all 12 non-variadic `dynbuf` functions, all 18 `warnless` functions, all 4 `strdup` functions, all 7 `bufref` functions, all 6 `strcase` functions, all 12 `llist` functions, `nonblock`, `wait`, all 5 `strequal` functions, all 5 `slist` functions, all 22 `strparse` functions, all 9 `timeval` functions, all 11 `splay` functions, and all 23 `hash` functions + **4 `musl` TUs / 4 functions**: `explicit_bzero`, `gettimeofday`, `__secs_to_tm`, `gmtime_r`), 4 unlinked `main` callees assumed; **0 `sorry`**, standard axioms only |
 | **Tests** | **84/84** Rust unit tests · **80/80** semantic litmus tests · **99/99** local C tests (`tests/*.c`) and **1,348** external corpus programs (**1,447 / 1,617** total) agreeing with Clang, **0 mismatches**, **0 missed UB** · `curl` test suite on curl-core (**893** pass, 16 known gaps, 8 CI shards) and `curl-full` (16 CI shards) |
-| **Next** | Extend `proof/Logic/` with bit-fields, `goto`, and varargs (`base64`, `splay`, `hash`, `tool_msgs`, `tool_cfgable`) under the strict 1:1–1:2 proof-to-C LoC budget; add threads to `tcb/Semantics` (Phase 1); close the 16 curl-core test gaps and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5) |
+| **Next** | Continue the `multi` vertical slice (`lib/multi_ntfy.c`, `lib/multi_ev.c`, `lib/multi.c`) and connect `tool_msgs`/`tool_cfgable`/`tool_operate` to `main` (adding varargs & bit-fields to `proof/Logic/`) under the strict 1:1–1:2 proof-to-C LoC budget; add threads to `tcb/Semantics` (Phase 1); close the 16 curl-core test gaps and HTTPS ([docs/PLAN.md](docs/PLAN.md) §5) |
 
 ---
 

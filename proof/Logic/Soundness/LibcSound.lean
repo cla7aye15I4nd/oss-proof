@@ -763,13 +763,14 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
             simp
 
 /-- Soundness of C11 `memcpy(dst, src, n)`. -/
-theorem extValid_memcpy
+private theorem extValid_copy_disjoint (fnName : String) (hFn : fnName = "memcpy" ∨ fnName = "memmove")
     (bd bs dsz ssz : Nat) (doff soff : Int)
     (dstOld srcBs : List (Option UInt8)) (M : IProp Heaplet)
     (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm ∧ c99ReadableBlock bs ssz hm) :
-    (c99Logic LibcRel.ExtStep).ExtValid "memcpy"
+    (c99Logic LibcRel.ExtStep).ExtValid fnName
       (memcpySummary (c99Logic LibcRel.ExtStep) bd bs dsz ssz doff soff dstOld srcBs M) := by
-  refine ⟨by decide, c99SigTblKept_of_not_sig (by decide), ?_⟩
+  refine ⟨by rcases hFn with rfl | rfl <;> decide,
+    c99SigTblKept_of_not_sig (by rcases hFn with rfl | rfl <;> decide), ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
   dsimp only [memcpySummary, c99Logic] at hpre
   rcases hpre with ⟨hP, hRest, hcPR, heqP, ⟨⟨dlo, dhi, slo, shi, rfl, hdLen, hnLt, hdoff, hdlo, hdhi, hdsz, hsoff, hslo, hshi, hssz⟩, rfl⟩,
@@ -848,24 +849,27 @@ theorem extValid_memcpy
     Heaplet.writeBytes_ofBytesOnly (oldBs := dstRaw) (newBs := srcRaw) hblkD hblkDRw hblkDRo hc_Dst_SrcMF hholdsDst
       (by omega) hdlo (by rw [hsrLen]; exact hdhi) (by omega)
   have hwrDst' : m.writeBytes bd od sd srcRaw = some m' := by rw [hodEq]; exact hwrDst
-  have hpreOk : LibcRel.ExtPre "memcpy" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 srcBs.length)] m os :=
-    ⟨⟨.ptr bd od sd, m', os, .memStr (.memcpy_ok bd bs od os_ sd ss srcBs.length srcRaw m m' os hdis hrdSrc hwrDst')⟩, trivial⟩
-  refine ⟨⟨.ok (.ptr bd od sd) m' os, hpreOk, .memStr (.memcpy_ok bd bs od os_ sd ss srcBs.length srcRaw m m' os hdis hrdSrc hwrDst')⟩, ?_⟩
+  have hStep : LibcRel.ExtOk fnName [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 srcBs.length)] m os (.ptr bd od sd) m' os := by
+    rcases hFn with rfl | rfl
+    · exact .memStr (.memcpy_ok bd bs od os_ sd ss srcBs.length srcRaw m m' os hdis hrdSrc hwrDst')
+    · exact .memStr (.memmove_ok bd bs od os_ sd ss srcBs.length srcRaw m m' os hrdSrc hwrDst')
+  have hpreOk : LibcRel.ExtPre fnName [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 srcBs.length)] m os :=
+    ⟨⟨.ptr bd od sd, m', os, hStep⟩, by rcases hFn with rfl | rfl <;> trivial⟩
+  refine ⟨⟨.ok (.ptr bd od sd) m' os, hpreOk, hStep⟩, ?_⟩
   intro out hout
   cases out with
   | ub => exact False.elim (hout hpreOk)
   | exit _ _ _ | callFn _ _ _ _ _ => exact False.elim hout
   | ok rv mOut osOut =>
     rcases hout with ⟨_, hok⟩
-    generalize hfn : ("memcpy" : String) = fn at hok
+    generalize hfn : fnName = fn at hok
     generalize hargs : ([Val.ptr bd od sd, Val.ptr bs os_ ss, Val.int .u64 (BitVec.ofNat 64 srcBs.length)] : List Val) = args at hok
     cases hok with
-    | alloc ha => cases ha <;> simp at hfn
-    | posixFd hp => cases hp <;> simp at hfn
+    | alloc ha => cases ha <;> rcases hFn with rfl | rfl <;> simp at hfn
+    | posixFd hp => cases hp <;> rcases hFn with rfl | rfl <;> simp at hfn
     | memStr hm =>
-      cases hm <;> first | (simp at hfn; done) | skip
-      case memcpy_zero_c2y =>
-        rename_i dst' src' _ _
+      cases hm with
+      | memcpy_zero_c2y dst' src' _ _ | memmove_zero_c2y dst' src' _ _ =>
         injection hargs with hd' htl1
         injection htl1 with hs' htl2
         injection htl2 with hn' _
@@ -885,8 +889,8 @@ theorem extValid_memcpy
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hcMS, rfl, hMetaP, Heaplet.ofBytesOnly bd od.toInt.toNat [], Heaplet.ofBytesOnly bs os_.toInt.toNat [], hcDS, rfl,
           ⟨hdoff, [], ⟨hsrLen, hsrMatch⟩, rfl⟩, ⟨hsoff, [], ⟨hsrLen, hsrMatch⟩, rfl⟩⟩
-      case memcpy_ok =>
-        rename_i bd' bs' od' os' sd' ss' n' bytes' hdis' hrd' hwr'
+      | memcpy_ok bd' bs' od' os' sd' ss' n' bytes' _ _ _ _ hrd' hwr'
+      | memmove_ok bd' bs' od' os' sd' ss' n' bytes' _ _ _ hrd' hwr' =>
         injection hargs with hd' htl1
         injection htl1 with hs' htl2
         injection htl2 with hn' _
@@ -899,8 +903,6 @@ theorem extValid_memcpy
         subst hnEq
         rw [hrdSrc] at hrd'; cases hrd'
         rw [hwrDst'] at hwr'; cases hwr'
-        -- Repack `op (ofBytesOnly bd od srcRaw) (op (ofBytesOnly bs os_ srcRaw) (op hMeta F))`
-        -- into `op (op hMeta (op (ofBytesOnly bd od srcRaw) (ofBytesOnly bs os_ srcRaw))) F`
         have hc_newDS : Heaplet.compat (Heaplet.ofBytesOnly bd od.toInt.toNat srcRaw) (Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw) := by
           have h1 := Heaplet.compat_symm _ _ hc_newDst_SrcMF
           rw [Heaplet.op_comm _ (Heaplet.op hMeta F) hc_Src_MF] at h1
@@ -935,6 +937,23 @@ theorem extValid_memcpy
         refine ⟨Heaplet.empty, _, Heaplet.compat_emp_left _, (Heaplet.op_emp_left _).symm, ⟨rfl, rfl⟩,
           hMeta, _, hc_M_newS, rfl, hMetaP, Heaplet.ofBytesOnly bd od.toInt.toNat srcRaw, Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw, hc_newDS, rfl,
           ⟨hdoff, srcRaw, ⟨hsrLen, hsrMatch⟩, rfl⟩, ⟨hsoff, srcRaw, ⟨hsrLen, hsrMatch⟩, rfl⟩⟩
+      | _ => rcases hFn with rfl | rfl <;> simp at hfn
+
+theorem extValid_memcpy
+    (bd bs dsz ssz : Nat) (doff soff : Int)
+    (dstOld srcBs : List (Option UInt8)) (M : IProp Heaplet)
+    (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm ∧ c99ReadableBlock bs ssz hm) :
+    (c99Logic LibcRel.ExtStep).ExtValid "memcpy"
+      (memcpySummary (c99Logic LibcRel.ExtStep) bd bs dsz ssz doff soff dstOld srcBs M) :=
+  extValid_copy_disjoint "memcpy" (.inl rfl) bd bs dsz ssz doff soff dstOld srcBs M hM
+
+theorem extValid_memmove_disjoint
+    (bd bs dsz ssz : Nat) (doff soff : Int)
+    (dstOld srcBs : List (Option UInt8)) (M : IProp Heaplet)
+    (hM : ∀ hm, M hm → c99WritableBlock bd dsz hm ∧ c99ReadableBlock bs ssz hm) :
+    (c99Logic LibcRel.ExtStep).ExtValid "memmove"
+      (memcpySummary (c99Logic LibcRel.ExtStep) bd bs dsz ssz doff soff dstOld srcBs M) :=
+  extValid_copy_disjoint "memmove" (.inr rfl) bd bs dsz ssz doff soff dstOld srcBs M hM
 
 private theorem ofBytesOnly_split3 (b : BlockId) (baseOff rel n : Nat) (raw : List MemByte)
     (hle : rel + n ≤ raw.length) :
@@ -1696,6 +1715,8 @@ theorem c99MemStrAxioms : MemStrAxioms (c99Logic (extRel Libc.call)) where
     transfer (by decide) (extValid_memcpy bd bs dsz ssz doff soff dstOld srcBs M hM)
   hMemmove := fun b sz baseOff fullBs M dstOff srcOff n hM =>
     transfer (by decide) (extValid_memmove b sz baseOff fullBs M dstOff srcOff n hM)
+  hMemmoveDisjoint := fun bd bs dsz ssz doff soff dstOld srcBs M hM =>
+    transfer (by decide) (extValid_memmove_disjoint bd bs dsz ssz doff soff dstOld srcBs M hM)
   hMemset := fun bd dsz doff dstOld M hM => transfer (by decide) (extValid_memset bd dsz doff dstOld M hM)
   hStrlen := fun b sz off str P hP => transfer (by decide) (extValid_strlen b sz off str P hP)
   hStrcmp := fun b1 b2 sz1 sz2 off1 off2 s1 s2 P hP =>

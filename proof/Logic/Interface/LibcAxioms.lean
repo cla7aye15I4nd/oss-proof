@@ -141,6 +141,47 @@ def spliceOptBytes (dst : List (Option UInt8)) (off : Nat) (src : List (Option U
     List (Option UInt8) :=
   dst.take off ++ src ++ dst.drop (off + src.length)
 
+/-- Reading back the byte just written by `spliceOptBytes` at index `i`. -/
+theorem splice_getElem?_same {bs : List (Option UInt8)} {i : Nat} {v : UInt8}
+    (hi : i < bs.length) :
+    (spliceOptBytes bs i [some v])[i]? = some (some v) := by
+  unfold spliceOptBytes
+  rw [List.getElem?_append_left (by simp; omega), List.getElem?_append_right (by simp; omega)]
+  have h0 : i - (bs.take i).length = 0 := by simp; omega
+  rw [h0]; rfl
+
+/-- Writing a concrete byte at `k` extends initialized-prefix coverage from `< k` to `≤ k`. -/
+theorem splice_all_init {bs : List (Option UInt8)} {k : Nat} {v : UInt8}
+    (hk : k < bs.length) (hprev : ∀ j < k, ∃ b : UInt8, bs[j]? = some (some b)) :
+    ∀ j ≤ k, ∃ b : UInt8, (spliceOptBytes bs k [some v])[j]? = some (some b) := by
+  intro j hj
+  by_cases hjeq : j = k
+  · subst hjeq; exact ⟨v, splice_getElem?_same hk⟩
+  · have hjlt : j < k := by omega
+    obtain ⟨b, hb⟩ := hprev j hjlt
+    refine ⟨b, ?_⟩
+    unfold spliceOptBytes
+    rw [List.getElem?_append_left (by simp; omega), List.getElem?_append_left (by simp; omega),
+      List.getElem?_take_of_lt hjlt, hb]
+
+/-- A byte slice in which every byte is initialized equals `us.map some` for a concrete `List UInt8`. -/
+theorem all_init_eq_map_some {bs : List (Option UInt8)}
+    (hall : ∀ j < bs.length, ∃ b : UInt8, bs[j]? = some (some b)) :
+    ∃ us : List UInt8, us.length = bs.length ∧ bs = us.map some := by
+  refine ⟨bs.map (·.getD 0), by simp, ?_⟩
+  refine List.ext_getElem (by simp) fun j hj1 hj2 => ?_
+  obtain ⟨b, hb⟩ := hall j hj1
+  have h1 : bs[j]'hj1 = some b := by rwa [List.getElem?_eq_getElem hj1, Option.some.injEq] at hb
+  simp [h1]
+
+/-- Splicing a concrete byte into `bs.map some` preserves concrete `map some` shape and length. -/
+theorem splice_map_some {bs : List UInt8} {i : Nat} {v : UInt8} (hi : i < bs.length) :
+    ∃ bs' : List UInt8, bs'.length = bs.length ∧
+      spliceOptBytes (bs.map some) i [some v] = bs'.map some := by
+  refine ⟨bs.take i ++ [v] ++ bs.drop (i + 1), by simp; omega, ?_⟩
+  unfold spliceOptBytes
+  simp [List.map_append, List.map_take, List.map_drop]
+
 /-- Pure lexicographic unsigned-byte comparison returning `-1`, `0`, or `1`. -/
 def cmpBytesPure : List UInt8 → List UInt8 → Int
   | [], [] => 0
@@ -281,6 +322,9 @@ structure MemStrAxioms (L : CProgramLogic) where
   hMemmove : ∀ b sz baseOff fullBs (M : IProp L.Heap) dstOff srcOff n,
     (∀ h, M h → L.WritableBlock b sz h) →
     L.ExtValid "memmove" (memmoveSummary L b sz baseOff fullBs M dstOff srcOff n)
+  hMemmoveDisjoint : ∀ bd bs dsz ssz doff soff dstOld srcBs (M : IProp L.Heap),
+    (∀ h, M h → L.WritableBlock bd dsz h ∧ L.ReadableBlock bs ssz h) →
+    L.ExtValid "memmove" (memcpySummary L bd bs dsz ssz doff soff dstOld srcBs M)
   hMemset : ∀ bd dsz doff dstOld (M : IProp L.Heap),
     (∀ h, M h → L.WritableBlock bd dsz h) →
     L.ExtValid "memset" (memsetSummary L bd dsz doff dstOld M)

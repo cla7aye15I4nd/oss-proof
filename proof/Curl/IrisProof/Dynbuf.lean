@@ -255,7 +255,10 @@ theorem dyn_reset_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (lo
     wp_run; wp_post
     iapply dynInv_pack_pos (reset_wf hwf) hpos
       (tail := (m.data.map some ++ [some 0] ++ t0).drop 1) (by simp [reset, ht0]; omega)
-    simp only [reset, List.length_nil, Int.natCast_zero, List.map_nil, List.nil_append, List.take_zero]; iframe
+    have h0 : ([] : List UInt8).map some ++ [some 0] ++ (m.data.map some ++ [some 0] ++ t0).drop 1 =
+        (m.data.map some ++ [some 0] ++ t0).set 0 (some 0) := by
+      rw [Logic.list_set_eq_take_drop (by simp [ht0]; omega)]; simp
+    simp only [reset, List.length_nil, Int.natCast_zero, h0]; iframe
 
 /-- `CURLcode curlx_dyn_setlen(struct dynbuf *s, size_t set)`. -/
 def dynSetlenSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel) :
@@ -287,7 +290,9 @@ theorem dyn_setlen_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (l
       rw [List.append_assoc, List.take_append_of_le_length (by simp; omega), List.map_take]
     iapply dynInv_pack_pos (setlen_wf hwf (by omega)) hPos
       (tail := (m.data.map some ++ [some 0] ++ t0).drop (set + 1)) (by simp [setlen, ht0]; omega)
-    simp only [setlen, List.length_take, show min set m.data.length = set by omega, ← htk]; iframe
+    simp only [setlen, List.length_take, show min set m.data.length = set by omega, ← htk]
+    rw [← Logic.list_set_eq_take_drop (xs := m.data.map some ++ [some 0] ++ t0) (i := set) (v := some 0)
+      (by simp [ht0]; omega)]; iframe
 
 /-- `void curlx_dyn_free(struct dynbuf *s)`. -/
 def dynFreeSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel) :
@@ -372,7 +377,9 @@ theorem dyn_tail_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (lo 
         iapply dynInv_pack_pos (tail_wf hwf (by omega)) hpos (tail := moved.drop (trail + 1))
           (by simp [tail, moved, Logic.Interface.Libc.spliceOptBytes, ht0Len]; omega)
         simp only [tail, List.length_drop, show m.data.length - (m.data.length - trail) = trail by omega,
-          ← splice_tail_take (t := t0) hlt]; iframe
+          ← splice_tail_take (t := t0) hlt]
+        rw [← Logic.list_set_eq_take_drop (xs := moved) (i := trail) (v := some 0)
+          (by simp [moved, Logic.Interface.Libc.spliceOptBytes, ht0Len]; omega)]; iframe
 
 /-! ## `dyn_nappend`, `curlx_dyn_addn`, `curlx_dyn_add` -/
 
@@ -549,10 +556,14 @@ theorem dyn_nappend_holds (prog : Program) (ext : ExtFn) (b : Nat) (off : Int) (
       have htk : ((m.data ++ add).map some ++ tailBs).take (m.data.length + add.length) =
           (m.data ++ add).map some := by
         rw [List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
+      have hset : (m.data ++ add).map some ++ [some 0] ++
+          ((m.data ++ add).map some ++ tailBs).drop (m.data.length + add.length + 1) =
+          ((m.data ++ add).map some ++ tailBs).set (m.data.length + add.length) (some 0) := by
+        rw [Logic.list_set_eq_take_drop (by simp [htailLen]; omega), htk]
       iapply dynInv_pack_pos (appendOk_wf hwf hFitLe) hCapPos
         (tail := ((m.data ++ add).map some ++ tailBs).drop (m.data.length + add.length + 1))
         (by simp [appendOk, htailLen, cap, fit]; omega)
-      simp only [appendOk, List.length_append, Int.natCast_add, htk]; iframe
+      simp only [appendOk, List.length_append, Int.natCast_add, hset]; iframe
 
 /-- `CURLcode curlx_dyn_addn(struct dynbuf *s, const void *mem, size_t len)`. -/
 def dynAddnSpec (tags : TypeEnv) (b : Nat) (off : Int) (lo hi : Nat) (m : DynbufModel)

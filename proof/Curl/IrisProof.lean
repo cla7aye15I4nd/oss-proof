@@ -15,12 +15,17 @@ import Curl.IrisProof.Wait
 import Curl.IrisProof.Strequal
 import Curl.IrisProof.Slist
 import Curl.IrisProof.Strparse
+import Curl.IrisProof.MuslTime
+import Curl.IrisProof.Timeval
+import Curl.IrisProof.Splay
+import Curl.IrisProof.Hash
 
 /-!
 # Whole-program Iris proofs for `Curl` (`Curl.IrisProof`)
 
-Exports all 100 verified functions (99 `curl` / `libcurl` functions across 15 `curl-core` TUs +
-1 musl function `explicit_bzero`) on the Iris-based logic (`Logic.Auto`) and assembles
+Exports all 146 verified functions (142 `curl` / `libcurl` functions across 18 `curl-core` TUs +
+4 musl functions across 4 musl TUs: `explicit_bzero`, `gettimeofday`, `__secs_to_tm`, `gmtime_r`)
+on the Iris-based logic (`Logic.Auto`) and assembles
 `Curl.IrisProof.safety : Spec.ContractSafety` directly through `Logic.contractSafety_of_proved`
 (with `Curl.IrisProof.safety_nonvacuous` witnessing that all hypotheses are inhabited on
 `Curl.Code.tus ++ [stubExtraTU]`).

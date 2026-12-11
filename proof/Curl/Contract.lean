@@ -32,6 +32,9 @@ import Curl.IrisProof
    - `lib/strequal.c` (all 5 functions: `Curl_raw_toupper`, `casecompare`, `ncasecompare`, `curl_strequal`, `curl_strnequal`)
    - `lib/slist.c` (all 5 functions: `slist_get_last`, `Curl_slist_append_nodup`, `curl_slist_append`, `Curl_slist_duplicate`, `curl_slist_free_all`)
    - `lib/curlx/strparse.c` (all 22 functions: scanning, quoted words, `curlx_hexasciitable` base-8/10/16 integer parsing, `strncmp`/`strcspn` comparison, trimming)
+   - `lib/curlx/timeval.c` (all 9 functions: `curlx_pnow`, `curlx_now`, `curlx_ptimediff_ms/us`, `curlx_timediff_ms/ceil_ms/us`, `curlx_us_to_ceil_ms`, `curlx_gmtime`) + 3 musl time TUs (`gettimeofday`, `__secs_to_tm`, `gmtime_r`)
+   - `lib/splay.c` (all 11 functions: splay tree search/insert/remove/split/merge and `Curl_expire*` timeout management)
+   - `lib/hash.c` (all 23 functions: seeded djb2/socket hashing, `hash_functions[2]` static `fnPtr` table, bucket chains, higher-order element/hash destructors and criterium filtering)
 
 3. **Remaining unlinked assumptions** (`ToolMainInternalDeps` in `Curl.safety`):
    `errorf`, `globalconf_init`, `operate`, `globalconf_free` — discharged bottom-up as additional

@@ -227,8 +227,6 @@ theorem main_holds (prog : Program) (ext : ExtFn)
   wp_straight
   -- 2. `if (main_checkfds()) { errorf("out of file descriptors"); return 2; }`
   wp_call tu.fns[0]! (main_checkfds_holds prog ext hDevnull hExtFcntl hExtOpen hFcntl hOpen)
-  isplitl []
-  · ipureintro; rfl
   iintro %rChk %hChk
   rcases hChk with rfl | rfl
   · -- `main_checkfds() == 0`: proceed to `signal`, `globalconf_init`, `operate`, `globalconf_free`

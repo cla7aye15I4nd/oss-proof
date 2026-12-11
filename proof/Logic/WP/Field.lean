@@ -79,6 +79,26 @@ theorem fieldPt_elim {tags : TypeEnv} {b : Nat} {off : Int} {lo hi : Nat} {tag f
   obtain rfl : fl' = fl := Option.some.inj (hfl'.1.symm.trans hfl.1)
   iexact Hp
 
+/-- Open `fieldPt` of a non-bitfield field into a raw `c99PointsTo` at `off.toNat + fl.offset`
+plus a restore wand for any updated value `w?`. -/
+theorem fieldPt_open_ptr {tags : TypeEnv} {b : Nat} {off : Int} {lo hi : Nat} {tag fld : String}
+    {fty : CTy} {v? : Option AbsVal} {fl : FieldLayout}
+    (hlay : fieldLayout? tags tag fld = some fl) :
+    fieldPt (GF := GF) tags b off lo hi tag fld fty v?
+    ⊢ iprop(⌜0 ≤ off ∧ lo ≤ off.toNat + fl.offset ∧
+          off.toNat + fl.offset + sizeofTy tags fty ≤ hi⌝ ∗
+        lift (c99PointsTo tags b ((off.toNat + fl.offset : Nat) : Int) fty v?) ∗
+        (∀ w?, lift (c99PointsTo tags b ((off.toNat + fl.offset : Nat) : Int) fty w?) -∗
+          fieldPt tags b off lo hi tag fld fty w?)) := by
+  unfold fieldPt
+  iintro ⟨%fl', %hfl, Hpt⟩
+  obtain rfl : fl' = fl := Option.some.inj (hfl.1.symm.trans hlay)
+  isplitr; · (ipureintro; exact ⟨hfl.2.2.2.1, hfl.2.2.2.2.1, hfl.2.2.2.2.2⟩)
+  isplitl [Hpt]; · iexact Hpt
+  iintro %w? Hpt; iexists fl'; isplitr
+  · ipureintro; exact hfl
+  · iexact Hpt
+
 variable {K k : List ContItem} {c : Frame} {tysL : List (String × CTy)} {env : AbsEnv}
   {blks : List BlockId} {Q : Stmt → Frame → IProp GF}
 
@@ -161,7 +181,7 @@ theorem wpA_store_field_live {base val : Expr} {tag fld : String} {fty : CTy} {b
     (hbase : Interface.PureEval.evalExpr env base = some (.ptr b off lo hi))
     (hval : Interface.PureEval.evalExpr env val = some v)
     (hcast : Interface.PureEval.evalCast fty v = some v') (hnf : ∀ bits, v' ≠ .flt .f32 bits)
-    (hnc : !fty.isConst = true) :
+    (hna : ∀ bs, v' ≠ .agg bs) (hnc : !fty.isConst = true) :
     iprop(Reads (LiveAt (prog := prog) b hi) ∧
       (fieldPt prog.tags b off lo hi tag fld fty old? ∗
         ▷ (fieldPt prog.tags b off lo hi tag fld fty (some v') -∗
@@ -174,7 +194,7 @@ theorem wpA_store_field_live {base val : Expr} {tag fld : String} {fty : CTy} {b
     iapply fieldPt_ok $$ Hp
   obtain ⟨fl, hfl, hpos⟩ := hf
   obtain ⟨hlay, hbit, rfl, hoff, hlo, hhi⟩ := id hfl
-  iapply wpA_store hcast hnf hnc (b := b) (off := ((off.toNat + fl.offset : Nat) : Int))
+  iapply wpA_store hcast hnf hna hnc (b := b) (off := ((off.toNat + fl.offset : Nat) : Int))
     (old? := old?) (v := v)
   isplit
   · isplit
@@ -199,14 +219,14 @@ theorem wpA_store_field {base val : Expr} {tag fld : String} {fty : CTy} {b : Na
     (hbase : Interface.PureEval.evalExpr env base = some (.ptr b off lo hi))
     (hval : Interface.PureEval.evalExpr env val = some v)
     (hcast : Interface.PureEval.evalCast fty v = some v') (hnf : ∀ bits, v' ≠ .flt .f32 bits)
-    (hnc : !fty.isConst = true) :
+    (hna : ∀ bs, v' ≠ .agg bs) (hnc : !fty.isConst = true) :
     iprop(lift (c99LivePtr (.ptr b off lo hi)) ∧
       (fieldPt prog.tags b off lo hi tag fld fty old? ∗
         ▷ (fieldPt prog.tags b off lo hi tag fld fty (some v') -∗
           wpA prog ext K c .skip k tysL env blks Q)))
     ⊢ wpA prog ext K c (.store (.fieldAddr base tag fld) fty val) k tysL env blks Q := by
   iintro H
-  iapply wpA_store_field_live hbase hval hcast hnf hnc
+  iapply wpA_store_field_live hbase hval hcast hnf hna hnc
   isplit
   · icases H with ⟨Hl, -⟩; iapply reads_live $$ Hl
   · icases H with ⟨-, H⟩; iexact H
@@ -217,7 +237,7 @@ theorem wpA_store_field_blkSize {base val : Expr} {tag fld : String} {fty : CTy}
     (hbase : Interface.PureEval.evalExpr env base = some (.ptr b off lo hi))
     (hval : Interface.PureEval.evalExpr env val = some v)
     (hcast : Interface.PureEval.evalCast fty v = some v') (hnf : ∀ bits, v' ≠ .flt .f32 bits)
-    (hnc : !fty.isConst = true) :
+    (hna : ∀ bs, v' ≠ .agg bs) (hnc : !fty.isConst = true) :
     iprop(lift (c99BlkSizeGe b hi) ∗
       fieldPt prog.tags b off lo hi tag fld fty old? ∗
       ▷ (lift (c99BlkSizeGe b hi) -∗ fieldPt prog.tags b off lo hi tag fld fty (some v') -∗
@@ -228,7 +248,7 @@ theorem wpA_store_field_blkSize {base val : Expr} {tag fld : String} {fty : CTy}
     $$ [Hp]
   · iapply fieldPt_ok $$ Hp
   obtain ⟨fl, hfl, _⟩ := hf
-  iapply wpA_store_field_live hbase hval hcast hnf hnc
+  iapply wpA_store_field_live hbase hval hcast hnf hna hnc
   isplit
   · iapply reads_live_of_pointsTo_blkSizeGe
     isplitr [Hge]
@@ -282,6 +302,153 @@ theorem evalA_fieldAddr {base : Expr} {tag fld : String} {b : Nat} {off : Int} {
       simp only [hru, Bool.false_eq_true, ↓reduceIte, hg2]
   · simp only [toAbsVal, Option.some.injEq, AbsVal.ptr.injEq, true_and, and_true]
     exact Heaplet.int64_ofInt_nat hlt63
+
+/-- Field address evaluation from an arbitrary `evalA` base pointer (supporting `addrOfLocal`,
+nested `fieldAddr`, `ptrAdd`, etc.). -/
+theorem addrA_field_evalA {base : Expr} {tag fld : String} {b : Nat} {off : Int} {lo hi sz : Nat}
+    {fl : FieldLayout}
+    (hfl : fieldLayout? prog.tags tag fld = some fl) (hbit : fl.bitOffset? = none)
+    (hpos : 0 < sizeofTy prog.tags fl.ty) (hoff : 0 ≤ off)
+    (hlo : lo ≤ off.toNat + fl.offset)
+    (hhi : off.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ hi)
+    (hsz : sz ≤ sizeofTy prog.tags fl.ty) :
+    iprop(evalA (GF := GF) prog env base (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi)) ⊢
+      Reads (AddrA prog env (.fieldAddr base tag fld) b ((off.toNat + fl.offset : Nat) : Int) sz) := by
+  refine reads_and.trans (reads_mono fun σ ⟨hbase, ⟨blk, hblk, hbsz⟩⟩ loc addr' hag haddr => ?_)
+  obtain ⟨svBase, hevBase, htoBase⟩ := hbase loc addr' hag haddr
+  obtain ⟨so, ssub, rfl, rfl, rfl, rfl⟩ := toAbsVal_ptr htoBase
+  have hle : so.toInt.toNat + fl.offset ≤ ssub.hi := by omega
+  have hltSub : so.toInt.toNat < ssub.hi := by omega
+  have hlt63 : so.toInt.toNat + fl.offset < 2 ^ 63 := by
+    have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
+  have hg1 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+      decide (ssub.hi ≤ blk.size)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨hlo, hbsz⟩
+  have hRes : ∃ fSub : SubObj,
+      Eval.evalExpr prog loc addr' σ.g σ.m (.fieldAddr base tag fld) =
+        some (.ptr b (Int64.ofInt (so.toInt.toNat + fl.offset)) fSub) ∧
+      fSub.lo = so.toInt.toNat + fl.offset ∧
+      so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ fSub.hi ∧ fSub.hi ≤ ssub.hi := by
+    unfold Eval.evalExpr
+    simp only [hevBase, hblk, hfl, hbit, Option.isNone_none, bind, Option.bind, guard,
+      Pure.pure, hoff, hltSub, _root_.decide_true, Bool.and_self, ↓reduceIte, Int.natCast_add]
+    cases Eval.isFlexField prog.tags tag fld fl so.toInt.toNat ssub.hi with
+    | true =>
+      refine ⟨⟨so.toInt.toNat + fl.offset, ssub.hi, hle⟩, ?_, rfl, hhi, Nat.le_refl _⟩
+      simp only [↓reduceIte, hle, ↓reduceDIte, hg1]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rcases Option.eq_none_or_eq_some (lookupRecord? prog.tags tag) with hrec | ⟨r, hrec⟩
+      · simp only [hrec]
+        have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+            decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
+            decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+              so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty) &&
+            decide (ssub.hi ≤ blk.size)) = true := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨⟨⟨hlo, hhi⟩, Nat.le_refl _⟩, hbsz⟩
+        refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+          Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+        simp only [hg2, ↓reduceIte]
+      · simp only [hrec]
+        by_cases hu : r.isUnion = true
+        · simp only [hu, ↓reduceIte]
+          let span := min (ssub.hi - (so.toInt.toNat + fl.offset))
+            (max r.size (sizeofTy prog.tags fl.ty))
+          have hspanLo : sizeofTy prog.tags fl.ty ≤ span :=
+            Nat.le_min.mpr ⟨by omega, Nat.le_max_right _ _⟩
+          have hspanHi : so.toInt.toNat + fl.offset + span ≤ ssub.hi := by
+            have := Nat.min_le_left (ssub.hi - (so.toInt.toNat + fl.offset))
+              (max r.size (sizeofTy prog.tags fl.ty))
+            omega
+          have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+              decide (so.toInt.toNat + fl.offset + span ≤ ssub.hi) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+                so.toInt.toNat + fl.offset + span) &&
+              decide (ssub.hi ≤ blk.size)) = true := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨⟨hlo, hspanHi⟩, Nat.add_le_add_left hspanLo _⟩, hbsz⟩
+          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + span,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.add_le_add_left hspanLo _, hspanHi⟩
+          dsimp only [span] at hg2 ⊢; simp only [hg2, ↓reduceIte]
+        · have huF : r.isUnion = false := Bool.eq_false_iff.mpr hu
+          simp only [huF, Bool.false_eq_true, ↓reduceIte]
+          have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+                so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty) &&
+              decide (ssub.hi ≤ blk.size)) = true := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨⟨hlo, hhi⟩, Nat.le_refl _⟩, hbsz⟩
+          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+          simp only [hg2, ↓reduceIte]
+  obtain ⟨fSub, hev, hfl1, hfl2, hfl3⟩ := hRes
+  refine ⟨_, fSub, hev, Heaplet.int64_ofInt_nat hlt63, ?_, ?_, blk, hblk, by omega⟩
+  · simp only [Int.toNat_natCast]; omega
+  · simp only [Int.toNat_natCast]; omega
+
+/-- `dst = base->fld`, for an arbitrary `evalA` base pointer (such as `&local_struct` or a nested
+`fieldAddr`). -/
+theorem wpA_load_field_evalA {dst : String} {base : Expr} {tag fld : String} {ty fty : CTy}
+    {b : Nat} {off : Int} {lo hi : Nat} {v v' : AbsVal}
+    (hty : ty.unqual = fty.unqual) (hc : castLocal tysL dst v = some v') :
+    iprop(((evalA prog env base (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi)) ∧
+        fieldPt prog.tags b off lo hi tag fld fty (some v)) ∧
+      ▷ wpA prog ext K c .skip k tysL (env.update dst v') blks Q)
+    ⊢ wpA prog ext K c (.load dst (.fieldAddr base tag fld) ty) k tysL env blks Q := by
+  iintro H
+  ihave %hf : ⌜∃ fl, FieldOk prog.tags off lo hi tag fld fty fl ∧ 0 < sizeofTy prog.tags fty⌝
+    $$ [H]
+  · icases H with ⟨⟨-, Hp⟩, -⟩; iapply fieldPt_ok $$ Hp
+  obtain ⟨fl, hfl, hpos⟩ := hf
+  obtain ⟨hlay, hbit, rfl, hoff, hlo, hhi⟩ := id hfl
+  iapply wpA_load hc (b := b) (off := ((off.toNat + fl.offset : Nat) : Int)) (v := v)
+  isplit
+  · isplit
+    · icases H with ⟨⟨Hbase, -⟩, -⟩
+      iapply addrA_field_evalA hlay hbit hpos hoff hlo hhi (by rw [hty, sizeofTy_unqual]) $$ Hbase
+    · icases H with ⟨⟨-, Hp⟩, -⟩
+      iapply reads_mono (fun σ => readsTyped_unqual hty)
+      iapply reads_pointsTo
+      iapply fieldPt_elim hfl $$ Hp
+  · icases H with ⟨-, H⟩; iexact H
+
+/-- `base->fld = val`, for an arbitrary `evalA` base pointer (such as `&local_struct` or a nested
+`fieldAddr`) and pure value. -/
+theorem wpA_store_field_evalA {base val : Expr} {tag fld : String} {fty : CTy} {b : Nat}
+    {off : Int} {lo hi : Nat} {old? : Option AbsVal} {v v' : AbsVal}
+    (hval : Interface.PureEval.evalExpr env val = some v)
+    (hcast : Interface.PureEval.evalCast fty v = some v') (hnf : ∀ bits, v' ≠ .flt .f32 bits)
+    (hna : ∀ bs, v' ≠ .agg bs) (hnc : !fty.isConst = true) :
+    iprop((evalA prog env base (.ptr b off lo hi) ∧ Reads (LiveAt (prog := prog) b hi)) ∧
+      (fieldPt prog.tags b off lo hi tag fld fty old? ∗
+        ▷ (fieldPt prog.tags b off lo hi tag fld fty (some v') -∗
+          wpA prog ext K c .skip k tysL env blks Q)))
+    ⊢ wpA prog ext K c (.store (.fieldAddr base tag fld) fty val) k tysL env blks Q := by
+  iintro H
+  ihave %hf : ⌜∃ fl, FieldOk prog.tags off lo hi tag fld fty fl ∧ 0 < sizeofTy prog.tags fty⌝
+    $$ [H]
+  · icases H with ⟨-, ⟨Hp, -⟩⟩; iapply fieldPt_ok $$ Hp
+  obtain ⟨fl, hfl, hpos⟩ := hf
+  obtain ⟨hlay, hbit, rfl, hoff, hlo, hhi⟩ := id hfl
+  iapply wpA_store hcast hnf hna hnc (b := b) (off := ((off.toNat + fl.offset : Nat) : Int))
+    (old? := old?) (v := v)
+  isplit
+  · isplit
+    · icases H with ⟨Hbase, -⟩
+      iapply addrA_field_evalA hlay hbit hpos hoff hlo hhi (by rw [sizeofTy_unqual]) $$ Hbase
+    · iapply evalA_pure hval
+  · icases H with ⟨-, ⟨Hp, Hk⟩⟩
+    isplitl [Hp]
+    · iapply fieldPt_elim hfl $$ Hp
+    · iintro !> Hp'
+      iapply Hk
+      unfold fieldPt
+      iexists fl
+      isplitr
+      · ipureintro; exact hfl
+      · iexact Hp'
 
 /-- Construct a `fieldPt` from an uninitialized byte slice of an owned aligned block. -/
 theorem fieldPt_of_byteSlice_owned_aligned {tags : TypeEnv} {b : Nat} {dom : AllocDomain}
@@ -381,6 +548,74 @@ theorem fieldPt_ne_addr {tags : TypeEnv} {b1 b2 : Nat} {off1 off2 : Int} {lo1 hi
     iexact Hp1
   · iexists fl1; isplitr; · (ipureintro; exact hf2)
     iexact Hp2
+
+/-- Convert an initialized concrete byte slice of an owned aligned block into an initialized
+`fieldPt`, given a value decoded from `us.map MemByte.byte`. -/
+theorem fieldPt_of_byteSlice_concrete_owned_aligned {tags : TypeEnv} {b : Nat} {dom : AllocDomain}
+    {sz al : Nat} {off : Int} {lo hi : Nat} {tag fld : String} {fty : CTy} {fl : FieldLayout}
+    {us : List UInt8} {sv : Val} {av : AbsVal}
+    (hfl : FieldOk tags off lo hi tag fld fty fl)
+    (hszPos : 0 < sizeofTy tags fty.unqual)
+    (hlen : us.length = sizeofTy tags fty.unqual)
+    (hhiSz : hi ≤ sz)
+    (halDiv : alignofTy tags fty.unqual ∣ al)
+    (hoffAl : (off.toNat + fl.offset) % alignofTy tags fty.unqual = 0)
+    (hdec : decodeVal fty (us.map MemByte.byte) = some sv)
+    (hto : toAbsVal sv = some av) :
+    iprop(lift (GF := GF) (c99BlockOwned b dom sz) ∗ lift (c99BlockAligned b al) ∗
+        lift (c99ByteSlice b ((off.toNat + fl.offset : Nat) : Int) (us.map some)))
+    ⊢ iprop(lift (c99BlockOwned b dom sz) ∗ lift (c99BlockAligned b al) ∗
+        fieldPt tags b off lo hi tag fld fty (some av)) := by
+  iintro ⟨Ho, Ha, Hbs⟩
+  ihave Hcomb : lift (@Logic.Interface.IProp.sep Heaplet _
+      (@Logic.Interface.IProp.sep Heaplet _ (c99BlockOwned b dom sz) (c99BlockAligned b al))
+      (c99ByteSlice b ((off.toNat + fl.offset : Nat) : Int) (us.map some))) $$ [Ho Ha Hbs]
+  · iapply (lift_sep _ _).mpr
+    isplitr [Hbs]
+    · iapply (lift_sep _ _).mpr; iframe
+    · iexact Hbs
+  have hhiPt : ((off.toNat + fl.offset : Nat) : Int).toNat + sizeofTy tags fty.unqual ≤ sz := by
+    have := hfl.2.2.2.2.2
+    rw [Int.toNat_natCast, sizeofTy_unqual]; omega
+  ihave Hout := lift_mono (c99ByteSlice_concrete_to_pointsTo_of_owned_aligned (tags := tags)
+    (by omega) hszPos hlen hhiPt halDiv (by rw [Int.toNat_natCast]; exact hoffAl) hdec hto) $$ Hcomb
+  icases (lift_sep _ _).mp $$ Hout with ⟨Hoa, Hpt⟩
+  icases (lift_sep _ _).mp $$ Hoa with ⟨Ho, Ha⟩
+  iframe
+  unfold fieldPt
+  iexists fl
+  isplitr
+  · ipureintro; exact hfl
+  · iexact Hpt
+
+/-- Convert an initialized integer `fieldPt` into its concrete `c99ByteSlice` (plus value decode
+witness), enabling struct-by-value reassembly. -/
+theorem fieldPt_int_to_byteSlice_concrete {tags : TypeEnv} {b : Nat} {off : Int} {lo hi : Nat}
+    {tag fld : String} {fty : CTy} {k : IntKind} {v : Int} {fl : FieldLayout}
+    (hfl : FieldOk tags off lo hi tag fld fty fl) (hty : fty.unqual = .int k) :
+    fieldPt (GF := GF) tags b off lo hi tag fld fty (some (.int k v))
+    ⊢ iprop(∃ (us : List UInt8) (sv : Val),
+        ⌜us.length = k.bytes ∧ decodeVal fty (us.map MemByte.byte) = some sv ∧
+          toAbsVal sv = some (.int k v)⌝ ∗
+        lift (c99ByteSlice b ((off.toNat + fl.offset : Nat) : Int) (us.map some))) := by
+  iintro Hp
+  ihave Hpt := fieldPt_elim hfl $$ Hp
+  ihave Hsep := lift_mono (Q := @Logic.Interface.IProp.sep Heaplet _
+      (fun h => ∃ (us : List UInt8) (sv : Val),
+        us.length = k.bytes ∧ decodeVal fty (us.map MemByte.byte) = some sv ∧
+        toAbsVal sv = some (.int k v) ∧
+        c99ByteSlice b ((off.toNat + fl.offset : Nat) : Int) (us.map some) h)
+      (fun _ => True)) (fun h hpt => by
+    obtain ⟨us, sv, hlen, hdec, hto, h1, h2, hc, rfl, hbs, _⟩ := c99PointsTo_int_concrete hty hpt
+    exact ⟨h1, h2, hc, rfl, ⟨us, sv, hlen, hdec, hto, hbs⟩, trivial⟩) $$ Hpt
+  icases (lift_sep _ _).mp $$ Hsep with ⟨H1, -⟩
+  unfold lift
+  icases H1 with ⟨%h1, ⟨%us, %sv, %hlen, %hdec, %hto, %hbs⟩, Hown⟩
+  iexists us, sv
+  isplitr
+  · ipureintro; exact ⟨hlen, hdec, hto⟩
+  · iexists h1; isplitr; · (ipureintro; exact hbs)
+    iexact Hown
 
 end
 

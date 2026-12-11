@@ -2369,7 +2369,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       simp [toAbsVal] at htoAddr
   wp_store_ptr := by
     intro prog fn addr strs livePtrs exactBlks ty val b off lo hi oldV? v v' Q R env
-      he hval hcastV hnotF32 hnc hoff hlo hhi h ⟨hlive, hblks, hstrs, hLiveP, ⟨hpt, hk, hcpt, heq, hPT, hCont⟩⟩
+      he hval hcastV hnotF32 hnotAgg hnc hoff hlo hhi h ⟨hlive, hblks, hstrs, hLiveP, ⟨hpt, hk, hcpt, heq, hPT, hCont⟩⟩
       n F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
     obtain ⟨svAddr, hseAddr, htoAddr⟩ := evalRichExpr_sound hag haddr hholds
       (hasRoCStr_of_strs hholds hstrs) he hlive hblks
@@ -2387,7 +2387,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       obtain ⟨sv, hseVal, htoVal⟩ := pureEval_sound (prog := prog)
         (addrLocals := fr.addrLocals) (globals := globals) (m := m) hag hval
       obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoVal hcastV
-      obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
+      obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoSv' hnotAgg hcastSv
       have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
       have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
       obtain ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := Heaplet.ofBytes_blk hholds' (by omega)
@@ -2638,7 +2638,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         (envAgree_update hag hto') (addrEnvAgree_update haddrEnv) hQ hcf hholds
   wp_store_field := by
     intro prog fn base tag fld ty val b off lo hi fl oldV? v v' Q R env
-      hbase hval hcastV hnotF32 hnc hfl hbit _hflNc hoff hlo hhi hszLe
+      hbase hval hcastV hnotF32 hnotAgg hnc hfl hbit _hflNc hoff hlo hhi hszLe
       h ⟨hpt, hk, hcpt, heq, hPT, ⟨⟨hvp, hkr, hcvp, heqK, hVP, _⟩, hCont⟩⟩
       n F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddrEnv hcf hholds hnorm _
     subst heq
@@ -2653,7 +2653,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨sv, hseVal, htoVal⟩ := pureEval_sound (prog := prog)
       (addrLocals := fr.addrLocals) (globals := globals) (m := m) hag hval
     obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoVal hcastV
-    obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
+    obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoSv' hnotAgg hcastSv
     have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
     have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
     obtain ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ := Heaplet.ofBytes_blk hholds' (by omega)
@@ -2742,7 +2742,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         (Nat.le_of_lt hk) hfn hret hlt rfl rfl rfl rfl (Nat.le_refl _) hdep hstat
         (envAgree_update hag hto') (addrEnvAgree_update haddrEnv) hQ hcf hholds
   wp_store_global := by
-    intro prog fn sym gty ty val oldV? v v' Q R env hval hcastV hnotF32 hnc
+    intro prog fn sym gty ty val oldV? v v' Q R env hval hcastV hnotF32 hnotAgg hnc
       h ⟨hgp, hk, hcgp, heq, hGP, hCont⟩
       n F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddrEnv hcf hholds hnorm _
     subst heq
@@ -2753,7 +2753,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨sv, hseVal, htoVal⟩ := pureEval_sound (prog := prog)
       (addrLocals := fr.addrLocals) (globals := globals) (m := m) hag hval
     obtain ⟨sv', hcastSv, htoSv'⟩ := pureCast_sound htoVal hcastV
-    obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
+    obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoSv' hnotAgg hcastSv
     have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
     have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
     have hbmRo : bm.roRanges = [] := (hpermRw hnc).2.trans (constFieldRanges_of_encodeVal prog.tags hnc henc)

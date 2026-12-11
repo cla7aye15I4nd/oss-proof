@@ -285,6 +285,49 @@ def StrcspnValid (ext : ExtFn) : Prop :=
       (fun _ av h' => ∃ idx : Nat, idx = (s1.findIdx? (fun c => s2.contains c)).getD s1.length ∧
         idx ≤ s1.length ∧ av = .int .u64 idx ∧ h' = Heaplet.empty)
 
+/-- `n` concrete bytes readable at `(b, off)` within subobject `[lo, hi)` (`hi ≤ blk.size`). -/
+def MemReadable (m : Mem) (b : BlockId) (off : Int) (lo hi n : Nat) : Prop :=
+  ∃ blk, m.blocks b = some blk ∧ 0 ≤ off ∧ lo ≤ off.toNat ∧
+    off.toNat + n ≤ hi ∧ hi ≤ blk.size ∧
+    ∀ i < n, ∃ u : UInt8, blk.bytes (off.toNat + i) = .byte u
+
+/-- `memcmp(s1, s2, n)` validity in `ext`. -/
+def MemcmpValid (ext : ExtFn) : Prop :=
+  ∀ (b1 b2 : BlockId) (o1 o2 : Int) (l1 h1 l2 h2 n : Nat),
+    n ≤ IntKind.u64.maxVal →
+    DirectExtValid ext "memcmp" [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n]
+      (fun m _ => MemReadable m b1 o1 l1 h1 n ∧ MemReadable m b2 o2 l2 h2 n)
+      (fun _ h => h = Heaplet.empty)
+      (fun _ av h' => ∃ r : Int, av = .int .i32 r ∧ IntKind.i32.inRange r ∧ h' = Heaplet.empty)
+
+/-- `clock_gettime(clkId, tp)` validity in `ext`.
+Per POSIX.1-2008 / Linux LP64, `CLOCK_REALTIME` (`clkId = 0`) always returns `0` on a valid
+writable 16-byte `timespec *`; other clocks may return `-1` (leaving `tp` unchanged and updating
+`errno`) or `0` (initializing `tp` with `0 ≤ tv_sec ≤ 2^62`, `0 ≤ tv_nsec ≤ 999999999`). -/
+def ClockGettimeValid (ext : ExtFn) (tags : TypeEnv) : Prop :=
+  ∀ (clkId : Int) (bt : BlockId) (ot : Int) (lt ht sz : Nat)
+      (oldBs : List (Option UInt8)) (oldErr : Int),
+    0 ≤ ot → lt ≤ ot.toNat → ot.toNat + 16 ≤ ht → ht ≤ sz → oldBs.length = 16 →
+    DirectExtValid ext "clock_gettime" [.int .i32 clkId, .ptr bt ot lt ht]
+      (fun m _ => ∃ blk, m.blocks bt = some blk ∧ blk.size = sz ∧ blk.perm = .rw ∧ blk.roRanges = [])
+      (fun eb h => (@Logic.Interface.IProp.sep Heaplet _
+        (c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 oldErr)))
+        (c99ByteSlice bt ot oldBs)) h)
+      (fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧ IntKind.i32.inRange e' ∧
+        ((r = -1 ∧ clkId ≠ 0 ∧ (@Logic.Interface.IProp.sep Heaplet _
+            (c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 e')))
+            (c99ByteSlice bt ot oldBs)) h') ∨
+         (r = 0 ∧ ∃ (sec nsec : Int) (us1 us2 : List UInt8) (sv1 sv2 : Val),
+            0 ≤ sec ∧ sec ≤ 2 ^ 62 ∧ 0 ≤ nsec ∧ nsec ≤ 999999999 ∧
+            us1.length = 8 ∧ us2.length = 8 ∧
+            decodeVal (.int .i64) (us1.map MemByte.byte) = some sv1 ∧
+            toAbsVal sv1 = some (.int .i64 sec) ∧
+            decodeVal (.int .i64) (us2.map MemByte.byte) = some sv2 ∧
+            toAbsVal sv2 = some (.int .i64 nsec) ∧
+            (@Logic.Interface.IProp.sep Heaplet _
+              (c99PointsTo tags eb 0 (.int .i32) (some (.int .i32 e')))
+              (c99ByteSlice bt ot (us1.map some ++ us2.map some))) h')))
+
 /-! ## Iris-level WP rules for `__errno_location`, `fcntl`, `select`, `strncmp`, `strcspn` -/
 
 /-- `dst = __errno_location()`: returns `.ptr CGS.errnoBlk 0 0 4` with zero heap footprint. -/
@@ -536,6 +579,231 @@ where
     iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
     iapply fupd_wp; imod H; imodintro
     iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
+
+/-- Derive `Reads (MemReadable …)` non-consumingly from `Reads (LiveAt b hi)` and a concrete
+`c99ByteSlice b baseOff bs`. -/
+theorem reads_memReadable_of_byteSlice {b : BlockId} {baseOff off : Int} {lo hi n : Nat}
+    {bs : List (Option UInt8)}
+    (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat + n ≤ hi)
+    (hge : baseOff.toNat ≤ off.toNat)
+    (hle : off.toNat + n ≤ baseOff.toNat + bs.length)
+    (hconcr : ∀ i < n, ∃ u : UInt8, bs[off.toNat - baseOff.toNat + i]? = some (some u)) :
+    iprop(Reads (LiveAt (prog := prog) b hi) ∧ lift (c99ByteSlice b baseOff bs))
+    ⊢ Reads (prog := prog) (fun σ => MemReadable σ.m b off lo hi n) := by
+  iintro H
+  iapply reads_mono (φ := fun σ => LiveAt (prog := prog) b hi σ ∧
+      ∃ raw, bytesMatch bs raw ∧
+        ∃ F, Heaplet.Holds σ.g σ.m (Heaplet.op (Heaplet.ofBytesOnly b baseOff.toNat raw) F))
+  · intro σ ⟨⟨blk, hblk, hsz⟩, raw, hm, F, hholds⟩
+    refine ⟨blk, hblk, hoff, hlo, hhi, hsz, fun i hiLt => ?_⟩
+    obtain ⟨u, hu⟩ := hconcr i hiLt
+    have hidx : off.toNat - baseOff.toNat + i < bs.length := by omega
+    rw [List.getElem?_eq_getElem hidx] at hu
+    have hbi : bs[off.toNat - baseOff.toNat + i]'hidx = some u := Option.some.inj hu
+    have hmi := hm.2 (off.toNat - baseOff.toNat + i) hidx
+    rw [hbi] at hmi
+    have hlenEq : raw.length = bs.length := hm.1
+    have hidxRaw : off.toNat - baseOff.toNat + i < raw.length := by omega
+    rw [List.getElem?_eq_getElem hidxRaw] at hmi
+    have hrawI : raw[off.toNat - baseOff.toNat + i]'hidxRaw = .byte u := Option.some.inj hmi
+    have hbyte : (Heaplet.op (Heaplet.ofBytesOnly b baseOff.toNat raw) F).bytes (b, off.toNat + i) = some (.byte u) := by
+      have hsub : off.toNat + i - baseOff.toNat = off.toNat - baseOff.toNat + i := by omega
+      simp only [Heaplet.op, Heaplet.optOp, Heaplet.ofBytesOnly, beq_self_eq_true,
+        show baseOff.toNat ≤ off.toNat + i by omega,
+        show off.toNat + i < baseOff.toNat + raw.length by omega, _root_.and_self, ↓reduceIte, hsub,
+        List.getElem?_eq_getElem hidxRaw, hrawI]
+    obtain ⟨blk', hblk', _, hby⟩ := hholds.2.1 b (off.toNat + i) (.byte u) hbyte
+    rw [hblk] at hblk'; cases hblk'
+    exact ⟨u, hby⟩
+  · iapply reads_and
+    isplit
+    · icases H with ⟨Hl, -⟩; iexact Hl
+    · icases H with ⟨-, Hsl⟩
+      iapply reads_lift (fun _ _ F ⟨_, raw, hm, hrfl⟩ hop => by
+        subst hrfl; exact ⟨raw, hm, F, hop.2.1⟩) $$ Hsl
+
+/-- `dst = memcmp(s1, s2, n)` with zero heap consumption (`Reads (MemReadable …)`). -/
+theorem wpA_memcmp {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {b1 b2 : BlockId} {o1 o2 : Int} {l1 h1 l2 h2 n : Nat}
+    (hExt : MemcmpValid ext) (hname : sym.name = "memcmp")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 3 else 3 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hnMax : n ≤ IntKind.u64.maxVal)
+    (hdst : ∀ r : Int, IntKind.i32.inRange r → castLocal tysL dst (.int .i32 r) = some (.int .i32 r)) :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.ptr b1 o1 l1 h1, .ptr b2 o2 l2 h2, .int .u64 n]) ∧
+        Reads (prog := prog) (fun σ => MemReadable σ.m b1 o1 l1 h1 n ∧ MemReadable σ.m b2 o2 l2 h2 n)) ∧
+      ▷ (∀ r : Int, ⌜IntKind.i32.inRange r⌝ -∗
+        wpA prog ext K c .skip k tysL (env.update dst (.int .i32 r)) blks Q))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  iapply wpA_bupd_ext
+  imod (show ⊢ iprop(|==> ownFrag (GF := GF) Heaplet.empty) from
+    iOwn_unit (F := HeapF) (γ := CGS.γ (GF := GF)) (ε := UORA.unit)) with Hemp
+  imodintro
+  iapply wpA_call_ext_direct
+    (φ := fun m _ => MemReadable m b1 o1 l1 h1 n ∧ MemReadable m b2 o2 l2 h2 n)
+    (P := fun _ h => h = Heaplet.empty)
+    (Post := fun _ av h' => ∃ r : Int, av = .int .i32 r ∧ IntKind.i32.inRange r ∧ h' = Heaplet.empty)
+    hnfn (by rw [hname]; exact hExt b1 b2 o1 o2 l1 h1 l2 h2 n hnMax) hlen hcast
+    (fun rv _ ⟨r, hrv, hr, _⟩ => ⟨env.update dst (.int .i32 r), by
+      subst hrv; simp [bindRet, hdst r hr]⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · isplitl [Hemp]
+    · unfold lift; iexists Heaplet.empty; iframe; ipureintro; rfl
+    · icases H with ⟨-, Hk⟩
+      iintro !> %rv %env' %hbr Hpost
+      unfold lift
+      icases Hpost with ⟨%_, ⟨%r, %hrv, %hr, -⟩, -⟩
+      subst hrv
+      simp only [bindRet, hdst r hr, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      iapply Hk $$ %r %hr
+where
+  wpA_bupd_ext {s : Stmt} :
+      iprop(|==> wpA prog ext K c s k tysL env blks Q) ⊢ wpA prog ext K c s k tysL env blks Q := by
+    unfold wpA wpC
+    iintro H %loc %addr %tys %sblks %hl %rest %Φ Hk
+    iapply fupd_wp; imod H; imodintro
+    iapply H $$ %loc %addr %tys %sblks %hl %rest %Φ Hk
+
+/-- `dst = clock_gettime(clkId, tp)` updating `errnoAny` and the 16-byte `timespec` slice.
+When `clkId = 0` (`CLOCK_REALTIME`), the failure branch has `0 ≠ 0` so it closes trivially. -/
+theorem wpA_clock_gettime {dst : String} {callee : Expr} {args : List Expr} {sym : SymRef}
+    {rty : CTy} {ptys : List CTy} {va : Bool}
+    {clkId : Int} {bt : BlockId} {ot : Int} {lt ht sz : Nat} {oldBs : List (Option UInt8)}
+    (hExt : ClockGettimeValid ext prog.tags) (hname : sym.name = "clock_gettime")
+    (hnfn : prog.findFn? sym = none)
+    (hlen : if va then ptys.length ≤ 2 else 2 = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip ([AbsVal.int .i32 clkId, .ptr bt ot lt ht].take ptys.length) →
+      Interface.PureEval.evalCast t v = some v)
+    (hot : 0 ≤ ot) (hlt : lt ≤ ot.toNat) (hht : ot.toNat + 16 ≤ ht)
+    (hsz : ht ≤ sz) (holdLen : oldBs.length = 16)
+    (hdst0 : castLocal tysL dst (.int .i32 0) = some (.int .i32 0))
+    (hdstM1 : castLocal tysL dst (.int .i32 (-1)) = some (.int .i32 (-1))) :
+    iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.int .i32 clkId, .ptr bt ot lt ht]) ∧
+        Reads (prog := prog) (fun σ => ∃ blk, σ.m.blocks bt = some blk ∧ blk.size = sz ∧
+          blk.perm = .rw ∧ blk.roRanges = [])) ∧
+      (errnoAny prog.tags ∗ lift (c99ByteSlice bt ot oldBs) ∗
+        ▷ ((⌜clkId ≠ 0⌝ -∗ errnoAny prog.tags -∗ lift (c99ByteSlice bt ot oldBs) -∗
+            wpA prog ext K c .skip k tysL (env.update dst (.int .i32 (-1))) blks Q) ∧
+          (∀ (sec nsec : Int) (us1 us2 : List UInt8) (sv1 sv2 : Val),
+            ⌜0 ≤ sec ∧ sec ≤ 2 ^ 62 ∧ 0 ≤ nsec ∧ nsec ≤ 999999999 ∧
+              us1.length = 8 ∧ us2.length = 8 ∧
+              decodeVal (.int .i64) (us1.map MemByte.byte) = some sv1 ∧
+              toAbsVal sv1 = some (.int .i64 sec) ∧
+              decodeVal (.int .i64) (us2.map MemByte.byte) = some sv2 ∧
+              toAbsVal sv2 = some (.int .i64 nsec)⌝ -∗
+            errnoAny prog.tags -∗
+            lift (c99ByteSlice bt ot (us1.map some ++ us2.map some)) -∗
+            wpA prog ext K c .skip k tysL (env.update dst (.int .i32 0)) blks Q))))
+    ⊢ wpA prog ext K c (.call (some dst) callee args) k tysL env blks Q := by
+  iintro H
+  unfold errnoAny errnoPt
+  ihave Hsep : iprop(((evalA prog env callee (.fnPtr sym (.fnPtr rty ptys va)) ∧
+          evalListA prog env args [.int .i32 clkId, .ptr bt ot lt ht]) ∧
+        Reads (prog := prog) (fun σ => ∃ blk, σ.m.blocks bt = some blk ∧ blk.size = sz ∧
+          blk.perm = .rw ∧ blk.roRanges = [])) ∧
+      (∃ oldErr : Int,
+        lift (@Logic.Interface.IProp.sep Heaplet _
+          (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 oldErr)))
+          (c99ByteSlice bt ot oldBs)) ∗
+        ▷ ((⌜clkId ≠ 0⌝ -∗
+            (∃ v : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 v)))) -∗
+            lift (c99ByteSlice bt ot oldBs) -∗
+            wpA prog ext K c .skip k tysL (env.update dst (.int .i32 (-1))) blks Q) ∧
+          (∀ (sec nsec : Int) (us1 us2 : List UInt8) (sv1 sv2 : Val),
+            ⌜0 ≤ sec ∧ sec ≤ 2 ^ 62 ∧ 0 ≤ nsec ∧ nsec ≤ 999999999 ∧
+              us1.length = 8 ∧ us2.length = 8 ∧
+              decodeVal (.int .i64) (us1.map MemByte.byte) = some sv1 ∧
+              toAbsVal sv1 = some (.int .i64 sec) ∧
+              decodeVal (.int .i64) (us2.map MemByte.byte) = some sv2 ∧
+              toAbsVal sv2 = some (.int .i64 nsec)⌝ -∗
+            (∃ v : Int, lift (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 v)))) -∗
+            lift (c99ByteSlice bt ot (us1.map some ++ us2.map some)) -∗
+            wpA prog ext K c .skip k tysL (env.update dst (.int .i32 0)) blks Q)))) $$ [H]
+  · isplit
+    · icases H with ⟨H, -⟩; iexact H
+    · icases H with ⟨-, ⟨⟨%oldErr, Herr⟩, Hbs, Hk⟩⟩
+      iexists oldErr
+      isplitl [Herr Hbs]
+      · iapply (lift_sep _ _).mpr; iframe
+      · iexact Hk
+  icases and_exists_left.mp $$ Hsep with ⟨%oldErr, H⟩
+  iapply wpA_call_ext_direct (rty := rty)
+    (φ := fun m _ => ∃ blk, m.blocks bt = some blk ∧ blk.size = sz ∧ blk.perm = .rw ∧ blk.roRanges = [])
+    (P := fun eb h => (@Logic.Interface.IProp.sep Heaplet _
+      (c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 oldErr)))
+      (c99ByteSlice bt ot oldBs)) h)
+    (Post := fun eb av h' => ∃ r e' : Int, av = .int .i32 r ∧ IntKind.i32.inRange e' ∧
+      ((r = -1 ∧ clkId ≠ 0 ∧ (@Logic.Interface.IProp.sep Heaplet _
+          (c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 e')))
+          (c99ByteSlice bt ot oldBs)) h') ∨
+       (r = 0 ∧ ∃ (sec nsec : Int) (us1 us2 : List UInt8) (sv1 sv2 : Val),
+          0 ≤ sec ∧ sec ≤ 2 ^ 62 ∧ 0 ≤ nsec ∧ nsec ≤ 999999999 ∧
+          us1.length = 8 ∧ us2.length = 8 ∧
+          decodeVal (.int .i64) (us1.map MemByte.byte) = some sv1 ∧
+          toAbsVal sv1 = some (.int .i64 sec) ∧
+          decodeVal (.int .i64) (us2.map MemByte.byte) = some sv2 ∧
+          toAbsVal sv2 = some (.int .i64 nsec) ∧
+          (@Logic.Interface.IProp.sep Heaplet _
+            (c99PointsTo prog.tags eb 0 (.int .i32) (some (.int .i32 e')))
+            (c99ByteSlice bt ot (us1.map some ++ us2.map some))) h')))
+    hnfn (by rw [hname]; exact hExt clkId bt ot lt ht sz oldBs oldErr hot hlt hht hsz holdLen)
+    hlen hcast
+    (fun rv _ ⟨r, _, hrv, _, hdisj⟩ => by
+      subst hrv
+      rcases hdisj with ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · exact ⟨env.update dst (.int .i32 (-1)), by simp [bindRet, hdstM1]⟩
+      · exact ⟨env.update dst (.int .i32 0), by simp [bindRet, hdst0]⟩)
+  isplit
+  · icases H with ⟨H, -⟩; iexact H
+  · icases H with ⟨-, ⟨Hpre, Hk⟩⟩
+    isplitl [Hpre]; · iexact Hpre
+    iintro !> %rv %env' %hbr Hpost
+    ihave Hpost' : iprop(∃ h' : Heaplet,
+        ⌜∃ r e' : Int, rv = .int .i32 r ∧ IntKind.i32.inRange e' ∧
+          ((r = -1 ∧ clkId ≠ 0 ∧ (@Logic.Interface.IProp.sep Heaplet _
+              (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 e')))
+              (c99ByteSlice bt ot oldBs)) h') ∨
+           (r = 0 ∧ ∃ (sec nsec : Int) (us1 us2 : List UInt8) (sv1 sv2 : Val),
+              0 ≤ sec ∧ sec ≤ 2 ^ 62 ∧ 0 ≤ nsec ∧ nsec ≤ 999999999 ∧
+              us1.length = 8 ∧ us2.length = 8 ∧
+              decodeVal (.int .i64) (us1.map MemByte.byte) = some sv1 ∧
+              toAbsVal sv1 = some (.int .i64 sec) ∧
+              decodeVal (.int .i64) (us2.map MemByte.byte) = some sv2 ∧
+              toAbsVal sv2 = some (.int .i64 nsec) ∧
+              (@Logic.Interface.IProp.sep Heaplet _
+                (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 e')))
+                (c99ByteSlice bt ot (us1.map some ++ us2.map some))) h'))⌝ ∗
+        ownFrag h') $$ [Hpost]
+    · unfold lift; iexact Hpost
+    icases Hpost' with ⟨%h', ⟨%r, %e', %hrv, _, %hdisj⟩, Hf⟩
+    subst hrv
+    rcases hdisj with ⟨rfl, hne, hsep⟩ | ⟨rfl, sec, nsec, us1, us2, sv1, sv2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hsep⟩
+    · simp only [bindRet, hdstM1, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      ihave Hpair : lift (@Logic.Interface.IProp.sep Heaplet _
+          (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 e')))
+          (c99ByteSlice bt ot oldBs)) $$ [Hf]
+      · unfold lift; iexists h'; iframe; ipureintro; exact hsep
+      icases (lift_sep _ _).mp $$ Hpair with ⟨Herr', Hbs'⟩
+      icases Hk with ⟨Hfail, -⟩
+      iapply Hfail $$ %hne [Herr'] Hbs'
+      iexists e'; iexact Herr'
+    · simp only [bindRet, hdst0, Option.map_some, Option.some.injEq] at hbr; subst hbr
+      ihave Hpair : lift (@Logic.Interface.IProp.sep Heaplet _
+          (c99PointsTo prog.tags (CGS.errnoBlk (GF := GF)) 0 (.int .i32) (some (.int .i32 e')))
+          (c99ByteSlice bt ot (us1.map some ++ us2.map some))) $$ [Hf]
+      · unfold lift; iexists h'; iframe; ipureintro; exact hsep
+      icases (lift_sep _ _).mp $$ Hpair with ⟨Herr', Hbs'⟩
+      icases Hk with ⟨-, Hok⟩
+      iapply Hok $$ %sec %nsec %us1 %us2 %sv1 %sv2
+        %⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ [Herr'] Hbs'
+      iexists e'; iexact Herr'
 
 end
 
