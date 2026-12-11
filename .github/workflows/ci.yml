@@ -64,7 +64,7 @@ jobs:
             lake build CoreLoader
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build Musl
-          ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 7168 --min-avail-mb 1024 --verbose -- \
             lake build Curl
           ./tools/target/release/oss-proof watchdog --max-rss-mb 5120 --min-avail-mb 1024 --verbose -- \
             lake build cproof
